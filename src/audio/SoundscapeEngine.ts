@@ -25,6 +25,7 @@ export class SoundscapeEngine {
   private highWind!: Layer;
   private propeller!: Layer;
   private crunch!: Layer;
+  private drift!: Layer;
   private engineOscA!: OscillatorNode;
   private engineOscB!: OscillatorNode;
   private engineGain!: GainNode;
@@ -44,6 +45,17 @@ export class SoundscapeEngine {
       }
       this.lastMode = mode;
     });
+    events.on('vehicle:miniTurbo', () => this.playMiniTurbo());
+    events.on('vehicle:impactShake', ({ strength }) => this.playThump(strength));
+    events.on('npc:hornReact', ({ npcId, emote }) => this.playNpcBubble(npcId, emote));
+    events.on('npc:catMeow', () => this.playCatMeow());
+    events.on('bell:rung', () => this.playBellToll());
+    events.on('challenge:ringPassed', ({ ringIndex }) => this.playRingChime(ringIndex));
+    events.on('challenge:finished', () => this.playChallengeFinish());
+    events.on('shard:collected', ({ totalCollected }) => this.playShardChime(totalCollected));
+    events.on('postcard:unlocked', () => this.playPostcardStamp());
+    events.on('paint:changed', () => this.playPaintSwitch());
+    events.on('delivery:completed', () => this.playDeliveryFanfare());
   }
 
   get isMuted(): boolean {
@@ -70,6 +82,7 @@ export class SoundscapeEngine {
     this.highWind = this.makeLayer(ctx, 'bandpass', 780, 2.2, 0.2);
     this.propeller = this.makeLayer(ctx, 'bandpass', 340, 1.6, 0.0);
     this.crunch = this.makeLayer(ctx, 'highpass', 1200, 0.6, 0.0);
+    this.drift = this.makeLayer(ctx, 'bandpass', 1800, 0.9, 0.0);
     this.makeLfo(ctx, 0.11, 0.09, this.waves.gain.gain);
     this.makeLfo(ctx, 0.07, 0.06, this.forest.gain.gain);
     this.makeLfo(ctx, 0.19, 0.05, this.creek.gain.gain);
@@ -188,6 +201,15 @@ export class SoundscapeEngine {
     if (this.crunch) {
       const crunchAmount = biome.snow > 0.5 && speed > 1 ? clamp(speed / 20 * 0.16, 0, 0.16) : 0;
       this.setGain(this.crunch.gain, crunchAmount, t);
+    }
+    if (this.drift) {
+      const driftAmount = state.drifting
+        ? clamp(0.028 + speed / 20 * 0.13, 0, 0.16)
+        : state.miniTurbo > 0
+          ? 0.08
+          : 0;
+      this.setGain(this.drift.gain, driftAmount, t);
+      this.drift.filter.frequency.setTargetAtTime(1500 + speed * 48, t, 0.18);
     }
   }
 
@@ -321,5 +343,178 @@ export class SoundscapeEngine {
     gain.connect(this.master);
     src.start(t);
     src.stop(t + 0.9);
+  }
+
+  playDialogueBlip(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    const base = 740 + Math.random() * 220;
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.82, t + 0.045);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.018, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.08);
+  }
+
+  private playMiniTurbo(): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.4;
+    filter.frequency.setValueAtTime(900, t);
+    filter.frequency.exponentialRampToValueAtTime(3400, t + 0.22);
+    filter.frequency.exponentialRampToValueAtTime(1200, t + 0.8);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.14, t + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.82);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(t);
+    src.stop(t + 0.9);
+  }
+
+  private playThump(strength: number): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(120, t);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.22);
+    const gain = ctx.createGain();
+    const vol = clamp(strength * 0.55, 0.02, 0.08);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.3);
+  }
+
+  private playNpcBubble(npcId: string, emote: string): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const base = npcId === 'okusu' ? 392 : npcId === 'nami' ? 293.66 : npcId === 'shiro' ? 523.25 : 440;
+    const scale =
+      emote === 'love'
+        ? [1, 1.25, 1.5]
+        : emote === 'splash'
+          ? [1, 1.122, 1.335]
+          : [1, 1.189, 1.498];
+    scale.forEach((ratio, i) => this.bell(base * ratio, ctx.currentTime + i * 0.09, 0.055));
+  }
+
+  private playCatMeow(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(620, t);
+    osc.frequency.linearRampToValueAtTime(980, t + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(520, t + 0.45);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1200;
+    filter.Q.value = 1.6;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.05, t + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.55);
+  }
+
+  private playBellToll(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const partials = [196.0, 392.0, 587.33, 784.0];
+    partials.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const gain = ctx.createGain();
+      const vol = 0.085 / (i + 1);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(vol, t + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 5.2 - i * 0.7);
+      osc.connect(gain);
+      gain.connect(this.master!);
+      osc.start(t);
+      osc.stop(t + 5.5);
+    });
+  }
+
+  private playRingChime(index: number): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const freq = 523.25 * Math.pow(2, (index % 12) / 12);
+    this.bell(freq, ctx.currentTime, 0.1);
+    this.bell(freq * 1.5, ctx.currentTime + 0.06, 0.055);
+  }
+
+  private playShardChime(index: number): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const notes = [783.99, 880.0, 1046.5];
+    const base = notes[index % notes.length];
+    this.bell(base, ctx.currentTime, 0.08);
+    this.bell(base * 1.335, ctx.currentTime + 0.09, 0.045);
+  }
+
+  private playChallengeFinish(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const notes = [659.25, 783.99, 987.77, 1318.5];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.1, 0.075));
+  }
+
+  private playPostcardStamp(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, t);
+    osc.frequency.exponentialRampToValueAtTime(80, t + 0.12);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.06, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.22);
+    this.bell(1046.5, t + 0.1, 0.06);
+  }
+
+  private playPaintSwitch(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    [523.25, 659.25, 783.99].forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.06, 0.055));
+  }
+
+  private playDeliveryFanfare(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + 0.1 + i * 0.16, 0.07));
   }
 }

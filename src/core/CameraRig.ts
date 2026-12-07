@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp } from './utils';
+import { clamp, damp, smootherstep } from './utils';
 import type { VehicleState } from './types';
 import type { TerrainSampler } from '../world/TerrainSampler';
 import type { WaterSampler } from '../world/WaterSampler';
@@ -41,6 +41,15 @@ export class CameraRig {
   private readonly terrain: TerrainSampler;
   private readonly water: WaterSampler;
   private modeToast: (name: string) => void;
+  private shake = 0;
+  private shakeTime = 0;
+  private dialogueBlend = 0;
+  private dialogueActive = false;
+  private dialoguePos = new THREE.Vector3();
+  private dialogueLook = new THREE.Vector3();
+  private right = new THREE.Vector3();
+  private cameraPos = new THREE.Vector3();
+  private cameraLook = new THREE.Vector3();
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -70,6 +79,41 @@ export class CameraRig {
     } else {
       this.targetFov = 55;
     }
+  }
+
+  /** Cinematic two-shot for NPC conversations: 45° side-front, 44° lens. */
+  enterDialogueMode(npcPos: THREE.Vector3, vehiclePos: THREE.Vector3): void {
+    const dx = npcPos.x - vehiclePos.x;
+    const dz = npcPos.z - vehiclePos.z;
+    const separation = Math.hypot(dx, dz) || 1;
+    const dirX = dx / separation;
+    const dirZ = dz / separation;
+    // Perpendicular side vector; pick a stable side that looks toward the sea.
+    let sideX = -dirZ;
+    let sideZ = dirX;
+    if (sideX * vehiclePos.x + sideZ * vehiclePos.z < 0) {
+      sideX = -sideX;
+      sideZ = -sideZ;
+    }
+    const midX = (npcPos.x + vehiclePos.x) * 0.5;
+    const midZ = (npcPos.z + vehiclePos.z) * 0.5;
+    const midY = (npcPos.y + vehiclePos.y) * 0.5 + 1.2;
+    const dist = clamp(separation * 1.65 + 3.2, 6.5, 12.5);
+    this.dialoguePos.set(
+      midX + sideX * dist - dirX * 1.1,
+      midY + 1.55,
+      midZ + sideZ * dist - dirZ * 1.1,
+    );
+    this.dialogueLook.set(midX + dirX * 0.2, midY - 0.15, midZ + dirZ * 0.2);
+    this.dialogueActive = true;
+  }
+
+  exitDialogueMode(): void {
+    this.dialogueActive = false;
+  }
+
+  addShake(strength: number): void {
+    this.shake = Math.max(this.shake, clamp(strength, 0, 0.16));
   }
 
   snap(state: VehicleState): void {
@@ -126,13 +170,43 @@ export class CameraRig {
     this.smoothLook.z = damp(this.smoothLook.z, this.look.z, 8.5, dt);
 
     this.applyFloor(this.photoMode ? 0.7 : 1.2);
-    this.camera.position.copy(this.smoothPos);
-    this.camera.lookAt(this.smoothLook);
 
-    const speedFov = this.photoMode
-      ? this.photoFov
-      : 55 + clamp(Math.abs(state.speed) / 24, 0, 1) * 4.5;
-    this.targetFov = damp(this.targetFov, speedFov, 3.2, dt);
+    this.dialogueBlend = damp(this.dialogueBlend, this.dialogueActive ? 1 : 0, 5.2, dt);
+    const dialogueT = smootherstep(0, 1, this.dialogueBlend);
+    this.cameraPos.copy(this.smoothPos);
+    this.cameraLook.copy(this.smoothLook);
+    if (dialogueT > 0.001) {
+      this.cameraPos.lerp(this.dialoguePos, dialogueT);
+      this.cameraLook.lerp(this.dialogueLook, dialogueT);
+      const floor = this.terrain.getHeight(this.cameraPos.x, this.cameraPos.z) + 1.0;
+      if (this.cameraPos.y < floor) this.cameraPos.y = floor;
+    }
+
+    this.camera.position.copy(this.cameraPos);
+    this.camera.lookAt(this.cameraLook);
+
+    if (this.shake > 0.0005) {
+      this.shakeTime += dt;
+      const fall = Math.exp(-6.5 * dt);
+      this.camera.position.x += Math.sin(this.shakeTime * 61) * this.shake * 0.7;
+      this.camera.position.y += Math.cos(this.shakeTime * 53) * this.shake * 0.55;
+      this.camera.position.z += Math.sin(this.shakeTime * 47 + 1.3) * this.shake * 0.6;
+      this.shake *= fall;
+    } else {
+      this.shake = 0;
+    }
+
+    let speedFov: number;
+    if (this.photoMode) {
+      speedFov = this.photoFov;
+    } else {
+      const speedRatio = clamp(Math.abs(state.speed) / 24, 0, 1);
+      speedFov = 55 + speedRatio * 5;
+      if (state.isBoosting || state.miniTurbo > 0) speedFov = 66;
+      else if (state.drifting) speedFov = Math.max(speedFov, 62);
+      if (dialogueT > 0.001) speedFov = 55 + (44 - 55) * dialogueT + (speedFov - 55) * (1 - dialogueT);
+    }
+    this.targetFov = damp(this.targetFov, speedFov, 4.4, dt);
     if (Math.abs(this.camera.fov - this.targetFov) > 0.01) {
       this.camera.fov = this.targetFov;
       this.camera.updateProjectionMatrix();
@@ -149,11 +223,15 @@ export class CameraRig {
     const mode = MODES[this.modeIndex];
     const heading = state.heading;
     this.forward.set(Math.sin(heading), 0, Math.cos(heading));
+    this.right.set(Math.cos(heading), 0, -Math.sin(heading));
 
+    const speedRatio = clamp(Math.abs(state.speed) / 24, 0, 1);
+    const lookAhead = this.photoMode ? 0 : mode.lookAhead;
+    const steerPeek = this.photoMode ? 0 : state.steerAngle * speedRatio * 2.2;
     this.look.set(
-      state.position.x + this.forward.x * (this.photoMode ? 0 : mode.lookAhead),
+      state.position.x + this.forward.x * lookAhead + this.right.x * steerPeek,
       state.position.y + (this.photoMode ? 1.1 : mode.lookHeight),
-      state.position.z + this.forward.z * (this.photoMode ? 0 : mode.lookAhead),
+      state.position.z + this.forward.z * lookAhead + this.right.z * steerPeek,
     );
 
     let yaw: number;
@@ -171,6 +249,13 @@ export class CameraRig {
       pitch = this.orbitPitch;
       distance = mode.distance * this.zoom;
       height = mode.height;
+      if (state.pitch > 0.12) {
+        height += clamp((state.pitch - 0.12) * 4.5, 0, 0.9);
+        distance += clamp((state.pitch - 0.12) * 6.0, 0, 1.2);
+      } else if (state.pitch < -0.12) {
+        height -= clamp((-state.pitch - 0.12) * 2.2, 0, 0.42);
+        distance += 0.4;
+      }
     }
 
     const horiz = distance * Math.cos(pitch * 0.9);

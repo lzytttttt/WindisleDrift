@@ -39,6 +39,7 @@ export class HudOverlay {
   private beaconCount: HTMLElement;
   private beaconDot: HTMLElement;
   private hint: HTMLElement;
+  private boostRing: HTMLElement;
   private hintTimer = 0;
   private toastTimer = 0;
   private regionId: RegionId = 'BUS_STOP_MEADOW';
@@ -82,14 +83,17 @@ export class HudOverlay {
           <span class="time-text">晴昼</span>
         </div>
         <div class="beacon-pill"><span class="beacon-star">✦</span><span class="beacon-count">0 / 12</span><span class="beacon-label">风铃</span></div>
+        <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
       </div>
       <div class="hud-right">
         <button class="legend-toggle" type="button">按键</button>
         <div class="legend">
           <div><kbd>W A S D</kbd><span>驾驶</span></div>
-          <div><kbd>Shift</kbd><span>加速</span></div>
-          <div><kbd>Space</kbd><span>轻跃</span></div>
+          <div><kbd>Shift</kbd><span>顺风加速</span></div>
+          <div><kbd>Space</kbd><span>漂移 / 轻跃</span></div>
           <div><kbd>E</kbd><span>汽笛 / 共鸣</span></div>
+          <div><kbd>F</kbd><span>交谈 / 敲钟</span></div>
+          <div><kbd>G</kbd><span>旅行手账</span></div>
           <div><kbd>C</kbd><span>切换视角</span></div>
           <div><kbd>R</kbd><span>安全复位</span></div>
           <div><kbd>T</kbd><span>时段流转</span></div>
@@ -135,6 +139,7 @@ export class HudOverlay {
     this.beaconCount = this.root.querySelector('.beacon-count') as HTMLElement;
     this.beaconDot = this.root.querySelector('.compass-beacon') as HTMLElement;
     this.hint = this.root.querySelector('.center-hint') as HTMLElement;
+    this.boostRing = this.root.querySelector('.boost-ring') as HTMLElement;
     const modeIcon = this.root.querySelector('.mode-icon') as HTMLElement;
     const timeIcon = this.root.querySelector('.time-icon') as HTMLElement;
     this.modeIconEl = modeIcon;
@@ -201,6 +206,15 @@ export class HudOverlay {
     this.events.on('photo-mode', ({ active }) => {
       this.root.classList.toggle('photo', active);
     });
+    this.events.on('npc:dialogueStart', () => {
+      this.root.classList.add('dialogue');
+    });
+    this.events.on('npc:dialogueEnd', () => {
+      this.root.classList.remove('dialogue');
+    });
+    this.events.on('journal:toggle', ({ open }) => {
+      this.root.classList.toggle('journal', open);
+    });
   }
 
   showHint(text: string, duration: number): void {
@@ -216,6 +230,10 @@ export class HudOverlay {
     this.beaconDistance = distance;
   }
 
+  setBeaconProgress(count: number, total: number): void {
+    this.beaconCount.textContent = `${count} / ${total}`;
+  }
+
   update(dt: number, state: VehicleState): void {
     this.speedValue.textContent = String(Math.round(Math.abs(state.speed) * 3.6));
     if (state.mode !== this.mode) {
@@ -223,6 +241,11 @@ export class HudOverlay {
       this.modeValue.textContent = MODE_TEXT[state.mode];
       this.modeIconEl.textContent = MODE_ICON[state.mode];
     }
+
+    const boostPct = Math.max(0, Math.min(100, (state.boost / Math.max(1, state.boostCapacity)) * 100));
+    this.boostRing.style.setProperty('--boost', boostPct.toFixed(1));
+    this.boostRing.classList.toggle('idle', boostPct >= 99.4 && !state.isBoosting);
+    this.boostRing.classList.toggle('active', state.isBoosting || state.miniTurbo > 0);
 
     // Compass bearing: heading 0 faces +Z (south), north is -Z.
     const bearing = ((Math.atan2(Math.sin(state.heading), -Math.cos(state.heading)) * 180) / Math.PI + 360) % 360;

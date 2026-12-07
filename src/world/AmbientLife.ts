@@ -62,6 +62,7 @@ export class AmbientLife {
   private smokeQuat = new THREE.Quaternion();
   private smokePos = new THREE.Vector3();
   private smokeScale = new THREE.Vector3(1, 1, 1);
+  private snowBoostTimer = 0;
 
 
   constructor(scene: THREE.Scene, terrain: TerrainSampler, landmarks: LandmarksBuilder) {
@@ -238,15 +239,22 @@ export class AmbientLife {
 
   private chimney: THREE.Vector3;
 
+  /** Bell ring makes the snow dance harder for a few seconds. */
+  accelerateSnow(seconds: number): void {
+    this.snowBoostTimer = Math.max(this.snowBoostTimer, seconds);
+  }
+
   update(dt: number, time: number, atm: AtmosphereState): void {
     const night = atm.starStrength;
+    this.snowBoostTimer = Math.max(0, this.snowBoostTimer - dt);
+    const snowBoost = this.snowBoostTimer > 0 ? 2.4 : 1;
 
     // snow
     for (let i = 0; i < 450; i++) {
       const i3 = i * 3;
-      this.snowPositions[i3 + 1] -= this.snowSpeeds[i] * dt;
-      this.snowPositions[i3] += Math.sin(time * 0.7 + i) * 0.22 * dt;
-      this.snowPositions[i3 + 2] += 0.32 * dt;
+      this.snowPositions[i3 + 1] -= this.snowSpeeds[i] * snowBoost * dt;
+      this.snowPositions[i3] += Math.sin(time * 0.7 + i) * 0.22 * snowBoost * dt;
+      this.snowPositions[i3 + 2] += 0.32 * snowBoost * dt;
       if (this.snowPositions[i3 + 1] < 15) {
         this.snowPositions[i3 + 1] = 48 + this.rng() * 8;
         this.snowPositions[i3] = -80 + this.rng() * 150;

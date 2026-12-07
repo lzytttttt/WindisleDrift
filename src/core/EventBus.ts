@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import type { RegionId, TimeOfDay, VehicleMode } from './types';
 
 export interface GameEvents {
@@ -14,6 +15,28 @@ export interface GameEvents {
   'vehicle-mode': { mode: VehicleMode };
   'debug-toggle': { open: boolean };
   'beacon-near': { active: boolean; name: string };
+
+  // ---- v0.2 -----------------------------------------------------------
+  'vehicle:driftStart': { isSnow: boolean };
+  'vehicle:driftEnd': { charged: boolean };
+  'vehicle:miniTurbo': { intensity: number };
+  'vehicle:impactShake': { strength: number };
+  'npc:hornReact': { npcId: string; emote: string };
+  'npc:dialogueStart': { npcId: string; npcName: string; npcPos: THREE.Vector3 };
+  'npc:dialogueEnd': { npcId: string };
+  'npc:catMeow': { npcId: string };
+  'delivery:accepted': { questId: string; cargoType: 'flower_basket' | 'lantern' | 'mailbag' };
+  'delivery:completed': { questId: string; unlockedPaintId: string };
+  'shard:collected': { shardId: number; totalCollected: number };
+  'challenge:started': { challengeId: string; totalRings: number };
+  'challenge:ringPassed': { challengeId: string; ringIndex: number; totalRings: number };
+  'challenge:finished': { challengeId: string; timeSec: number; isNewBest: boolean };
+  'challenge:cancelled': { challengeId: string };
+  'postcard:unlocked': { postcardId: string; title: string };
+  'bell:rung': { position: THREE.Vector3 };
+  'paint:changed': { paintId: string; name: string };
+  'sonar:pulse': { targetX: number; targetZ: number; label: string };
+  'journal:toggle': { open: boolean };
 }
 
 type Listener<T> = (payload: T) => void;

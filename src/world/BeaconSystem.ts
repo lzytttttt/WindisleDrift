@@ -137,6 +137,22 @@ export class BeaconSystem {
     scene.add(this.group);
   }
 
+  /** Restore collected chimes from the v0.2 save without replaying rewards. */
+  restore(ids: number[]): void {
+    const set = new Set(ids);
+    let count = 0;
+    for (const b of this.beacons) {
+      if (set.has(b.def.id)) {
+        b.collected = true;
+        this.setLit(b, true, 0);
+        count++;
+      }
+    }
+    this.collectedCount = count;
+    this.complete = count >= this.beacons.length;
+    this.updateMatrices(0);
+  }
+
   private setLit(b: BeaconRuntime, lit: boolean, time: number): void {
     const listIndex = b.def.id;
     if (lit) {

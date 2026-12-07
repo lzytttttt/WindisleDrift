@@ -42,6 +42,18 @@ export interface VehicleState {
   waterDepth: number;
   currentRegion: RegionId;
   surfaceBiome: BiomeWeights;
+
+  // ---- v0.2 vehicle feel ------------------------------------------------
+  boost: number;
+  boostCapacity: number;
+  drifting: boolean;
+  driftTime: number;
+  driftCharge: number;
+  miniTurbo: number;
+  visualSlipYaw: number;
+  longitudinalAccel: number;
+  suspensionDip: number;
+  beachAssist: number;
 }
 
 export const ZERO_BIOME: BiomeWeights = {
@@ -68,6 +80,16 @@ export function createVehicleState(x: number, y: number, z: number): VehicleStat
     waterDepth: 0,
     currentRegion: 'BUS_STOP_MEADOW',
     surfaceBiome: { ...ZERO_BIOME },
+    boost: 100,
+    boostCapacity: 100,
+    drifting: false,
+    driftTime: 0,
+    driftCharge: 0,
+    miniTurbo: 0,
+    visualSlipYaw: 0,
+    longitudinalAccel: 0,
+    suspensionDip: 0,
+    beachAssist: 0,
   };
 }
 

@@ -39,6 +39,7 @@ function makeGradientMap(): THREE.Texture {
 export class GullVehicleModel {
   readonly root = new THREE.Group();
   readonly chassis = new THREE.Group();
+  readonly cargoMount = new THREE.Group();
   private wheels: WheelRig[] = [];
   private propeller = new THREE.Group();
   private rudderPivot = new THREE.Group();
@@ -46,6 +47,17 @@ export class GullVehicleModel {
   private headlightMaterial = new THREE.MeshBasicMaterial({ color: 0xfff4c8 });
   private spotlights: THREE.SpotLight[] = [];
   private gradient = makeGradientMap();
+  private bodyMat = toon(CREAM, this.gradient);
+  private bodyDarkMat = toon(CREAM_DARK, this.gradient);
+  private accentMat = toon(VERMILION, this.gradient);
+  private trimMat = toon(BRASS, this.gradient);
+  private tireMat = toon(0x35302c, this.gradient);
+  private seatMat = toon(0x8b5a3c, this.gradient);
+  private seatBackMat = toon(0x9d6744, this.gradient);
+  private steeringMat = toon(0x4f3b2e, this.gradient);
+  private flagMat = new THREE.MeshBasicMaterial({ color: FLAG, side: THREE.DoubleSide });
+  private cargoPitch = 0;
+  private cargoRoll = 0;
   private time = 0;
   private wheelSpin = 0;
 
@@ -61,6 +73,33 @@ export class GullVehicleModel {
     this.buildRoof();
     this.buildHeadlights();
     this.buildBlobShadow();
+
+    this.cargoMount.name = 'CargoMountPoint';
+    this.cargoMount.position.set(0, 1.07, -0.52);
+    this.chassis.add(this.cargoMount);
+  }
+
+  /** Hot-swap the four Ghibli paint presets without rebuilding geometry. */
+  applyPaint(paint: { body: number; accent: number; trim: number; flag: number }): void {
+    const body = new THREE.Color(paint.body);
+    const bodyDark = body.clone().multiplyScalar(0.94);
+    this.bodyMat.color.copy(body);
+    this.bodyDarkMat.color.copy(bodyDark);
+    this.accentMat.color.setHex(paint.accent);
+    this.trimMat.color.setHex(paint.trim);
+    this.flagMat.color.setHex(paint.flag);
+  }
+
+  attachCargo(cargo: THREE.Object3D): void {
+    this.clearCargo();
+    this.cargoMount.add(cargo);
+  }
+
+  clearCargo(): void {
+    while (this.cargoMount.children.length) {
+      const child = this.cargoMount.children[0];
+      this.cargoMount.remove(child);
+    }
   }
 
   private buildHull(): void {
@@ -75,14 +114,14 @@ export class GullVehicleModel {
     ];
     const hullGeo = new THREE.LatheGeometry(profile, 32);
     hullGeo.scale(1.78, 0.92, 1.04);
-    const hull = new THREE.Mesh(hullGeo, toon(CREAM, this.gradient));
+    const hull = new THREE.Mesh(hullGeo, this.bodyMat);
     hull.position.y = 0.02;
     this.chassis.add(hull);
 
     // deck
     const deckGeo = new THREE.CylinderGeometry(0.98, 1.02, 0.09, 28);
     deckGeo.scale(1.72, 1, 0.99);
-    const deck = new THREE.Mesh(deckGeo, toon(CREAM_DARK, this.gradient));
+    const deck = new THREE.Mesh(deckGeo, this.bodyDarkMat);
     deck.position.y = 0.38;
     this.chassis.add(deck);
 
@@ -90,25 +129,25 @@ export class GullVehicleModel {
     const stripeGeo = new THREE.TorusGeometry(1, 0.043, 6, 64);
     stripeGeo.rotateX(Math.PI / 2);
     stripeGeo.scale(1.725, 1, 0.995);
-    const stripe = new THREE.Mesh(stripeGeo, toon(VERMILION, this.gradient));
+    const stripe = new THREE.Mesh(stripeGeo, this.accentMat);
     stripe.position.y = 0.15;
     this.chassis.add(stripe);
 
     // front rounded bonnet
     const bonnetGeo = new THREE.SphereGeometry(0.66, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
     bonnetGeo.scale(1.18, 0.6, 1.0);
-    const bonnet = new THREE.Mesh(bonnetGeo, toon(CREAM, this.gradient));
+    const bonnet = new THREE.Mesh(bonnetGeo, this.bodyMat);
     bonnet.position.set(0, 0.32, 1.0);
     this.chassis.add(bonnet);
 
     // brass bow bumper
     const bumperGeo = new THREE.CylinderGeometry(0.075, 0.075, 1.28, 10);
     bumperGeo.rotateZ(Math.PI / 2);
-    const bumper = new THREE.Mesh(bumperGeo, toon(BRASS, this.gradient));
+    const bumper = new THREE.Mesh(bumperGeo, this.trimMat);
     bumper.position.set(0, 0.04, 1.6);
     this.chassis.add(bumper);
     for (const x of [-0.64, 0.64]) {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), toon(BRASS, this.gradient));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), this.trimMat);
       cap.position.set(x, 0.04, 1.6);
       this.chassis.add(cap);
     }
@@ -116,7 +155,7 @@ export class GullVehicleModel {
     // rear bumper
     const rearBumperGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.1, 8);
     rearBumperGeo.rotateZ(Math.PI / 2);
-    const rearBumper = new THREE.Mesh(rearBumperGeo, toon(BRASS, this.gradient));
+    const rearBumper = new THREE.Mesh(rearBumperGeo, this.trimMat);
     rearBumper.position.set(0, 0.08, -1.62);
     this.chassis.add(rearBumper);
   }
@@ -142,22 +181,22 @@ export class GullVehicleModel {
     const rimGeo = new THREE.TorusGeometry(0.82, 0.035, 6, 32);
     rimGeo.rotateX(Math.PI / 2);
     rimGeo.scale(1.0, 1, 0.88);
-    const rim = new THREE.Mesh(rimGeo, toon(BRASS, this.gradient));
+    const rim = new THREE.Mesh(rimGeo, this.trimMat);
     rim.position.set(0, 0.4, -0.15);
     this.chassis.add(rim);
 
     // warm seats
-    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.56), toon(0x8b5a3c, this.gradient));
+    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.56), this.seatMat);
     seatBase.position.set(0, 0.47, -0.32);
     this.chassis.add(seatBase);
-    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.14), toon(0x9d6744, this.gradient));
+    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.14), this.seatBackMat);
     seatBack.position.set(0, 0.66, -0.58);
     seatBack.rotation.x = -0.12;
     this.chassis.add(seatBack);
 
     // steering wheel
     const wheelGeo = new THREE.TorusGeometry(0.18, 0.022, 6, 18);
-    const steering = new THREE.Mesh(wheelGeo, toon(0x4f3b2e, this.gradient));
+    const steering = new THREE.Mesh(wheelGeo, this.steeringMat);
     steering.position.set(-0.34, 0.66, 0.02);
     steering.rotation.x = -0.6;
     this.chassis.add(steering);
@@ -182,19 +221,19 @@ export class GullVehicleModel {
 
       const tireGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 18);
       tireGeo.rotateZ(Math.PI / 2);
-      const tire = new THREE.Mesh(tireGeo, toon(0x35302c, this.gradient));
+      const tire = new THREE.Mesh(tireGeo, this.tireMat);
       spin.add(tire);
 
       const hubGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.31, 12);
       hubGeo.rotateZ(Math.PI / 2);
-      const hub = new THREE.Mesh(hubGeo, toon(BRASS, this.gradient));
+      const hub = new THREE.Mesh(hubGeo, this.trimMat);
       spin.add(hub);
 
       // cream fender over each wheel
       const fenderGeo = new THREE.TorusGeometry(0.45, 0.055, 5, 14, Math.PI);
       fenderGeo.rotateY(Math.PI / 2);
       fenderGeo.rotateZ(Math.PI / 2);
-      const fender = new THREE.Mesh(fenderGeo, toon(CREAM_DARK, this.gradient));
+      const fender = new THREE.Mesh(fenderGeo, this.bodyDarkMat);
       fender.position.set(side * 0.02, 0.0, 0);
       steerPivot.add(fender);
 
@@ -211,17 +250,17 @@ export class GullVehicleModel {
 
   private buildRear(): void {
     // stern deck plate
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.4), toon(CREAM_DARK, this.gradient));
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.4), this.bodyDarkMat);
     plate.position.set(0, 0.4, -1.15);
     this.chassis.add(plate);
 
     // brass propeller, three blades on a Z-axis hub
     this.propeller.position.set(0, 0.0, -1.82);
     this.chassis.add(this.propeller);
-    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), toon(BRASS, this.gradient));
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), this.trimMat);
     this.propeller.add(hub);
     for (let i = 0; i < 3; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.6, 0.045), toon(BRASS, this.gradient));
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.6, 0.045), this.trimMat);
       blade.position.y = 0.24;
       blade.geometry.translate(0, 0.15, 0);
       blade.rotation.z = (i / 3) * Math.PI * 2;
@@ -232,23 +271,23 @@ export class GullVehicleModel {
     this.rudderPivot.position.set(0, 0.14, -1.55);
     this.chassis.add(this.rudderPivot);
     const rudderGeo = new THREE.BoxGeometry(0.055, 0.58, 0.5);
-    const rudder = new THREE.Mesh(rudderGeo, toon(VERMILION, this.gradient));
+    const rudder = new THREE.Mesh(rudderGeo, this.accentMat);
     rudder.position.set(0, 0.1, -0.32);
     this.rudderPivot.add(rudder);
-    const rudderTrim = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.52), toon(BRASS, this.gradient));
+    const rudderTrim = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.52), this.trimMat);
     rudderTrim.position.set(0, 0.39, -0.32);
     this.rudderPivot.add(rudderTrim);
 
     // exhaust pipe
     const exhaustGeo = new THREE.CylinderGeometry(0.055, 0.07, 0.55, 8);
-    const exhaust = new THREE.Mesh(exhaustGeo, toon(BRASS, this.gradient));
+    const exhaust = new THREE.Mesh(exhaustGeo, this.trimMat);
     exhaust.position.set(0.58, 0.15, -0.75);
     exhaust.rotation.x = 0.2;
     this.chassis.add(exhaust);
   }
 
   private buildRoof(): void {
-    const railMat = toon(BRASS, this.gradient);
+    const railMat = this.trimMat;
     for (const x of [-0.55, 0.55]) {
       const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.25, 6), railMat);
       rail.rotation.x = Math.PI / 2;
@@ -275,13 +314,12 @@ export class GullVehicleModel {
       new THREE.Float32BufferAttribute([0, 0.6, 0, 0.44, 0.48, 0, 0, 0.35, 0], 3),
     );
     flagGeo.computeVertexNormals();
-    const flagMat = new THREE.MeshBasicMaterial({ color: FLAG, side: THREE.DoubleSide });
-    const flag = new THREE.Mesh(flagGeo, flagMat);
+    const flag = new THREE.Mesh(flagGeo, this.flagMat);
     this.flagPivot.add(flag);
   }
 
   private buildHeadlights(): void {
-    const lampRingMat = toon(BRASS, this.gradient);
+    const lampRingMat = this.trimMat;
     for (const x of [-0.55, 0.55]) {
       const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.14, 14), lampRingMat);
       ring.rotation.x = Math.PI / 2;
@@ -325,10 +363,26 @@ export class GullVehicleModel {
     this.root.rotation.y = state.heading;
 
     const bob = Math.sin(this.time * 2.2) * 0.012 + (state.mode === 'WATER_FLOAT' ? Math.sin(this.time * 1.7) * 0.02 : 0);
-    const accelTilt = clamp(state.speed * 0.0035, -0.03, 0.03);
-    this.chassis.position.y = bob;
-    this.chassis.rotation.x = -state.pitch * 0.85 - accelTilt * (state.mode === 'LAND' ? 1 : 0.3);
-    this.chassis.rotation.z = state.roll * 0.85 + Math.sin(this.time * 1.4) * 0.006;
+    const speedRatio = clamp(Math.abs(state.speed) / 24, 0, 1);
+    const steerNorm = state.steerAngle / 0.5;
+    const accelTilt = clamp(-state.longitudinalAccel * 0.012, -0.09, 0.09);
+    const rollOffset = clamp(-steerNorm * speedRatio * 0.14, -0.18, 0.18);
+    this.chassis.position.y = bob + state.suspensionDip;
+    this.chassis.rotation.x =
+      -state.pitch * 0.85 + accelTilt - state.beachAssist * 0.08;
+    this.chassis.rotation.z =
+      state.roll * 0.85 + rollOffset + Math.sin(this.time * 1.4) * 0.006;
+    this.chassis.rotation.y = state.visualSlipYaw;
+
+    // cargo spring: lags the chassis under acceleration and cornering
+    const cargoPitchTarget = clamp(-state.longitudinalAccel * 0.014, -0.22, 0.22);
+    const cargoRollTarget = clamp(-steerNorm * speedRatio * 0.2 + state.visualSlipYaw * 0.35, -0.3, 0.3);
+    const spring = 1 - Math.exp(-7.5 * dt);
+    this.cargoPitch += (cargoPitchTarget - this.cargoPitch) * spring;
+    this.cargoRoll += (cargoRollTarget - this.cargoRoll) * spring;
+    this.cargoMount.rotation.x = this.cargoPitch + Math.sin(this.time * 4.2) * 0.014;
+    this.cargoMount.rotation.z = this.cargoRoll + Math.sin(this.time * 3.1 + 0.7) * 0.01;
+    this.cargoMount.position.y = 1.07 + Math.sin(this.time * 2.6) * 0.01;
 
     const morph = state.amphibiousMorph;
     this.wheelSpin += (state.speed / 0.42) * dt;
@@ -352,8 +406,8 @@ export class GullVehicleModel {
     this.spotlights[0].intensity = lamp * 55;
     this.spotlights[1].intensity = lamp * 55;
     this.headlightMaterial.color.setRGB(0.55 + lamp * 0.45, 0.5 + lamp * 0.42, 0.35 + lamp * 0.25);
-    if (boost) {
-      this.chassis.position.y += Math.sin(this.time * 18) * 0.004;
+    if (boost || state.miniTurbo > 0) {
+      this.chassis.position.y += Math.sin(this.time * 24) * 0.004;
     }
   }
 }

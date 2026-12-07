@@ -116,11 +116,20 @@ export class VehicleVFX {
   private rings: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
   private ringData: { age: number; active: boolean; maxAge: number; scale: number }[] = [];
 
+  private driftAccumulator = 0;
+  private wasMiniTurbo = false;
+  private starTrailUnlocked = false;
+  private sonarLine: THREE.Line | null = null;
+  private sonarMat: THREE.LineBasicMaterial | null = null;
+  private sonarLife = 0;
+  private sonarPositions = new Float32Array(32 * 3);
+
   private dustColor = new THREE.Color(0xd8c396);
   private grassColor = new THREE.Color(0x86c455);
   private snowColor = new THREE.Color(0xf6fbff);
   private waterColor = new THREE.Color(0xcdf6ff);
   private goldColor = new THREE.Color(0xffdf8d);
+  private driftSparkColor = new THREE.Color(0xffb066);
   private petalColors = [
     new THREE.Color(0xffadc6),
     new THREE.Color(0xffe066),
@@ -298,6 +307,102 @@ export class VehicleVFX {
     this.splashRing(x, Math.max(y, ground), z, 0xffe6a8, 1.4, 0.8);
   }
 
+  setStarTrailUnlocked(unlocked: boolean): void {
+    this.starTrailUnlocked = unlocked;
+  }
+
+  /** A few petals drift off the flower basket while driving. */
+  petalPuff(x: number, y: number, z: number, time: number): void {
+    for (let i = 0; i < 3; i++) {
+      this.spawn(
+        x + (this.rng() - 0.5) * 0.5,
+        y + (this.rng() - 0.5) * 0.25,
+        z + (this.rng() - 0.5) * 0.5,
+        (this.rng() - 0.5) * 1.8 + Math.sin(time + i) * 0.6,
+        0.5 + this.rng() * 0.8,
+        (this.rng() - 0.5) * 1.8 + Math.cos(time + i) * 0.6,
+        this.petalColors[Math.floor(this.rng() * this.petalColors.length)],
+        0.08 + this.rng() * 0.09,
+        1.5 + this.rng() * 1.2,
+        PETAL,
+      );
+    }
+  }
+
+  /** Sonar horn: a soft additive arc that points at the nearest uncollected thing. */
+  sonar(originX: number, originY: number, originZ: number, targetX: number, targetZ: number): void {
+    if (!this.sonarLine) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(this.sonarPositions, 3).setUsage(THREE.DynamicDrawUsage));
+      this.sonarMat = new THREE.LineBasicMaterial({
+        color: 0xffe6a0,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      this.sonarLine = new THREE.Line(geo, this.sonarMat);
+      this.sonarLine.frustumCulled = false;
+      this.group.add(this.sonarLine);
+    }
+    const targetY =
+      Math.max(this.terrain.getHeight(targetX, targetZ), this.water.getSurface(targetX, targetZ, performance.now() / 1000)) + 1.4;
+    const dx = targetX - originX;
+    const dz = targetZ - originZ;
+    const distance = Math.hypot(dx, dz) || 1;
+    const arc = clamp(distance * 0.18, 2.5, 14);
+    for (let i = 0; i < 32; i++) {
+      const t = i / 31;
+      const i3 = i * 3;
+      const bow = Math.sin(t * Math.PI);
+      this.sonarPositions[i3] = originX + dx * t;
+      this.sonarPositions[i3 + 1] = originY + (targetY - originY) * t + bow * arc;
+      this.sonarPositions[i3 + 2] = originZ + dz * t;
+    }
+    (this.sonarLine.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    this.sonarLife = 2.4;
+    if (this.sonarMat) this.sonarMat.opacity = 0.85;
+    for (let i = 0; i < 26; i++) {
+      const t = this.rng();
+      this.spawn(
+        originX + dx * t,
+        originY + (targetY - originY) * t + Math.sin(t * Math.PI) * arc,
+        originZ + dz * t,
+        (this.rng() - 0.5) * 0.4,
+        (this.rng() - 0.5) * 0.4,
+        (this.rng() - 0.5) * 0.4,
+        this.goldColor,
+        0.08 + this.rng() * 0.1,
+        1.1 + this.rng() * 1.2,
+        GOLD,
+      );
+    }
+  }
+
+  private miniTurboBurst(state: VehicleState): void {
+    const fx = Math.sin(state.heading);
+    const fz = Math.cos(state.heading);
+    for (let i = 0; i < 34; i++) {
+      const side = (this.rng() - 0.5) * 2.2;
+      const back = 1.2 + this.rng() * 1.2;
+      const x = state.position.x - fx * back + Math.cos(state.heading) * side;
+      const z = state.position.z - fz * back - Math.sin(state.heading) * side;
+      const y = Math.max(this.terrain.getHeight(x, z), this.water.getSurface(x, z, performance.now() / 1000)) + 0.15;
+      this.spawn(
+        x,
+        y,
+        z,
+        -fx * (2 + this.rng() * 3) + (this.rng() - 0.5) * 1.8,
+        0.8 + this.rng() * 2.0,
+        -fz * (2 + this.rng() * 3) + (this.rng() - 0.5) * 1.8,
+        this.rng() > 0.3 ? this.goldColor : this.petalColors[1],
+        0.1 + this.rng() * 0.18,
+        0.8 + this.rng() * 1.1,
+        GOLD,
+      );
+    }
+  }
+
   update(dt: number, state: VehicleState, time: number): void {
     // --- integrate particles --------------------------------------------
     const posAttr = this.pointGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -414,6 +519,69 @@ export class VehicleVFX {
           WATER,
         );
       }
+    }
+
+    // --- drift sparks / mini-turbo / star trail --------------------------
+    if (state.drifting && mode !== 'WATER_FLOAT') {
+      this.driftAccumulator += (10 + state.driftCharge * 34) * dt;
+      while (this.driftAccumulator >= 1) {
+        this.driftAccumulator -= 1;
+        const side = this.rng() > 0.5 ? 1 : -1;
+        const x = state.position.x - forwardX * 1.18 + rightX * side * 0.92;
+        const z = state.position.z - forwardZ * 1.18 + rightZ * side * 0.92;
+        const y = Math.max(this.terrain.getHeight(x, z), this.water.getSurface(x, z, time)) + 0.12;
+        this.spawn(
+          x,
+          y,
+          z,
+          -forwardX * (2.4 + this.rng() * 2.6) + (this.rng() - 0.5) * 2.0,
+          0.6 + this.rng() * 1.8,
+          -forwardZ * (2.4 + this.rng() * 2.6) + (this.rng() - 0.5) * 2.0,
+          state.driftCharge >= 1 ? this.goldColor : this.driftSparkColor,
+          state.driftCharge >= 1 ? 0.12 + this.rng() * 0.16 : 0.07 + this.rng() * 0.1,
+          0.35 + this.rng() * 0.45,
+          GOLD,
+        );
+      }
+    } else {
+      this.driftAccumulator = 0;
+    }
+
+    if (state.miniTurbo > 0 && !this.wasMiniTurbo) {
+      this.miniTurboBurst(state);
+    }
+    this.wasMiniTurbo = state.miniTurbo > 0;
+
+    if (this.starTrailUnlocked && speed > 17) {
+      const starRate = (speed - 17) * 4.5;
+      const count = Math.min(6, Math.floor(starRate * dt + this.rng()));
+      for (let i = 0; i < count; i++) {
+        const side = (this.rng() - 0.5) * 1.5;
+        const x = state.position.x - forwardX * 1.6 + rightX * side;
+        const z = state.position.z - forwardZ * 1.6 + rightZ * side;
+        const y =
+          Math.max(this.terrain.getHeight(x, z), this.water.getSurface(x, z, time)) + 0.35 + this.rng() * 0.6;
+        this.spawn(
+          x,
+          y,
+          z,
+          -forwardX * 0.8 + (this.rng() - 0.5) * 0.7,
+          0.35 + this.rng() * 0.7,
+          -forwardZ * 0.8 + (this.rng() - 0.5) * 0.7,
+          this.rng() > 0.25 ? this.goldColor : this.petalColors[3],
+          0.06 + this.rng() * 0.12,
+          0.7 + this.rng() * 0.9,
+          GOLD,
+        );
+      }
+    }
+
+    // --- sonar beam fade -------------------------------------------------
+    if (this.sonarLife > 0 && this.sonarMat) {
+      this.sonarLife -= dt;
+      const t = clamp(this.sonarLife / 2.4, 0, 1);
+      this.sonarMat.opacity = 0.85 * t * (0.55 + 0.45 * Math.sin(time * 13));
+      if (this.sonarLife <= 0) this.sonarMat.opacity = 0;
     }
 
     // --- wake ribbon ----------------------------------------------------
