@@ -1,0 +1,277 @@
+import type { EventBus } from '../core/EventBus';
+import type { RegionId, TimeOfDay, VehicleMode, VehicleState } from '../core/types';
+import { REGION_LABEL, REGION_POETIC, TIME_LABEL } from '../core/utils';
+
+const TIME_ICON: Record<TimeOfDay, string> = {
+  DAWN: '◐',
+  NOON: '☀',
+  GOLDEN: '◑',
+  NIGHT: '☾',
+};
+
+const MODE_ICON: Record<VehicleMode, string> = {
+  LAND: '⛰',
+  SHALLOW_WADE: '≈',
+  WATER_FLOAT: '⛵',
+};
+
+const MODE_TEXT: Record<VehicleMode, string> = {
+  LAND: '⛰',
+  SHALLOW_WADE: '≈',
+  WATER_FLOAT: '⛵',
+};
+
+const COMPASS_LABELS: Record<number, string> = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
+
+/**
+ * Minimal diegetic HUD: hairline compass, poetic region name, beacon compass,
+ * mode/speed readout and a restrained key legend. H hides everything.
+ */
+export class HudOverlay {
+  readonly root: HTMLElement;
+  private compassInner: HTMLElement;
+  private regionName: HTMLElement;
+  private regionToast: HTMLElement;
+  private poetic: HTMLElement;
+  private speedValue: HTMLElement;
+  private modeValue: HTMLElement;
+  private timeValue: HTMLElement;
+  private beaconCount: HTMLElement;
+  private beaconDot: HTMLElement;
+  private hint: HTMLElement;
+  private hintTimer = 0;
+  private toastTimer = 0;
+  private regionId: RegionId = 'BUS_STOP_MEADOW';
+  private hidden = false;
+  private mode: VehicleMode = 'LAND';
+  private compassWidth = 420;
+  private pxPerDegree = 1.7;
+  private beaconX = 0;
+  private beaconZ = 0;
+  private beaconName = '';
+  private beaconDistance = 0;
+  private legendOpen = false;
+  private events: EventBus;
+
+  constructor(events: EventBus) {
+    this.events = events;
+    this.root = document.createElement('div');
+    this.root.className = 'hud';
+    this.root.innerHTML = `
+      <div class="hud-top">
+        <div class="compass">
+          <div class="compass-strip"></div>
+          <div class="compass-needle"></div>
+          <div class="compass-beacon" title="最近的风铃"><span>✦</span></div>
+          <div class="compass-region"><span class="region-name">晴风车站</span></div>
+        </div>
+        <div class="region-toast">
+          <div class="toast-line"></div>
+          <div class="toast-name"></div>
+          <div class="toast-poetic"></div>
+        </div>
+      </div>
+      <div class="hud-left">
+        <div class="status-pill">
+          <span class="mode-icon">⛰</span>
+          <span class="mode-text">陆地</span>
+          <span class="status-divider"></span>
+          <span class="speed"><b>0</b><small>km/h</small></span>
+          <span class="status-divider"></span>
+          <span class="time-icon">☀</span>
+          <span class="time-text">晴昼</span>
+        </div>
+        <div class="beacon-pill"><span class="beacon-star">✦</span><span class="beacon-count">0 / 12</span><span class="beacon-label">风铃</span></div>
+      </div>
+      <div class="hud-right">
+        <button class="legend-toggle" type="button">按键</button>
+        <div class="legend">
+          <div><kbd>W A S D</kbd><span>驾驶</span></div>
+          <div><kbd>Shift</kbd><span>加速</span></div>
+          <div><kbd>Space</kbd><span>轻跃</span></div>
+          <div><kbd>E</kbd><span>汽笛 / 共鸣</span></div>
+          <div><kbd>C</kbd><span>切换视角</span></div>
+          <div><kbd>R</kbd><span>安全复位</span></div>
+          <div><kbd>T</kbd><span>时段流转</span></div>
+          <div><kbd>P</kbd><span>拍照模式</span></div>
+          <div><kbd>H</kbd><span>隐藏界面</span></div>
+          <div><kbd>M</kbd><span>静音</span></div>
+          <div><kbd>~</kbd><span>调试面板</span></div>
+        </div>
+      </div>
+      <div class="center-hint"></div>
+      <div class="beacon-near-hint"><kbd>E</kbd><span>鸣笛与风铃共鸣</span></div>
+      <div class="hud-footer">
+        <span class="footer-title">风屿晴航</span>
+        <span class="footer-sub">WINDISLE DRIFT</span>
+      </div>
+      <div class="photo-hint">P · 拍照模式</div>
+    `;
+
+    const strip = this.root.querySelector('.compass-strip') as HTMLElement;
+    this.compassInner = strip;
+    this.compassInner.style.width = `${this.pxPerDegree * 1080}px`;
+    const frag = document.createElement('div');
+    frag.className = 'ticks';
+    for (let angle = -360; angle <= 720; angle += 15) {
+      const tick = document.createElement('i');
+      const norm = ((angle % 360) + 360) % 360;
+      const isMajor = norm % 90 === 0;
+      tick.className = isMajor ? 'tick major' : 'tick';
+      tick.style.left = `${(angle + 360) * this.pxPerDegree}px`;
+      if (isMajor) {
+        tick.dataset.label = COMPASS_LABELS[norm] ?? '';
+      }
+      frag.appendChild(tick);
+    }
+    this.compassInner.appendChild(frag);
+
+    this.regionName = this.root.querySelector('.region-name') as HTMLElement;
+    this.regionToast = this.root.querySelector('.region-toast') as HTMLElement;
+    this.poetic = this.root.querySelector('.toast-poetic') as HTMLElement;
+    this.speedValue = this.root.querySelector('.speed b') as HTMLElement;
+    this.modeValue = this.root.querySelector('.mode-text') as HTMLElement;
+    this.timeValue = this.root.querySelector('.time-text') as HTMLElement;
+    this.beaconCount = this.root.querySelector('.beacon-count') as HTMLElement;
+    this.beaconDot = this.root.querySelector('.compass-beacon') as HTMLElement;
+    this.hint = this.root.querySelector('.center-hint') as HTMLElement;
+    const modeIcon = this.root.querySelector('.mode-icon') as HTMLElement;
+    const timeIcon = this.root.querySelector('.time-icon') as HTMLElement;
+    this.modeIconEl = modeIcon;
+    this.timeIconEl = timeIcon;
+
+    const toggle = this.root.querySelector('.legend-toggle') as HTMLButtonElement;
+    const legend = this.root.querySelector('.legend') as HTMLElement;
+    toggle.addEventListener('click', () => {
+      this.legendOpen = !this.legendOpen;
+      legend.classList.toggle('open', this.legendOpen);
+      toggle.textContent = this.legendOpen ? '收起' : '按键';
+    });
+
+    this.bindEvents();
+    document.getElementById('ui-root')?.appendChild(this.root);
+  }
+
+  private modeIconEl: HTMLElement;
+  private timeIconEl: HTMLElement;
+
+  private bindEvents(): void {
+    this.events.on('region-changed', ({ region, name, poetic }) => {
+      this.regionId = region;
+      this.regionName.textContent = name;
+      const toastName = this.root.querySelector('.toast-name') as HTMLElement;
+      toastName.textContent = name;
+      this.poetic.textContent = poetic;
+      this.regionToast.classList.remove('show');
+      void this.regionToast.offsetWidth;
+      this.regionToast.classList.add('show');
+      this.toastTimer = 5.2;
+    });
+    this.events.on('beacon-collected', ({ count, total, name }) => {
+      this.beaconCount.textContent = `${count} / ${total}`;
+      this.showHint(`风铃共鸣 · ${name}`, 2.6);
+      this.root.classList.remove('beacon-flash');
+      void this.root.offsetWidth;
+      this.root.classList.add('beacon-flash');
+    });
+    this.events.on('beacons-complete', ({ total }) => {
+      this.beaconCount.textContent = `${total} / ${total}`;
+      this.showHint('星风庆典 · 十二座风铃同时歌唱', 9);
+      this.root.classList.add('celebrate');
+    });
+    this.events.on('hint', ({ text, duration }) => this.showHint(text, duration));
+    this.events.on('vehicle-mode', ({ mode }) => {
+      this.mode = mode;
+      this.modeValue.textContent = MODE_TEXT[mode];
+      this.modeIconEl.textContent = MODE_ICON[mode];
+    });
+    this.events.on('time-changed', ({ time }) => {
+      this.timeValue.textContent = TIME_LABEL[time];
+      this.timeIconEl.textContent = TIME_ICON[time];
+    });
+    this.events.on('beacon-near', ({ active, name }) => {
+      const el = this.root.querySelector('.beacon-near-hint') as HTMLElement;
+      el.style.opacity = active ? '1' : '0';
+      if (active) (el.querySelector('span') as HTMLElement).textContent = `鸣笛与「${name}」共鸣`;
+    });
+    this.events.on('hud-hidden', ({ hidden }) => {
+      this.hidden = hidden;
+      this.root.classList.toggle('hidden', hidden);
+    });
+    this.events.on('photo-mode', ({ active }) => {
+      this.root.classList.toggle('photo', active);
+    });
+  }
+
+  showHint(text: string, duration: number): void {
+    this.hint.textContent = text;
+    this.hint.classList.add('show');
+    this.hintTimer = duration;
+  }
+
+  setBeaconTarget(x: number, z: number, name: string, distance: number): void {
+    this.beaconX = x;
+    this.beaconZ = z;
+    this.beaconName = name;
+    this.beaconDistance = distance;
+  }
+
+  update(dt: number, state: VehicleState): void {
+    this.speedValue.textContent = String(Math.round(Math.abs(state.speed) * 3.6));
+    if (state.mode !== this.mode) {
+      this.mode = state.mode;
+      this.modeValue.textContent = MODE_TEXT[state.mode];
+      this.modeIconEl.textContent = MODE_ICON[state.mode];
+    }
+
+    // Compass bearing: heading 0 faces +Z (south), north is -Z.
+    const bearing = ((Math.atan2(Math.sin(state.heading), -Math.cos(state.heading)) * 180) / Math.PI + 360) % 360;
+    const offset = this.compassWidth / 2 - (bearing + 360) * this.pxPerDegree;
+    this.compassInner.style.transform = `translateX(${offset}px)`;
+
+    if (this.beaconX !== 0 || this.beaconZ !== 0) {
+      const dx = this.beaconX - state.position.x;
+      const dz = this.beaconZ - state.position.z;
+      const beaconBearing = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
+      let rel = beaconBearing - bearing;
+      while (rel > 180) rel -= 360;
+      while (rel < -180) rel += 360;
+      const px = this.compassWidth / 2 + rel * this.pxPerDegree;
+      const clamped = Math.max(16, Math.min(this.compassWidth - 16, px));
+      this.beaconDot.style.transform = `translateX(${clamped - this.compassWidth / 2}px)`;
+      this.beaconDot.style.opacity = this.beaconDistance < 220 ? '1' : '0';
+      this.beaconDot.title = `${this.beaconName} · ${Math.round(this.beaconDistance)}m`;
+    } else {
+      this.beaconDot.style.opacity = '0';
+    }
+
+    if (this.hintTimer > 0) {
+      this.hintTimer -= dt;
+      if (this.hintTimer <= 0) this.hint.classList.remove('show');
+    }
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.regionToast.classList.remove('show');
+    }
+  }
+
+  toggleHidden(): boolean {
+    this.hidden = !this.hidden;
+    this.root.classList.toggle('hidden', this.hidden);
+    this.events.emit('hud-hidden', { hidden: this.hidden });
+    return this.hidden;
+  }
+
+  setRegionLabel(region: RegionId): void {
+    this.regionName.textContent = REGION_LABEL[region];
+    this.regionId = region;
+  }
+
+  get currentRegion(): RegionId {
+    return this.regionId;
+  }
+
+  get poeticLine(): string {
+    return REGION_POETIC[this.regionId];
+  }
+}

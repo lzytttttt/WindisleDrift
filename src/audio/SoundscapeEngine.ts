@@ -1,0 +1,325 @@
+﻿import type { EventBus } from '../core/EventBus';
+import type { VehicleState } from '../core/types';
+import { clamp } from '../core/utils';
+
+interface Layer {
+  gain: GainNode;
+  filter: BiquadFilterNode;
+  base: number;
+}
+
+/**
+ * 100 % procedural Web Audio soundscape. No audio files, no network.
+ * Layered filtered noise beds crossfade by biome and altitude, while a small
+ * synthesised engine, propeller wash, horn and pentatonic furin complete the
+ * diegetic mix.
+ */
+export class SoundscapeEngine {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private muted = false;
+  private unlocked = false;
+  private waves!: Layer;
+  private forest!: Layer;
+  private creek!: Layer;
+  private highWind!: Layer;
+  private propeller!: Layer;
+  private crunch!: Layer;
+  private engineOscA!: OscillatorNode;
+  private engineOscB!: OscillatorNode;
+  private engineGain!: GainNode;
+  private engineFilter!: BiquadFilterNode;
+  private noiseBuffer: AudioBuffer | null = null;
+  private updateTimer = 0;
+  private lastMode: VehicleState['mode'] = 'LAND';
+
+  constructor(events: EventBus) {
+    events.on('horn', () => this.playHorn());
+    events.on('beacon-collected', ({ id }) => this.playChime(id));
+    events.on('beacons-complete', () => this.playFinale());
+    events.on('splash', ({ strength }) => this.playSplash(strength));
+    events.on('vehicle-mode', ({ mode }) => {
+      if (mode === 'WATER_FLOAT' && this.lastMode !== 'WATER_FLOAT') {
+        this.playSplash(0.6);
+      }
+      this.lastMode = mode;
+    });
+  }
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  unlock(): void {
+    if (this.unlocked) {
+      void this.ctx?.resume();
+      return;
+    }
+    this.unlocked = true;
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = new Ctor();
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.62;
+    this.master.connect(ctx.destination);
+    this.noiseBuffer = this.makeNoise(ctx, 3);
+    this.waves = this.makeLayer(ctx, 'lowpass', 420, 0.7, 0.38);
+    this.forest = this.makeLayer(ctx, 'bandpass', 950, 0.9, 0.22);
+    this.creek = this.makeLayer(ctx, 'bandpass', 2300, 1.4, 0.2);
+    this.highWind = this.makeLayer(ctx, 'bandpass', 780, 2.2, 0.2);
+    this.propeller = this.makeLayer(ctx, 'bandpass', 340, 1.6, 0.0);
+    this.crunch = this.makeLayer(ctx, 'highpass', 1200, 0.6, 0.0);
+    this.makeLfo(ctx, 0.11, 0.09, this.waves.gain.gain);
+    this.makeLfo(ctx, 0.07, 0.06, this.forest.gain.gain);
+    this.makeLfo(ctx, 0.19, 0.05, this.creek.gain.gain);
+    this.makeLfo(ctx, 0.045, 0.11, this.highWind.gain.gain);
+    this.makeEngine(ctx);
+    void ctx.resume();
+  }
+
+  private makeNoise(ctx: AudioContext, seconds: number): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.2965164;
+      b2 = 0.57 * b2 + white * 1.0526913;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.16;
+    }
+    return buffer;
+  }
+
+  private makeLayer(
+    ctx: AudioContext,
+    type: BiquadFilterType,
+    frequency: number,
+    q: number,
+    base: number,
+  ): Layer {
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master!);
+    src.start(0, Math.random() * 2);
+    return { gain, filter, base };
+  }
+
+  private makeLfo(ctx: AudioContext, rate: number, depth: number, target: AudioParam): void {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.value = depth;
+    osc.connect(gain);
+    gain.connect(target);
+    osc.start();
+  }
+
+  private makeEngine(ctx: AudioContext): void {
+    this.engineOscA = ctx.createOscillator();
+    this.engineOscB = ctx.createOscillator();
+    this.engineOscA.type = 'sawtooth';
+    this.engineOscB.type = 'triangle';
+    this.engineOscA.frequency.value = 46;
+    this.engineOscB.frequency.value = 69;
+    this.engineFilter = ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 260;
+    this.engineFilter.Q.value = 1.2;
+    this.engineGain = ctx.createGain();
+    this.engineGain.gain.value = 0;
+    this.engineOscA.connect(this.engineFilter);
+    this.engineOscB.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.master!);
+    this.engineOscA.start();
+    this.engineOscB.start();
+  }
+
+  update(dt: number, state: VehicleState): void {
+    if (!this.ctx || !this.waves) return;
+    this.updateTimer += dt;
+    if (this.updateTimer < 0.1) return;
+    this.updateTimer = 0;
+    const t = this.ctx.currentTime;
+    const biome = state.surfaceBiome;
+    const altitude = state.position.y;
+    const speed = Math.abs(state.speed);
+
+    const waterAmount = state.mode === 'WATER_FLOAT' ? 1 : state.mode === 'SHALLOW_WADE' ? 0.65 : clamp(biome.sand * 0.6 + biome.valley * 0.4, 0, 1);
+    const forestAmount = clamp(biome.meadow * 0.8 + biome.flowerSea * 0.6 + biome.valley * 0.3, 0, 1);
+    const creekAmount = biome.valley;
+    const windAmount = clamp((altitude - 15) / 26, 0, 1);
+    this.setGain(this.waves.gain, this.waves.base * waterAmount, t);
+    this.setGain(this.forest.gain, this.forest.base * forestAmount * (1 - windAmount * 0.7), t);
+    this.setGain(this.creek.gain, this.creek.base * creekAmount, t);
+    this.setGain(this.highWind.gain, this.highWind.base * (0.23 + windAmount * 0.95), t);
+
+    const engineOn = state.mode === 'LAND' || state.mode === 'SHALLOW_WADE';
+    const engineVol = engineOn ? clamp(0.018 + speed / 24 * 0.07, 0, 0.095) : 0.004;
+    if (this.engineGain) this.setGain(this.engineGain, this.muted ? 0 : engineVol, t);
+    if (this.engineOscA && this.engineOscB) {
+      const baseFreq = 42 + speed * 2.4 + (state.mode === 'WATER_FLOAT' ? 14 : 0);
+      this.engineOscA.frequency.setTargetAtTime(baseFreq, t, 0.15);
+      this.engineOscB.frequency.setTargetAtTime(baseFreq * 1.502, t, 0.15);
+    }
+    if (this.engineFilter) {
+      this.engineFilter.frequency.setTargetAtTime(220 + speed * 26, t, 0.2);
+    }
+    if (this.propeller) {
+      const propAmount = state.mode === 'WATER_FLOAT' ? clamp(0.08 + speed / 22 * 0.25, 0, 0.34) : state.mode === 'SHALLOW_WADE' ? 0.03 : 0;
+      this.setGain(this.propeller.gain, propAmount, t);
+      this.propeller.filter.frequency.setTargetAtTime(300 + speed * 22, t, 0.2);
+    }
+    if (this.crunch) {
+      const crunchAmount = biome.snow > 0.5 && speed > 1 ? clamp(speed / 20 * 0.16, 0, 0.16) : 0;
+      this.setGain(this.crunch.gain, crunchAmount, t);
+    }
+  }
+
+  private setGain(param: GainNode, value: number, time: number): void {
+    param.gain.setTargetAtTime(Math.max(0, value), time, 0.38);
+  }
+
+  toggleMute(): boolean {
+    this.muted = !this.muted;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.62, this.ctx.currentTime, 0.15);
+    }
+    return this.muted;
+  }
+
+  setMuted(muted: boolean): void {
+    if (this.muted === muted) return;
+    this.toggleMute();
+  }
+
+  playHorn(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const freqs = [349.23, 440.0];
+    const delay = ctx.createDelay(1.2);
+    delay.delayTime.value = 0.19;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.24;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.24;
+    delay.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(wet);
+    wet.connect(this.master);
+    for (const freq of freqs) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.10, t + 0.08);
+      gain.gain.setValueAtTime(0.10, t + 0.65);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      osc.connect(gain);
+      gain.connect(this.master);
+      gain.connect(delay);
+      osc.start(t);
+      osc.stop(t + 1.5);
+    }
+  }
+
+  playChime(index: number): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const root = pentatonic[index % pentatonic.length];
+    const notes = [root, root * 1.25, root * 1.5];
+    notes.forEach((freq, i) => {
+      this.bell(freq, ctx.currentTime + i * 0.11, 0.16);
+    });
+  }
+
+  private bell(freq: number, when: number, volume: number): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.value = freq * 2.01;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.exponentialRampToValueAtTime(volume, when + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + 1.6);
+    const gain2 = ctx.createGain();
+    gain2.gain.value = 0.35;
+    osc.connect(gain);
+    osc2.connect(gain2);
+    gain2.connect(gain);
+    gain.connect(this.master);
+    osc.start(when);
+    osc2.start(when);
+    osc.stop(when + 1.7);
+    osc2.stop(when + 1.7);
+  }
+
+  playFinale(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.08;
+    const notes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99];
+    notes.forEach((freq, i) => this.bell(freq, t + i * 0.28, 0.12));
+    const pad = ctx.createOscillator();
+    pad.type = 'sine';
+    pad.frequency.value = 261.63;
+    const pad2 = ctx.createOscillator();
+    pad2.type = 'sine';
+    pad2.frequency.value = 392.0;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.045, t + 1.1);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 7.5);
+    pad.connect(gain);
+    pad2.connect(gain);
+    gain.connect(this.master!);
+    pad.start(t);
+    pad2.start(t);
+    pad.stop(t + 7.8);
+    pad2.stop(t + 7.8);
+  }
+
+  playSplash(strength: number): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1500, t);
+    filter.frequency.exponentialRampToValueAtTime(420, t + 0.55);
+    filter.Q.value = 0.8;
+    const gain = ctx.createGain();
+    const vol = clamp(0.1 * strength, 0.03, 0.22);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(t);
+    src.stop(t + 0.9);
+  }
+}

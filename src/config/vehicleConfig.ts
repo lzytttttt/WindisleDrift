@@ -1,0 +1,50 @@
+/** Tuned arcade-friendly amphibious vehicle parameters. */
+export const VEHICLE = {
+  length: 3.6,
+  width: 2.1,
+  height: 1.85,
+  rideHeight: 0.86,
+  wheelRadius: 0.42,
+  wheelHalfWidth: 0.95,
+  wheelHalfBase: 1.15,
+  wheelBase: 2.3,
+
+  maxLandSpeed: 18,
+  boostLandSpeed: 24,
+  maxWaterSpeed: 16,
+  boostWaterSpeed: 22,
+  maxShallowSpeed: 11,
+  reverseSpeed: 7,
+  landAccel: 15,
+  waterAccel: 8.4,
+  shallowAccel: 10.5,
+  brakePower: 24,
+  rollingDrag: 0.55,
+  airDrag: 0.017,
+  slopeAccel: 4.8,
+
+  steerMax: 0.5,
+  steerSpeed: 7.2,
+  steerReturn: 8.5,
+  turnRate: 1.85,
+  waterTurnRate: 1.35,
+
+  landGrip: 6.8,
+  meadowGrip: 6.2,
+  flowerGrip: 6.2,
+  snowGrip: 3.8,
+  waterGrip: 2.6,
+
+  buoyancySpring: 18.0,
+  buoyancyDamping: 4.2,
+  floatOffset: 0.42,
+  morphSpeed: 2.5,
+
+  wadeEnter: 0.25,
+  wadeExit: 0.15,
+  floatEnter: 0.85,
+  floatExit: 0.65,
+
+  boundaryRadius: 230,
+  boundaryForce: 8.5,
+} as const;

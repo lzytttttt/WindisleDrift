@@ -1,0 +1,360 @@
+import * as THREE from 'three';
+import { PALETTES, TIME_ORDER } from '../config/palettes';
+import type { TimeOfDay } from '../core/types';
+import { createRng } from '../core/utils';
+import type { AtmosphereState } from '../core/Atmosphere';
+import { cloudFragmentShader, cloudVertexShader } from '../shaders/skyShader';
+import { skyFragmentShader, skyVertexShader } from '../shaders/skyShader';
+
+const TRANSITION_SECONDS = 2.5;
+const PHASE_SECONDS = 120; // 4 phases ≈ 8 minute day
+
+interface PaletteState {
+  sunDir: THREE.Vector3;
+  sunColor: THREE.Color;
+  skyZenith: THREE.Color;
+  skyHorizon: THREE.Color;
+  hemiSky: THREE.Color;
+  hemiGround: THREE.Color;
+  fogColor: THREE.Color;
+  waterShallow: THREE.Color;
+  waterDeep: THREE.Color;
+  grassBase: THREE.Color;
+  grassTip: THREE.Color;
+  snowLit: THREE.Color;
+  snowShadow: THREE.Color;
+  shadowTint: THREE.Color;
+  sunIntensity: number;
+  hemiIntensity: number;
+  fogDensity: number;
+  starStrength: number;
+  lampStrength: number;
+}
+
+function createPaletteState(time: TimeOfDay): PaletteState {
+  const p = PALETTES[time];
+  return {
+    sunDir: new THREE.Vector3(...p.sunDir).normalize(),
+    sunColor: new THREE.Color(p.sunColor),
+    skyZenith: new THREE.Color(p.skyZenith),
+    skyHorizon: new THREE.Color(p.skyHorizon),
+    hemiSky: new THREE.Color(p.hemiSky),
+    hemiGround: new THREE.Color(p.hemiGround),
+    fogColor: new THREE.Color(p.fogColor),
+    waterShallow: new THREE.Color(p.waterShallow),
+    waterDeep: new THREE.Color(p.waterDeep),
+    grassBase: new THREE.Color(p.grassBase),
+    grassTip: new THREE.Color(p.grassTip),
+    snowLit: new THREE.Color(p.snowLit),
+    snowShadow: new THREE.Color(p.snowShadow),
+    shadowTint: new THREE.Color(p.shadowTint),
+    sunIntensity: p.sunIntensity,
+    hemiIntensity: p.hemiIntensity,
+    fogDensity: p.fogDensity,
+    starStrength: p.starStrength,
+    lampStrength: p.lampStrength,
+  };
+}
+
+function clonePalette(src: PaletteState, dst: PaletteState): void {
+  dst.sunDir.copy(src.sunDir);
+  dst.sunColor.copy(src.sunColor);
+  dst.skyZenith.copy(src.skyZenith);
+  dst.skyHorizon.copy(src.skyHorizon);
+  dst.hemiSky.copy(src.hemiSky);
+  dst.hemiGround.copy(src.hemiGround);
+  dst.fogColor.copy(src.fogColor);
+  dst.waterShallow.copy(src.waterShallow);
+  dst.waterDeep.copy(src.waterDeep);
+  dst.grassBase.copy(src.grassBase);
+  dst.grassTip.copy(src.grassTip);
+  dst.snowLit.copy(src.snowLit);
+  dst.snowShadow.copy(src.snowShadow);
+  dst.shadowTint.copy(src.shadowTint);
+  dst.sunIntensity = src.sunIntensity;
+  dst.hemiIntensity = src.hemiIntensity;
+  dst.fogDensity = src.fogDensity;
+  dst.starStrength = src.starStrength;
+  dst.lampStrength = src.lampStrength;
+}
+
+function lerpPalette(a: PaletteState, b: PaletteState, t: number, out: PaletteState): void {
+  out.sunDir.copy(a.sunDir).lerp(b.sunDir, t).normalize();
+  out.sunColor.copy(a.sunColor).lerp(b.sunColor, t);
+  out.skyZenith.copy(a.skyZenith).lerp(b.skyZenith, t);
+  out.skyHorizon.copy(a.skyHorizon).lerp(b.skyHorizon, t);
+  out.hemiSky.copy(a.hemiSky).lerp(b.hemiSky, t);
+  out.hemiGround.copy(a.hemiGround).lerp(b.hemiGround, t);
+  out.fogColor.copy(a.fogColor).lerp(b.fogColor, t);
+  out.waterShallow.copy(a.waterShallow).lerp(b.waterShallow, t);
+  out.waterDeep.copy(a.waterDeep).lerp(b.waterDeep, t);
+  out.grassBase.copy(a.grassBase).lerp(b.grassBase, t);
+  out.grassTip.copy(a.grassTip).lerp(b.grassTip, t);
+  out.snowLit.copy(a.snowLit).lerp(b.snowLit, t);
+  out.snowShadow.copy(a.snowShadow).lerp(b.snowShadow, t);
+  out.shadowTint.copy(a.shadowTint).lerp(b.shadowTint, t);
+  out.sunIntensity = a.sunIntensity + (b.sunIntensity - a.sunIntensity) * t;
+  out.hemiIntensity = a.hemiIntensity + (b.hemiIntensity - a.hemiIntensity) * t;
+  out.fogDensity = a.fogDensity + (b.fogDensity - a.fogDensity) * t;
+  out.starStrength = a.starStrength + (b.starStrength - a.starStrength) * t;
+  out.lampStrength = a.lampStrength + (b.lampStrength - a.lampStrength) * t;
+}
+
+function makeAtmosphere(): { state: AtmosphereState; palette: PaletteState } {
+  const palette = createPaletteState('NOON');
+  const state: AtmosphereState = {
+    time: 'NOON',
+    sunDir: palette.sunDir,
+    sunColor: palette.sunColor,
+    skyZenith: palette.skyZenith,
+    skyHorizon: palette.skyHorizon,
+    hemiSky: palette.hemiSky,
+    hemiGround: palette.hemiGround,
+    fogColor: palette.fogColor,
+    waterShallow: palette.waterShallow,
+    waterDeep: palette.waterDeep,
+    grassBase: palette.grassBase,
+    grassTip: palette.grassTip,
+    snowLit: palette.snowLit,
+    snowShadow: palette.snowShadow,
+    shadowTint: palette.shadowTint,
+    cloudLit: new THREE.Color(0xffffff),
+    cloudShadow: new THREE.Color(0x9fb9d6),
+    sunIntensity: palette.sunIntensity,
+    hemiIntensity: palette.hemiIntensity,
+    fogDensity: palette.fogDensity,
+    starStrength: palette.starStrength,
+    lampStrength: palette.lampStrength,
+  };
+  return { state, palette };
+}
+
+/**
+ * Gradient sky dome, sun/moon, stars, puffy instanced cumulus, four-phase
+ * smooth transitions and the scene's only directional + hemisphere lights.
+ */
+export class SkyAndWeather {
+  readonly atmosphere: AtmosphereState;
+  readonly sunLight: THREE.DirectionalLight;
+  readonly hemiLight: THREE.HemisphereLight;
+  timeOfDay: TimeOfDay = 'NOON';
+  autoCycle = true;
+
+  private scene: THREE.Scene;
+  private skyUniforms: Record<string, THREE.IUniform>;
+  private cloudUniforms: Record<string, THREE.IUniform>;
+  private cloudGroup = new THREE.Group();
+  private palettes: Record<TimeOfDay, PaletteState>;
+  private from: PaletteState;
+  private to: PaletteState;
+  private transition = 1;
+  private autoTimer = 0;
+  private white = new THREE.Color(0xffffff);
+  private onTimeChange?: (time: TimeOfDay) => void;
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene;
+    this.palettes = {
+      DAWN: createPaletteState('DAWN'),
+      NOON: createPaletteState('NOON'),
+      GOLDEN: createPaletteState('GOLDEN'),
+      NIGHT: createPaletteState('NIGHT'),
+    };
+    const base = makeAtmosphere();
+    this.atmosphere = base.state;
+    this.from = createPaletteState('NOON');
+    this.to = createPaletteState('NOON');
+
+    scene.fog = new THREE.FogExp2(this.atmosphere.fogColor.getHex(), this.atmosphere.fogDensity);
+
+    this.hemiLight = new THREE.HemisphereLight(0x9ad9ff, 0x6a9b68, 1.4);
+    scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff7e0, 2.4);
+    this.sunLight.position.set(60, 120, 40);
+    this.sunLight.target.position.set(0, 0, 0);
+    scene.add(this.sunLight);
+    scene.add(this.sunLight.target);
+
+    this.skyUniforms = {
+      uZenith: { value: new THREE.Color() },
+      uHorizon: { value: new THREE.Color() },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uSunColor: { value: new THREE.Color() },
+      uFogColor: { value: new THREE.Color() },
+      uStarStrength: { value: 0 },
+      uNight: { value: 0 },
+      uTime: { value: 0 },
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      vertexShader: skyVertexShader,
+      fragmentShader: skyFragmentShader,
+      uniforms: this.skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), skyMat);
+    skyMesh.frustumCulled = false;
+    skyMesh.renderOrder = -20;
+    scene.add(skyMesh);
+
+    this.cloudUniforms = {
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uCloudLit: { value: new THREE.Color(0xffffff) },
+      uCloudShadow: { value: new THREE.Color(0xaac4dc) },
+      uSunColor: { value: new THREE.Color(0xfff7e0) },
+      uFogColor: { value: new THREE.Color(0xc5ebff) },
+      uFogDensity: { value: 0.0018 },
+      uTime: { value: 0 },
+    };
+    this.buildClouds();
+    scene.add(this.cloudGroup);
+
+    this.apply();
+  }
+
+  onTimeChanged(listener: (time: TimeOfDay) => void): void {
+    this.onTimeChange = listener;
+  }
+
+  nextTime(): TimeOfDay {
+    const index = TIME_ORDER.indexOf(this.timeOfDay);
+    const next = TIME_ORDER[(index + 1) % TIME_ORDER.length];
+    this.beginTransition(next);
+    return next;
+  }
+
+  setTime(time: TimeOfDay): void {
+    if (time === this.timeOfDay) return;
+    this.beginTransition(time);
+  }
+
+  private beginTransition(time: TimeOfDay): void {
+    // start from whatever is currently on screen, even mid-transition
+    clonePalette(this.atmosphere, this.from);
+    clonePalette(this.palettes[time], this.to);
+    this.transition = 0;
+    this.timeOfDay = time;
+    this.autoTimer = 0;
+    this.onTimeChange?.(time);
+  }
+
+  update(dt: number, elapsed: number): void {
+    if (this.autoCycle) {
+      this.autoTimer += dt;
+      if (this.autoTimer > PHASE_SECONDS) {
+        this.autoTimer = 0;
+        this.nextTime();
+      }
+    }
+
+    if (this.transition < 1) {
+      this.transition = Math.min(1, this.transition + dt / TRANSITION_SECONDS);
+      const t = this.transition * this.transition * (3 - 2 * this.transition);
+      lerpPalette(this.from, this.to, t, this.atmosphere);
+      if (this.transition >= 1) {
+        clonePalette(this.to, this.from);
+      }
+    } else {
+      clonePalette(this.to, this.atmosphere);
+    }
+    this.atmosphere.time = this.timeOfDay;
+
+    // derived cloud colours
+    this.atmosphere.cloudLit.copy(this.white).lerp(this.atmosphere.sunColor, 0.34);
+    this.atmosphere.cloudShadow.copy(this.atmosphere.hemiSky).lerp(this.atmosphere.shadowTint, 0.42).multiplyScalar(0.78);
+
+    this.apply();
+    this.skyUniforms.uTime.value = elapsed;
+    this.cloudUniforms.uTime.value = elapsed;
+    this.cloudGroup.position.x = Math.sin(elapsed * 0.006) * 30;
+    this.cloudGroup.position.z = Math.cos(elapsed * 0.0047) * 22;
+  }
+
+  private apply(): void {
+    const a = this.atmosphere;
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.color.copy(a.fogColor);
+    fog.density = a.fogDensity;
+
+    this.hemiLight.color.copy(a.hemiSky);
+    this.hemiLight.groundColor.copy(a.hemiGround);
+    this.hemiLight.intensity = a.hemiIntensity * 0.82;
+
+    this.sunLight.color.copy(a.sunColor);
+    this.sunLight.intensity = a.sunIntensity * 0.9;
+    this.sunLight.position.copy(a.sunDir).multiplyScalar(150);
+    this.sunLight.target.position.set(0, 0, 0);
+
+    this.skyUniforms.uZenith.value.copy(a.skyZenith);
+    this.skyUniforms.uHorizon.value.copy(a.skyHorizon);
+    this.skyUniforms.uSunDir.value.copy(a.sunDir);
+    this.skyUniforms.uSunColor.value.copy(a.sunColor);
+    this.skyUniforms.uFogColor.value.copy(a.fogColor);
+    this.skyUniforms.uStarStrength.value = a.starStrength;
+    this.skyUniforms.uNight.value = a.starStrength;
+
+    this.cloudUniforms.uSunDir.value.copy(a.sunDir);
+    this.cloudUniforms.uSunColor.value.copy(a.sunColor);
+    this.cloudUniforms.uCloudLit.value.copy(a.cloudLit);
+    this.cloudUniforms.uCloudShadow.value.copy(a.cloudShadow);
+    this.cloudUniforms.uFogColor.value.copy(a.fogColor);
+    this.cloudUniforms.uFogDensity.value = a.fogDensity;
+  }
+
+  private buildClouds(): THREE.InstancedMesh {
+    const rng = createRng(55123);
+    const geo = new THREE.SphereGeometry(1, 8, 6);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: cloudVertexShader,
+      fragmentShader: cloudFragmentShader,
+      uniforms: this.cloudUniforms,
+      fog: false,
+    });
+    const clusters = 26;
+    const perCluster: { pos: THREE.Vector3; scale: number }[] = [];
+    for (let c = 0; c < clusters; c++) {
+      const angle = rng() * Math.PI * 2;
+      const radius = 90 + rng() * 360;
+      const cx = Math.cos(angle) * radius;
+      const cz = Math.sin(angle) * radius;
+      const cy = 88 + rng() * 72;
+      const puffs = 5 + Math.floor(rng() * 4);
+      for (let p = 0; p < puffs; p++) {
+        perCluster.push({
+          pos: new THREE.Vector3(
+            cx + (rng() - 0.5) * 34,
+            cy + (rng() - 0.5) * 10,
+            cz + (rng() - 0.5) * 28,
+          ),
+          scale: 7 + rng() * 13,
+        });
+      }
+    }
+    const mesh = new THREE.InstancedMesh(geo, mat, perCluster.length);
+    const matrix = new THREE.Matrix4();
+    const quat = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    for (let i = 0; i < perCluster.length; i++) {
+      const puff = perCluster[i];
+      scale.set(puff.scale, puff.scale * (0.55 + rng() * 0.25), puff.scale * (0.75 + rng() * 0.2));
+      matrix.compose(puff.pos, quat, scale);
+      mesh.setMatrixAt(i, matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -5;
+    this.cloudGroup.add(mesh);
+    return mesh;
+  }
+
+  get nightAmount(): number {
+    return this.atmosphere.starStrength;
+  }
+
+  get lampStrength(): number {
+    return this.atmosphere.lampStrength;
+  }
+}
+

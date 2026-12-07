@@ -1,0 +1,170 @@
+/**
+ * Continuous biome-blended terrain: beach, meadow, flower-sea ground,
+ * creek silt, country roads, rock and sunlit snow with cool blue shadows.
+ * Hand-written three-band toon lighting + watercolour fog.
+ */
+export const terrainVertexShader = /* glsl */ `
+attribute vec4 aBiome0;
+attribute vec2 aBiome1;
+
+varying vec4 vBiome0;
+varying vec2 vBiome1;
+varying vec3 vWorldPos;
+varying vec3 vNormalW;
+varying float vViewDepth;
+
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  vNormalW = normalize(mat3(modelMatrix) * normal);
+  vBiome0 = aBiome0;
+  vBiome1 = aBiome1;
+  vec4 mv = viewMatrix * wp;
+  vViewDepth = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+export const terrainFragmentShader = /* glsl */ `
+precision highp float;
+
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uHemiSky;
+uniform vec3 uShadowTint;
+uniform vec3 uSnowLit;
+uniform vec3 uSnowShadow;
+uniform vec3 uGrassBase;
+uniform vec3 uGrassTip;
+uniform vec3 uFlowerGround;
+uniform vec3 uSandColor;
+uniform vec3 uSandWet;
+uniform vec3 uRoadColor;
+uniform vec3 uRockColor;
+uniform vec3 uRockSnow;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform float uSunIntensity;
+uniform float uHemiIntensity;
+uniform float uTime;
+
+varying vec4 vBiome0;
+varying vec2 vBiome1;
+varying vec3 vWorldPos;
+varying vec3 vNormalW;
+varying float vViewDepth;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main() {
+  vec3 N = normalize(vNormalW);
+  float y = vWorldPos.y;
+  float edgeA = vnoise(vWorldPos.xz * 0.09);
+  float edgeB = vnoise(vWorldPos.xz * 0.42 + 7.1);
+  float edge = edgeA * 0.65 + edgeB * 0.35;
+
+  float sandW = clamp(vBiome0.x, 0.0, 1.0);
+  float meadowW = clamp(vBiome0.y, 0.0, 1.0);
+  float flowerW = clamp(vBiome0.z, 0.0, 1.0);
+  float snowW = clamp(vBiome0.w + (edge - 0.5) * 0.10, 0.0, 1.0);
+  float valleyW = clamp(vBiome1.x, 0.0, 1.0);
+  float roadW = clamp(vBiome1.y, 0.0, 1.0);
+
+  // --- ground albedo -------------------------------------------------------
+  float patchNoise = vnoise(vWorldPos.xz * 0.018);
+  vec3 grass = mix(uGrassBase, uGrassTip, clamp(patchNoise * 0.62 + edge * 0.38, 0.0, 1.0));
+  grass *= 0.78 + edgeB * 0.14;
+  vec3 flowerGround = mix(grass, uFlowerGround, 0.48 + edgeA * 0.16);
+  vec3 ground = mix(grass, flowerGround, smoothstep(0.18, 0.78, flowerW));
+  ground = mix(ground, ground * vec3(0.82, 0.92, 0.86), valleyW * 0.35);
+
+  vec3 sand = mix(uSandWet, uSandColor, smoothstep(-0.2, 1.7, y));
+  sand *= 0.94 + edgeB * 0.11;
+  ground = mix(ground, sand, sandW);
+
+  // the warm dirt track, edged with a subtle lighter fringe
+  vec3 road = uRoadColor * (0.92 + edgeB * 0.13);
+  float roadEdge = smoothstep(0.25, 0.9, roadW);
+  ground = mix(ground, ground * vec3(0.94, 0.92, 0.86), roadEdge * 0.5);
+
+  // snow is blended as a distinct ground layer
+  vec3 snowGround = mix(uSnowShadow, uSnowLit, 0.72);
+  ground = mix(ground, snowGround, smoothstep(0.08, 0.82, snowW));
+
+  // the trodden road remains legible through the snow line
+  vec3 roadThroughSnow = mix(road, snowGround, clamp(snowW * 0.3, 0.0, 0.35));
+  ground = mix(ground, roadThroughSnow, clamp(roadW * 0.94, 0.0, 1.0));
+
+  // --- rock on steep faces -------------------------------------------------
+  float rockW = (1.0 - smoothstep(0.56, 0.79, N.y)) * (1.0 - snowW * 0.45);
+  vec3 rock = mix(uRockColor, uRockSnow, step(0.12, snowW));
+  rock *= 0.88 + edgeB * 0.18;
+  ground = mix(ground, rock, rockW * 0.88);
+
+  // wet sand / silt at the waterline
+  float wet = (1.0 - smoothstep(0.0, 1.35, y)) * (1.0 - snowW) * (1.0 - rockW);
+  ground = mix(ground, ground * vec3(0.80, 0.88, 0.86), wet * 0.30);
+
+  // hand-painted saturation lift and gentle slope occlusion
+  float luma = dot(ground, vec3(0.299, 0.587, 0.114));
+  ground = mix(vec3(luma), ground, 1.16);
+  float slopeAo = smoothstep(0.58, 0.94, N.y);
+  ground *= mix(0.78, 1.0, slopeAo);
+  ground *= 0.92;
+
+  // --- three-band toon light ----------------------------------------------
+  vec3 L = normalize(uSunDir);
+  float ndl = dot(N, L);
+  float b1 = smoothstep(-0.14, 0.06, ndl);
+  float b2 = smoothstep(0.08, 0.32, ndl);
+  float b3 = smoothstep(0.34, 0.72, ndl);
+  float band = b1 * 0.46 + b2 * 0.32 + b3 * 0.22;
+  float sunPower = clamp(uSunIntensity * 0.31, 0.0, 1.08);
+
+  vec3 shadow = ground * mix(vec3(1.0), uShadowTint, 0.70);
+  vec3 lit = mix(shadow, ground * uSunColor, band * sunPower);
+  // cool, never-black ambient sky bounce
+  lit += ground * uHemiSky * (0.055 + 0.055 * N.y) * clamp(uHemiIntensity, 0.0, 1.8);
+  lit += ground * 0.032;
+
+  // snow gets its own luminous, cool-shadow treatment
+  vec3 snowLitCol = mix(uSnowShadow * 1.03, uSnowLit * uSunColor, 0.1 + band * 0.72);
+  snowLitCol += uSnowLit * 0.06;
+  snowLitCol *= 0.87;
+  snowLitCol *= mix(0.64, 1.0, smoothstep(0.52, 0.92, N.y));
+  snowLitCol *= 0.95 + edgeA * 0.08;
+  lit = mix(lit, snowLitCol, smoothstep(0.18, 0.9, snowW) * 0.82);
+
+  // ice-crystal sparkle on sun-facing snow
+  float sparkleSeed = hash21(floor(vWorldPos.xz * 19.0) + floor(vWorldPos.y * 13.0));
+  float sparkle = step(0.9965, sparkleSeed) * smoothstep(0.45, 0.9, N.y) * snowW;
+  sparkle *= 0.55 + 0.45 * sin(uTime * 3.7 + sparkleSeed * 25.0);
+  lit += vec3(1.0, 0.97, 0.9) * sparkle * 1.1;
+
+  // gentle rim in the direction of the horizon
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.10;
+  lit += uHemiSky * rim;
+
+  // --- watercolour fog -----------------------------------------------------
+  float fogF = 1.0 - exp(-pow(vViewDepth * uFogDensity, 2.0));
+  lit = mix(lit, uFogColor, clamp(fogF, 0.0, 1.0));
+
+  gl_FragColor = vec4(lit, 1.0);
+}
+`;
