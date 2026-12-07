@@ -9,6 +9,7 @@ export type DialogueAction =
   | 'COMPLETE_DELIVERY'
   | 'START_CHALLENGE'
   | 'CYCLE_TIME'
+  | 'CYCLE_WEATHER'
   | 'RING_BELL'
   | 'CLOSE';
 
@@ -48,6 +49,7 @@ export interface NPCRuntime {
   headPivot: THREE.Group;
   armPivot: THREE.Group;
   catTail?: THREE.Group;
+  catGroup?: THREE.Group;
   bodyPivot: THREE.Group;
   interactRadius: number;
   hornReactRadius: number;

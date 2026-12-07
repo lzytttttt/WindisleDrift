@@ -31,6 +31,7 @@ export class OceanAndCreekSystem {
       uSkyColor: { value: new THREE.Color(0xb8e6ff) },
       uFogDensity: { value: 0.00185 },
       uSunIntensity: { value: 3.0 },
+      uRainIntensity: { value: 0 },
     };
     const oceanMat = new THREE.ShaderMaterial({
       vertexShader: oceanVertexShader,
@@ -115,6 +116,10 @@ export class OceanAndCreekSystem {
     geo.setIndex(indices);
     geo.computeVertexNormals();
     return geo;
+  }
+
+  setRainIntensity(value: number): void {
+    this.oceanUniforms.uRainIntensity.value = value;
   }
 
   update(_dt: number, time: number, atm: AtmosphereState): void {

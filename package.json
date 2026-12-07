@@ -1,9 +1,9 @@
 {
   "name": "windisle-drift",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "description": "Windisle Drift v0.2 - a Ghibli-inspired amphibious open-world micro adventure",
+  "description": "Windisle Drift v0.3 - a Ghibli-inspired land/sea/air open-world micro adventure",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -316,6 +316,8 @@ export interface PostcardTarget extends Vec2 {
   yOffset?: number;
   water?: boolean;
   vehicle?: boolean;
+  /** Absolute world height, used by the floating sky island. */
+  absoluteY?: number;
 }
 
 export interface PostcardDef {
@@ -394,6 +396,19 @@ export const POSTCARDS: PostcardDef[] = [
     targets: [
       { x: 18, z: 188, yOffset: 11.5 },
       { x: 52, z: 150, yOffset: 2.2, water: true },
+    ],
+  },
+  {
+    id: 'sky_promise',
+    title: '天空之约',
+    subtitle: '浮石秘境',
+    description: '站在天空浮石的草坪上，把雪山、花海与脚下的星潮孤岛一起收进画框。',
+    maxDistance: 300,
+    targets: [
+      { x: 10, z: 95, absoluteY: 37.4 },
+      { x: -10, z: -115, absoluteY: 47.0 },
+      { x: 18, z: 188, absoluteY: 12.0 },
+      { x: 127, z: 30, absoluteY: 12.0 },
     ],
   },
 ];

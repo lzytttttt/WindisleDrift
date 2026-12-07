@@ -18,6 +18,7 @@ export class FlowerSeaSystem {
   readonly mesh: THREE.InstancedMesh;
   readonly uniforms: Record<string, THREE.IUniform>;
   private interactive = 0;
+  private fullCount = 0;
 
   constructor(scene: THREE.Scene, terrain: TerrainSampler) {
     const rng = createRng(48213);
@@ -120,8 +121,14 @@ export class FlowerSeaSystem {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
+    this.fullCount = count;
     this.mesh = mesh;
     scene.add(mesh);
+  }
+
+  /** Quality preset: shrink the visible instance count without rebuilding. */
+  setCount(target: number): void {
+    this.mesh.count = Math.max(1, Math.min(this.fullCount, Math.round(target)));
   }
 
   update(dt: number, time: number, state: VehicleState, atm: AtmosphereState): void {

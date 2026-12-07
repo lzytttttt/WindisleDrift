@@ -48,12 +48,14 @@ void main() {
   if (uStarStrength > 0.01 && h > 0.02) {
     vec3 sp = d * 110.0;
     vec3 cell = floor(sp);
+    vec3 local = fract(sp) - 0.5;
     float s = hash31(cell);
     float s2 = hash31(cell + 7.3);
     float twinkle = 0.55 + 0.45 * sin(uTime * 1.7 + s2 * 31.0);
-    float star = step(0.9952, s) * twinkle;
+    float point = smoothstep(0.34, 0.06, length(local));
+    float star = step(0.9952, s) * twinkle * point;
     float mask = smoothstep(0.02, 0.32, h);
-    col += mix(vec3(0.8, 0.9, 1.0), vec3(1.0, 0.9, 0.75), s2) * star * uStarStrength * mask * 2.3;
+    col += mix(vec3(0.8, 0.9, 1.0), vec3(1.0, 0.9, 0.75), s2) * star * uStarStrength * mask * 3.1;
   }
 
   // below the horizon: soft atmospheric haze

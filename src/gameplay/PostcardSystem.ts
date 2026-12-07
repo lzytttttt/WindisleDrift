@@ -34,8 +34,10 @@ export class PostcardSystem {
         card.targets.map((target) => {
           const y = target.vehicle
             ? 0
-            : (target.water ? water.getSurface(target.x, target.z, 0) : terrain.getHeight(target.x, target.z)) +
-              (target.yOffset ?? 1.5);
+            : target.absoluteY !== undefined
+              ? target.absoluteY
+              : (target.water ? water.getSurface(target.x, target.z, 0) : terrain.getHeight(target.x, target.z)) +
+                (target.yOffset ?? 1.5);
           return {
             position: new THREE.Vector3(target.x, y, target.z),
             vehicle: target.vehicle ?? false,

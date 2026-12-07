@@ -1,4 +1,4 @@
-import type { BiomeWeights, RegionId, TimeOfDay, VehicleMode, VehicleState } from './types';
+import type { BiomeWeights, RegionId, TimeOfDay, VehicleMode, VehicleState, WeatherType } from './types';
 
 export const WATER_LEVEL = 0;
 
@@ -143,6 +143,14 @@ export const MODE_LABEL: Record<VehicleMode, string> = {
   LAND: '陆地',
   SHALLOW_WADE: '涉水',
   WATER_FLOAT: '航行',
+  GLIDING: '滑翔',
+};
+
+export const WEATHER_LABEL: Record<WeatherType, string> = {
+  CLEAR: '晴朗微风',
+  SUNSHOWER: '太阳雨',
+  MISTY: '山间柔雾',
+  AURORA: '星夜极光',
 };
 
 export const TIME_LABEL: Record<TimeOfDay, string> = {
@@ -158,6 +166,7 @@ export const REGION_LABEL: Record<RegionId, string> = {
   MISTY_CREEK: '林雾溪谷',
   SNOW_MOUNTAIN: '白雪云顶山',
   STARLIGHT_ISLE: '星潮孤岛',
+  SKY_ISLAND: '天空浮石秘境',
   OPEN_SEA: '远海',
 };
 
@@ -167,7 +176,8 @@ export const REGION_POETIC: Record<RegionId, string> = {
   MISTY_CREEK: '雪山的融水，把石头洗成了翡翠',
   SNOW_MOUNTAIN: '云在脚下，风里带着干净的凉意',
   STARLIGHT_ISLE: '灯塔把潮声，一圈一圈推向远方',
+  SKY_ISLAND: '浮石停在云上，整片大陆都成了脚下的花园',
   OPEN_SEA: '海面很宽，慢一点也没有关系',
 };
 
-export type { BiomeWeights, RegionId, TimeOfDay, VehicleMode, VehicleState };
+export type { BiomeWeights, RegionId, TimeOfDay, VehicleMode, VehicleState, WeatherType };

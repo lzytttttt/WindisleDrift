@@ -2,6 +2,10 @@ import type { DriveInput } from './types';
 
 type InteractionListener = () => void;
 
+function clampValue(value: number, min: number, max: number): number {
+  return value < min ? min : value > max ? max : value;
+}
+
 interface OrbitDelta {
   dx: number;
   dy: number;
@@ -27,6 +31,20 @@ export class InputManager {
   private drive: DriveInput = { throttle: 0, steer: 0, boost: false, jump: false };
   private orbit: OrbitDelta = { dx: 0, dy: 0 };
 
+  // v0.3 touch + gamepad
+  private touchThrottle = 0;
+  private touchSteer = 0;
+  private touchBoost = false;
+  private touchJump = false;
+  private gamepadThrottle = 0;
+  private gamepadSteer = 0;
+  private gamepadBoost = false;
+  private gamepadJump = false;
+  private gamepadButtons = new Map<number, boolean>();
+  private gamepadIndex = -1;
+  private gamepadOrbitX = 0;
+  private gamepadOrbitY = 0;
+
   constructor(target: HTMLElement) {
     this.target = target;
     this.bind();
@@ -45,6 +63,23 @@ export class InputManager {
     window.addEventListener('pointercancel', this.onPointerUp);
     this.target.addEventListener('wheel', this.onWheel, { passive: false });
     this.target.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('gamepadconnected', (event) => {
+      const gamepadEvent = event as GamepadEvent;
+      this.gamepadIndex = gamepadEvent.gamepad.index;
+      this.gamepadButtons.clear();
+      console.info(`[Windisle Drift] gamepad connected: ${gamepadEvent.gamepad.id}`);
+    });
+    window.addEventListener('gamepaddisconnected', (event) => {
+      const gamepadEvent = event as GamepadEvent;
+      if (this.gamepadIndex === gamepadEvent.gamepad.index) {
+        this.gamepadIndex = -1;
+        this.gamepadButtons.clear();
+        this.gamepadThrottle = 0;
+        this.gamepadSteer = 0;
+        this.gamepadBoost = false;
+        this.gamepadJump = false;
+      }
+    });
   }
 
   onInteraction(listener: InteractionListener): void {
@@ -134,21 +169,108 @@ export class InputManager {
     return true;
   }
 
+  private deadzone(value: number, zone = 0.15): number {
+    if (Math.abs(value) < zone) return 0;
+    const sign = Math.sign(value);
+    return sign * ((Math.abs(value) - zone) / (1 - zone));
+  }
+
+  /**
+   * Poll the first connected standard gamepad. Button edges feed the same
+   * one-shot `pressed` set as the keyboard, so E/F/C/T/G need no special cases.
+   */
+  pollGamepad(): void {
+    if (typeof navigator.getGamepads !== 'function') return;
+    const pads = navigator.getGamepads();
+    let pad: Gamepad | null = null;
+    if (this.gamepadIndex >= 0) {
+      const picked = pads[this.gamepadIndex];
+      if (picked) pad = picked;
+    }
+    if (!pad) {
+      for (const candidate of pads) {
+        if (candidate) {
+          pad = candidate;
+          this.gamepadIndex = candidate.index;
+          break;
+        }
+      }
+    }
+    if (!pad) return;
+
+    const axes = pad.axes;
+    this.gamepadSteer = this.deadzone(axes[0] ?? 0);
+    const rt = pad.buttons[7]?.value ?? 0;
+    const lt = pad.buttons[6]?.value ?? 0;
+    const stickThrottle = this.deadzone(-(axes[1] ?? 0));
+    this.gamepadThrottle = clampValue(rt - lt + (Math.abs(rt - lt) < 0.02 ? stickThrottle : 0), -1, 1);
+    this.gamepadBoost = pad.buttons[1]?.pressed ?? false;
+    this.gamepadJump = pad.buttons[0]?.pressed ?? false;
+
+    const rightX = this.deadzone(axes[2] ?? 0);
+    const rightY = this.deadzone(axes[3] ?? 0);
+    if (rightX !== 0 || rightY !== 0) {
+      this.gamepadOrbitX += rightX * 9;
+      this.gamepadOrbitY += rightY * 7;
+    }
+
+    const mapping: [number, string][] = [
+      [0, 'Space'],
+      [2, 'KeyE'],
+      [3, 'KeyF'],
+      [4, 'KeyC'],
+      [5, 'KeyT'],
+      [9, 'KeyG'],
+    ];
+    for (const [index, code] of mapping) {
+      const down = pad.buttons[index]?.pressed ?? false;
+      const wasDown = this.gamepadButtons.get(index) ?? false;
+      if (down && !wasDown) this.pressed.add(code);
+      this.gamepadButtons.set(index, down);
+    }
+  }
+
   getDriveInput(): DriveInput {
     const forward = (this.isDown('KeyW') || this.isDown('ArrowUp') ? 1 : 0) - (this.isDown('KeyS') || this.isDown('ArrowDown') ? 1 : 0);
     const steer = (this.isDown('KeyD') || this.isDown('ArrowRight') ? 1 : 0) - (this.isDown('KeyA') || this.isDown('ArrowLeft') ? 1 : 0);
-    this.drive.throttle = forward;
-    this.drive.steer = steer;
-    this.drive.boost = this.isDown('ShiftLeft') || this.isDown('ShiftRight');
-    this.drive.jump = this.isDown('Space');
+    this.drive.throttle = clampValue(forward + this.gamepadThrottle + this.touchThrottle, -1, 1);
+    this.drive.steer = clampValue(steer + this.gamepadSteer + this.touchSteer, -1, 1);
+    this.drive.boost =
+      this.isDown('ShiftLeft') ||
+      this.isDown('ShiftRight') ||
+      this.gamepadBoost ||
+      this.touchBoost;
+    this.drive.jump =
+      this.isDown('Space') || this.gamepadJump || this.touchJump;
     return this.drive;
   }
 
+  setTouchDrive(throttle: number, steer: number, boost: boolean): void {
+    this.touchThrottle = clampValue(throttle, -1, 1);
+    this.touchSteer = clampValue(steer, -1, 1);
+    this.touchBoost = boost;
+  }
+
+  setTouchJump(active: boolean): void {
+    this.touchJump = active;
+  }
+
+  pressVirtual(code: string): void {
+    this.pressed.add(code);
+  }
+
+  addOrbitDelta(dx: number, dy: number): void {
+    this.orbitDX += dx;
+    this.orbitDY += dy;
+  }
+
   consumeOrbit(): OrbitDelta {
-    this.orbit.dx = this.orbitDX;
-    this.orbit.dy = this.orbitDY;
+    this.orbit.dx = this.orbitDX + this.gamepadOrbitX;
+    this.orbit.dy = this.orbitDY + this.gamepadOrbitY;
     this.orbitDX = 0;
     this.orbitDY = 0;
+    this.gamepadOrbitX = 0;
+    this.gamepadOrbitY = 0;
     return this.orbit;
   }
 

@@ -44,6 +44,7 @@ uniform vec3 uSkyColor;
 uniform float uFogDensity;
 uniform float uSunIntensity;
 uniform float uTime;
+uniform float uRainIntensity;
 
 varying vec3 vWorldPos;
 varying float vFogDepth;
@@ -106,6 +107,22 @@ void main() {
   float crest = smoothstep(0.9, 1.0, sin(vWorldPos.x * 0.16 + vWorldPos.z * 0.1 + uTime * 1.1) * 0.5 + 0.5);
   crest *= smoothstep(2.0, 6.0, depth) * 0.025;
   water += uSunColor * crest;
+
+  // v0.3 sun-shower ripples: two staggered rings per small grid cell
+  if (uRainIntensity > 0.01) {
+    float cellSize = 1.9;
+    vec2 cellId = floor(vWorldPos.xz / cellSize);
+    vec2 cellUv = fract(vWorldPos.xz / cellSize) - 0.5;
+    float h1 = hash21(cellId);
+    float h2 = hash21(cellId + 17.3);
+    float phase1 = fract(uTime * 0.72 + h1);
+    float phase2 = fract(uTime * 0.72 + h2 + 0.5);
+    float d = length(cellUv);
+    float ring1 = smoothstep(0.055, 0.0, abs(d - phase1 * 0.46)) * (1.0 - phase1);
+    float ring2 = smoothstep(0.04, 0.0, abs(d - phase2 * 0.4)) * (1.0 - phase2) * 0.7;
+    float glint = (ring1 + ring2) * smoothstep(0.4, 1.2, depth);
+    water += vec3(0.88, 0.97, 1.0) * glint * uRainIntensity * 0.24;
+  }
 
   // shore-edge darkening to give the water body weight
   water *= 0.92 + deepMix * 0.08;

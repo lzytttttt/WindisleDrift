@@ -1,15 +1,17 @@
 ﻿import * as THREE from 'three';
 import { DEBUG_TUNING } from './config/worldConfig';
-import { DELIVERY_QUESTS } from './config/v02Config';
+import { DELIVERY_QUESTS, POSTCARDS } from './config/v02Config';
+import { QUALITY_PRESETS, SKY_ISLAND, WEATHER_DEFS } from './config/v03Config';
 import { SoundscapeEngine } from './audio/SoundscapeEngine';
+import { MusicGenerator } from './audio/MusicGenerator';
 import { Engine } from './core/Engine';
 import { EventBus } from './core/EventBus';
 import { GameLoop } from './core/GameLoop';
 import { InputManager } from './core/InputManager';
 import { CameraRig } from './core/CameraRig';
 import { EMPTY_INPUT } from './core/types';
-import type { RegionId, TimeOfDay } from './core/types';
-import { REGION_LABEL, REGION_POETIC, TIME_LABEL } from './core/utils';
+import type { QualityLevel, RegionId, TimeOfDay, WeatherType } from './core/types';
+import { REGION_LABEL, REGION_POETIC, TIME_LABEL, WEATHER_LABEL } from './core/utils';
 import { TerrainSampler } from './world/TerrainSampler';
 import { TerrainMeshBuilder } from './world/TerrainMeshBuilder';
 import { WaterSampler } from './world/WaterSampler';
@@ -23,6 +25,11 @@ import { AmbientLife } from './world/AmbientLife';
 import { SceneDetailsBuilder } from './world/SceneDetailsBuilder';
 import { SnowTrackSystem } from './world/SnowTrackSystem';
 import { WildlifeVFX } from './world/WildlifeVFX';
+import { WeatherSystem } from './world/WeatherSystem';
+import { ThermalSystem } from './world/ThermalSystem';
+import { SkyIslandBuilder } from './world/SkyIslandBuilder';
+import { SeaTramSystem } from './world/SeaTramSystem';
+import { CompanionAnimals } from './world/CompanionAnimals';
 import { NPCSystem } from './npc/NPCSystem';
 import { buildDialogue } from './npc/NPCDialogueData';
 import type { BubbleEntry, DialogueContext, NPCRuntime } from './npc/NPCTypes';
@@ -38,7 +45,9 @@ import { HudOverlay } from './ui/HudOverlay';
 import { PhotoModeUI } from './ui/PhotoModeUI';
 import { DebugPanel } from './ui/DebugPanel';
 import { DialogueUI } from './ui/DialogueUI';
-import { TravelJournalUI } from './ui/TravelJournalUI';
+import { TravelJournalUI, type JournalSettingsAdapter } from './ui/TravelJournalUI';
+import { TitleScreen } from './ui/TitleScreen';
+import { TouchControlsUI } from './ui/TouchControlsUI';
 import { SaveManager } from './utils/SaveManager';
 
 /**
@@ -80,6 +89,19 @@ export class App {
   private photo: PhotoModeUI;
   private debug: DebugPanel;
   private loop: GameLoop;
+  private music: MusicGenerator;
+  private weatherSystem: WeatherSystem;
+  private thermals: ThermalSystem;
+  private skyIsland: SkyIslandBuilder;
+  private tram: SeaTramSystem;
+  private companions: CompanionAnimals;
+  private title: TitleScreen;
+  private touch: TouchControlsUI;
+  private journalSettings: JournalSettingsAdapter;
+  private titleMode = true;
+  private titleAngle = 0;
+  private titleLook = new THREE.Vector3(24, 9, 28);
+  private weatherFrame = { fogScale: 1, sunScale: 1, lampBoost: 0, rainIntensity: 0, mist: 0, aurora: 0 };
   private time = 0;
   private elapsed = 0;
   private photoMode = false;
@@ -95,10 +117,15 @@ export class App {
 
   constructor(canvas: HTMLCanvasElement) {
     const bootStart = performance.now();
+    this.save = new SaveManager();
     this.engine = new Engine(canvas);
     this.input = new InputManager(canvas);
     this.audio = new SoundscapeEngine(this.events);
-    this.input.onInteraction(() => this.audio.unlock());
+    this.music = new MusicGenerator(this.events);
+    this.music.setVolume(this.save.data.musicVolume);
+    this.music.setEnabled(this.save.data.musicEnabled);
+    this.audio.setSfxVolume(this.save.data.sfxVolume);
+    this.input.onInteraction(() => this.unlockAudio());
 
     this.terrain = new TerrainSampler();
     const tTerrain = performance.now();
@@ -106,14 +133,20 @@ export class App {
     this.sky = new SkyAndWeather(this.engine.scene);
     this.terrainMesh = new TerrainMeshBuilder(this.engine.scene, this.terrain);
     this.ocean = new OceanAndCreekSystem(this.engine.scene, this.terrain, this.water);
+    this.skyIsland = new SkyIslandBuilder(this.engine.scene, this.events);
+    this.thermals = new ThermalSystem(this.engine.scene, this.terrain, this.water);
+    this.weatherSystem = new WeatherSystem(this.engine.scene, this.terrain, this.events);
+    this.weatherSystem.autoCycle = this.save.data.weatherAuto;
     const tMesh = performance.now();
 
     this.physics = new AmphibiousPhysics(this.terrain, this.water, this.events);
+    this.physics.setFlightPlatforms([this.skyIsland.platform]);
+    this.physics.setThermalColumns(this.thermals.columns);
     this.vehicle = new GullVehicleModel();
     this.vfx = new VehicleVFX(this.terrain, this.water);
     this.engine.scene.add(this.vehicle.root);
     this.engine.scene.add(this.vfx.group);
-    this.save = new SaveManager();
+    this.tram = new SeaTramSystem(this.engine.scene, this.events, this.physics);
 
     this.landmarks = new LandmarksBuilder(this.engine.scene, this.terrain, this.water, this.physics);
     this.sceneDetails = new SceneDetailsBuilder(
@@ -131,6 +164,7 @@ export class App {
     this.ambient = new AmbientLife(this.engine.scene, this.terrain, this.landmarks);
     this.snowTracks = new SnowTrackSystem(this.engine.scene, this.terrain);
     this.wildlife = new WildlifeVFX(this.engine.scene, this.terrain, this.water, this.vfx);
+    this.companions = new CompanionAnimals(this.engine.scene, this.terrain, this.events);
 
     this.paint = new PaintSystem(this.vehicle, this.events, this.save);
     this.delivery = new DeliverySystem(this.vehicle, this.vfx, this.events, this.save);
@@ -147,6 +181,36 @@ export class App {
     this.dialogue = new DialogueUI();
     this.dialogue.setTypeSound(() => this.audio.playDialogueBlip());
     this.dialogue.setCloseHandler(() => this.finishDialogue());
+    this.journalSettings = {
+      getQuality: () => this.save.data.quality,
+      setQuality: (quality: QualityLevel) => this.applyQuality(quality),
+      getMusicEnabled: () => this.music.enabled,
+      setMusicEnabled: (enabled: boolean) => this.toggleMusic(enabled),
+      getMusicVolume: () => this.music.currentVolume,
+      setMusicVolume: (volume: number) => {
+        this.music.setVolume(volume);
+        this.save.setMusicVolume(volume);
+      },
+      getSfxVolume: () => this.audio.currentSfxVolume,
+      setSfxVolume: (volume: number) => {
+        this.audio.setSfxVolume(volume);
+        this.save.setSfxVolume(volume);
+      },
+      isMuted: () => this.audio.isMuted,
+      setMuted: (muted: boolean) => {
+        this.audio.setMuted(muted);
+        this.events.emit('mute-changed', { muted });
+      },
+      getWeather: () => this.weatherSystem.weather,
+      setWeather: (weather: WeatherType) => this.weatherSystem.setWeather(weather),
+      getTime: () => this.sky.timeOfDay,
+      setTime: (time: TimeOfDay) => this.sky.setTime(time),
+      getWeatherAuto: () => this.weatherSystem.autoCycle,
+      setWeatherAuto: (enabled: boolean) => {
+        this.weatherSystem.autoCycle = enabled;
+        this.save.setWeatherAuto(enabled);
+      },
+    };
     this.journal = new TravelJournalUI(
       this.events,
       this.save,
@@ -155,9 +219,20 @@ export class App {
       this.shards,
       this.challenges,
       this.postcards,
+      this.journalSettings,
     );
     this.hud = new HudOverlay(this.events);
     this.hud.setBeaconProgress(this.beacons.progress, this.beacons.total);
+    this.hud.setTitleMode(true);
+    this.title = new TitleScreen(
+      this.save,
+      () => this.startJourney(),
+      () => {
+        this.save.resetJourney();
+        window.location.reload();
+      },
+    );
+    this.touch = new TouchControlsUI(this.input);
     this.photo = new PhotoModeUI();
     this.photo.onScreenshot(() => this.takeScreenshot());
     this.photo.onExit(() => this.setPhotoMode(false));
@@ -168,15 +243,23 @@ export class App {
 
     this.sky.onTimeChanged((time) => {
       this.events.emit('time-changed', { time });
-      this.hud.showHint(`时段 · ${TIME_LABEL[time]}`, 2.0);
+      if (!this.titleMode) this.hud.showHint(`时段 · ${TIME_LABEL[time]}`, 2.0);
     });
 
+    this.events.on('weather-changed', ({ weather }) => {
+      if (weather === 'AURORA' && this.sky.timeOfDay !== 'NIGHT') {
+        this.sky.setTime('NIGHT');
+      }
+      if (!this.titleMode) this.hud.showHint(`天气 · ${WEATHER_LABEL[weather]}`, 2.4);
+    });
+
+    this.applyQuality(this.save.data.quality, false);
     this.bindEvents();
     this.bindContextLoss(canvas);
 
     this.loop = new GameLoop(
       (dt) => {
-        if (this.photoMode || this.contextLost || this.journal.isOpen) return;
+        if (this.titleMode || this.photoMode || this.contextLost || this.journal.isOpen) return;
         const input = this.dialogue.isOpen ? EMPTY_INPUT : this.input.getDriveInput();
         this.physics.update(dt, input, this.time);
       },
@@ -194,7 +277,66 @@ export class App {
 
   start(): void {
     this.loop.start();
-    this.events.emit('hint', { text: 'W A S D 驾驶 · 按 F 与朋友交谈 · 按 G 翻开旅行手账', duration: 6.5 });
+  }
+
+  private unlockAudio(): void {
+    this.audio.unlock();
+    if (this.audio.context && this.audio.destination) {
+      this.music.unlock(this.audio.context, this.audio.destination);
+      this.music.setVolume(this.save.data.musicVolume);
+      this.music.setEnabled(this.save.data.musicEnabled);
+    }
+  }
+
+  private startJourney(): void {
+    this.unlockAudio();
+    const fromPos = this.engine.camera.position.clone();
+    const fromLook = this.titleLook.clone();
+    this.titleMode = false;
+    this.hud.setTitleMode(false);
+    this.cameraRig.beginIntro(fromPos, fromLook);
+    this.events.emit('hint', {
+      text: 'W A S D 驾驶 · 冲向悬崖或暖流后按 Space 展翼 · 按 F 与朋友交谈',
+      duration: 7.0,
+    });
+  }
+
+  private updateTitleCamera(dt: number): void {
+    this.titleAngle += dt * 0.042;
+    const radius = 148;
+    const cx = 26;
+    const cz = 38;
+    const x = cx + Math.cos(this.titleAngle) * radius;
+    const z = cz + Math.sin(this.titleAngle) * radius;
+    const y = 52 + Math.sin(this.titleAngle * 0.73) * 5.5;
+    this.engine.camera.position.set(x, y, z);
+    this.titleLook.set(24 + Math.sin(this.titleAngle * 0.4) * 4, 9.5, 28);
+    this.engine.camera.fov = 47;
+    this.engine.camera.updateProjectionMatrix();
+    this.engine.camera.lookAt(this.titleLook);
+  }
+
+  private applyQuality(quality: QualityLevel, announce = true): void {
+    const preset = QUALITY_PRESETS[quality];
+    this.engine.setPixelRatioCap(preset.pixelRatio);
+    this.engine.setBloomEnabled(preset.bloom);
+    this.engine.setBloom(DEBUG_TUNING.bloomStrength);
+    this.grass.setCount(preset.grass);
+    this.flowers.setCount(preset.flowers);
+    this.save.setQuality(quality);
+    this.events.emit('quality-changed', { level: quality });
+    if (announce) {
+      this.hud.showHint(`画质 · ${preset.name} · ${preset.description}`, 2.8);
+    }
+  }
+
+  private toggleMusic(enabled: boolean): void {
+    this.music.setEnabled(enabled);
+    this.save.setMusicEnabled(enabled);
+    this.events.emit('music-changed', { enabled });
+    if (!this.titleMode) {
+      this.hud.showHint(enabled ? '生成式配乐 · 风又唱起来了' : '生成式配乐已关闭 · 只留下海浪与风', 2.6);
+    }
   }
 
   private applyShardMilestones(total: number): void {
@@ -329,6 +471,7 @@ export class App {
   }
 
   private handleActions(): void {
+    if (this.titleMode) return;
     if (this.dialogue.isOpen) {
       if (
         this.input.consume('KeyF') ||
@@ -352,6 +495,8 @@ export class App {
         this.events.emit('mute-changed', { muted });
       }
       if (this.input.consume('KeyT')) this.sky.nextTime();
+      if (this.input.consume('KeyY')) this.weatherSystem.next();
+      if (this.input.consume('KeyN')) this.toggleMusic(!this.music.enabled);
       if (this.input.consume('Backquote')) this.debug.toggle();
       return;
     }
@@ -361,12 +506,20 @@ export class App {
       this.vfx.horn(s.position.x, s.position.z);
       this.beacons.hornResonate(s.position.x, s.position.z);
       this.npcs.hornReact(s.position.x, s.position.z);
+      this.companions.horn(s.position.x, s.position.z);
+      this.tram.respondHorn(s.position.x, s.position.z);
       this.trySonarHorn();
     }
     if (this.input.consume('KeyF')) this.tryInteract();
     if (this.input.consume('KeyG')) this.journal.toggle();
     if (this.input.consume('KeyT')) {
       this.sky.nextTime();
+    }
+    if (this.input.consume('KeyY')) {
+      this.weatherSystem.next();
+    }
+    if (this.input.consume('KeyN')) {
+      this.toggleMusic(!this.music.enabled);
     }
     if (this.input.consume('KeyC')) {
       const name = this.cameraRig.cycleMode();
@@ -412,6 +565,13 @@ export class App {
 
   private tryInteract(): void {
     const s = this.physics.state;
+    const chime = this.skyIsland.chimePosition;
+    const chimeDist = Math.hypot(chime.x - s.position.x, chime.z - s.position.z);
+    if (chimeDist < 4.2 && Math.abs(chime.y - s.position.y) < 5.5) {
+      this.skyIsland.ringChime();
+      this.hud.showHint('天空纪念风铃 · 整片风屿都在风里轻轻回响', 3.4);
+      return;
+    }
     const bell = this.sceneDetails.bellPosition;
     const bellDist = Math.hypot(bell.x - s.position.x, bell.z - s.position.z);
     if (bellDist < 3.4) {
@@ -482,6 +642,9 @@ export class App {
       case 'CYCLE_TIME':
         this.sky.nextTime();
         break;
+      case 'CYCLE_WEATHER':
+        this.weatherSystem.next();
+        break;
       case 'RING_BELL':
         this.sceneDetails.ringBell();
         break;
@@ -514,11 +677,14 @@ export class App {
   private renderFrame(dt: number): void {
     this.elapsed += dt;
     this.time += dt;
+    this.input.pollGamepad();
     this.handleActions();
 
     const orbit = this.input.consumeOrbit();
     const wheel = this.input.consumeWheel();
-    if (this.viewOverride) {
+    if (this.titleMode) {
+      this.updateTitleCamera(dt);
+    } else if (this.viewOverride) {
       this.engine.camera.position.copy(this.viewOverride.pos);
       this.engine.camera.lookAt(this.viewOverride.target);
     } else {
@@ -526,7 +692,15 @@ export class App {
     }
 
     const envDt = this.photoMode ? dt * 0.32 : dt;
+    this.weatherFrame = this.weatherSystem.update(envDt, this.elapsed, this.physics.state);
+    this.sky.setWeatherModifiers(
+      this.weatherFrame.fogScale,
+      this.weatherFrame.sunScale,
+      this.weatherFrame.lampBoost,
+    );
     this.updateEnvironment(envDt);
+    this.ocean.setRainIntensity(this.weatherFrame.rainIntensity);
+    this.audio.setWeatherAmbience(this.weatherFrame.rainIntensity, this.weatherFrame.aurora);
     const atm = this.sky.atmosphere;
 
     this.grass.update(envDt, this.elapsed, this.physics.state, atm);
@@ -542,6 +716,10 @@ export class App {
       this.physics.state.position.x,
       this.physics.state.position.z,
     );
+    this.skyIsland.update(envDt, this.elapsed, atm);
+    this.thermals.update(envDt, this.elapsed);
+    this.tram.update(envDt, this.elapsed, this.physics.state, atm);
+    this.companions.update(envDt, this.elapsed, this.physics.state);
     this.npcs.update(envDt, this.elapsed, this.physics.state);
     this.shards.update(envDt, this.elapsed, this.physics.state);
     this.challenges.update(
@@ -553,7 +731,22 @@ export class App {
     this.vehicle.update(dt, this.physics.state, atm.lampStrength, this.physics.state.isBoosting);
     this.vfx.update(envDt, this.physics.state, this.elapsed);
     this.audio.update(dt, this.physics.state);
+    this.music.update(dt, {
+      region: this.physics.state.currentRegion,
+      timeOfDay: this.sky.timeOfDay,
+      weather: this.weatherSystem.weather,
+      gliding: this.physics.state.mode === 'GLIDING',
+      dialogueOpen: this.dialogue.isOpen,
+    });
     this.updateBubbles();
+
+    if (!this.titleMode) {
+      const nearbyNpc = this.npcs.nearestInteractable(
+        this.physics.state.position.x,
+        this.physics.state.position.z,
+      );
+      this.touch.update(this.physics.state, nearbyNpc !== null, nearbyNpc?.name ?? '');
+    }
 
     this.emitRegion();
     this.beaconTimer -= dt;
@@ -599,11 +792,7 @@ export class App {
 
   teleport(x: number, z: number): void {
     const h = this.terrain.getHeight(x, z);
-    this.physics.state.position.x = x;
-    this.physics.state.position.z = z;
-    this.physics.state.position.y = h + 0.86;
-    this.physics.state.velocity.x = 0;
-    this.physics.state.velocity.z = 0;
+    this.physics.teleport(x, h + 0.86, z);
     this.cameraRig.snap(this.physics.state);
   }
 
@@ -683,6 +872,10 @@ export class App {
         capacity: s.boostCapacity,
         drifting: s.drifting,
         miniTurbo: Number(s.miniTurbo.toFixed(2)),
+        altitude: Number(s.altitude.toFixed(2)),
+        gliderMorph: Number(s.gliderMorph.toFixed(2)),
+        gliderBank: Number(s.gliderBank.toFixed(2)),
+        thermalLift: s.thermalLift,
       },
       shards: { collected: this.shards.totalCollected, total: this.shards.total },
       delivery: {
@@ -695,7 +888,44 @@ export class App {
       npcs: this.npcs.getDebugSnapshot(),
       quests: DELIVERY_QUESTS.map((q) => q.id),
       bellRung: this.save.data.bellRungForQuest2,
+      weather: {
+        current: this.weatherSystem.weather,
+        name: WEATHER_DEFS[this.weatherSystem.weather].name,
+        frame: this.weatherFrame,
+        auto: this.weatherSystem.autoCycle,
+      },
+      skyIsland: this.skyIsland.getDebugSnapshot(),
+      tram: this.tram.getDebugSnapshot(),
+      companions: this.companions.getDebugSnapshot(),
+      quality: this.save.data.quality,
+      music: {
+        enabled: this.music.enabled,
+        volume: this.music.currentVolume,
+      },
+      postcardsTotal: POSTCARDS.length,
     };
+  }
+
+  /** Debug helper: teleport onto the sky island lawn. */
+  teleportSkyIsland(): void {
+    const h = this.skyIsland.topY;
+    this.physics.teleport(SKY_ISLAND.x, h + 0.86, SKY_ISLAND.z, 'LAND');
+    this.cameraRig.snap(this.physics.state);
+  }
+
+  setWeatherDebug(weather: WeatherType): void {
+    this.weatherSystem.setWeather(weather);
+  }
+
+  startGlidingDebug(): void {
+    this.physics.state.mode = 'GLIDING';
+    this.physics.state.position.y += 12;
+    this.physics.state.gliderMorph = 1;
+    this.cameraRig.snap(this.physics.state);
+  }
+
+  get titleOpen(): boolean {
+    return this.title.isOpen;
   }
 }
 

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp } from '../core/utils';
 import type { VehicleState } from '../core/types';
+import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
 
 const CREAM = 0xfff6e5;
 const CREAM_DARK = 0xf3e3c8;
@@ -40,7 +42,14 @@ export class GullVehicleModel {
   readonly root = new THREE.Group();
   readonly chassis = new THREE.Group();
   readonly cargoMount = new THREE.Group();
+  readonly gliderGroup = new THREE.Group();
   private wheels: WheelRig[] = [];
+  private gliderWingPivots: THREE.Group[] = [];
+  private gliderRollGroup = new THREE.Group();
+  private wingtipTrails: THREE.Mesh[] = [];
+  private gliderMorph = 0;
+  private trailMatA!: THREE.MeshBasicMaterial;
+  private trailMatB!: THREE.MeshBasicMaterial;
   private propeller = new THREE.Group();
   private rudderPivot = new THREE.Group();
   private flagPivot = new THREE.Group();
@@ -71,6 +80,7 @@ export class GullVehicleModel {
     this.buildWheels();
     this.buildRear();
     this.buildRoof();
+    this.buildGliderWing();
     this.buildHeadlights();
     this.buildBlobShadow();
 
@@ -318,6 +328,159 @@ export class GullVehicleModel {
     this.flagPivot.add(flag);
   }
 
+  /**
+   * Foldable cream-canvas glider wings: compact rolls on the roof rack at
+   * rest, a 6.2 m curved double wing in flight.
+   */
+  private buildGliderWing(): void {
+    this.gliderGroup.name = 'GliderWingGroup';
+    this.gliderGroup.position.set(0, 1.02, 0.08);
+    this.chassis.add(this.gliderGroup);
+
+    const spanSegments = 14;
+    const chordSegments = 4;
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const cream = new THREE.Color(0xfff8ea);
+    const red = new THREE.Color(0xd9534a);
+    const brass = new THREE.Color(0xd9a74a);
+
+    for (let i = 0; i <= spanSegments; i++) {
+      const t = i / spanSegments;
+      for (let j = 0; j <= chordSegments; j++) {
+        const v = j / chordSegments;
+        const x = 0.18 + t * 2.86;
+        const z = -0.58 + v * 1.12;
+        const camber = Math.sin(v * Math.PI) * 0.13 * Math.sin(Math.min(1, t * 1.4) * Math.PI * 0.9);
+        const y = t * 0.09 + camber;
+        positions.push(x, y, z);
+        let c = cream;
+        if (t > 0.77 && t <= 0.9) c = red;
+        else if (v < 0.08) c = brass;
+        colors.push(c.r, c.g, c.b);
+      }
+    }
+    for (let i = 0; i < spanSegments; i++) {
+      for (let j = 0; j < chordSegments; j++) {
+        const a = i * (chordSegments + 1) + j;
+        const b = a + chordSegments + 1;
+        indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    const wingGeo = new THREE.BufferGeometry();
+    wingGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    wingGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    wingGeo.setIndex(indices);
+    wingGeo.computeVertexNormals();
+    const wingMat = new THREE.MeshToonMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      gradientMap: this.gradient,
+    });
+
+    const tintGeometry = (geo: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry => {
+      geo.deleteAttribute('uv');
+      const count = geo.getAttribute('position').count;
+      const values = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        values[i * 3] = color.r;
+        values[i * 3 + 1] = color.g;
+        values[i * 3 + 2] = color.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(values, 3));
+      return geo;
+    };
+    const matrix = new THREE.Matrix4();
+    const quat = new THREE.Quaternion();
+    const euler = new THREE.Euler();
+    const offset = new THREE.Vector3();
+    const one = new THREE.Vector3(1, 1, 1);
+    const strut = new THREE.CylinderGeometry(0.018, 0.018, 1.7, 5);
+    euler.set(0, 0, 1.18);
+    quat.setFromEuler(euler);
+    offset.set(0.95, -0.3, -0.05);
+    matrix.compose(offset, quat, one);
+    strut.applyMatrix4(matrix);
+    tintGeometry(strut, brass);
+    const strut2 = new THREE.CylinderGeometry(0.015, 0.015, 1.1, 5);
+    euler.set(0.6, 0, 0.9);
+    quat.setFromEuler(euler);
+    offset.set(0.55, -0.22, 0.3);
+    matrix.compose(offset, quat, one);
+    strut2.applyMatrix4(matrix);
+    tintGeometry(strut2, brass);
+    const rightWingGeo = mergeGeometries([wingGeo, strut, strut2], false) as THREE.BufferGeometry;
+    rightWingGeo.computeVertexNormals();
+
+    const trailGeo = new THREE.BufferGeometry();
+    const trailPositions: number[] = [];
+    const trailIndices: number[] = [];
+    const trailSegments = 8;
+    for (let i = 0; i <= trailSegments; i++) {
+      const t = i / trailSegments;
+      const width = 0.065 * (1 - t);
+      const z = -t * 4.6;
+      const y = Math.sin(t * Math.PI) * 0.16;
+      trailPositions.push(2.92, y, z - width, 2.92, y, z + width);
+      if (i < trailSegments) {
+        const a = i * 2;
+        trailIndices.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+      }
+    }
+    trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(trailPositions, 3));
+    trailGeo.setIndex(trailIndices);
+
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.18, 0.02, 0);
+      this.gliderGroup.add(pivot);
+      const wing = new THREE.Mesh(rightWingGeo, wingMat);
+      wing.scale.x = side;
+      wing.frustumCulled = false;
+      pivot.add(wing);
+
+      const trailMat = new THREE.MeshBasicMaterial({
+        color: 0xf2fbff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      if (side < 0) {
+        this.trailMatA = trailMat;
+      } else {
+        this.trailMatB = trailMat;
+      }
+      const trail = new THREE.Mesh(trailGeo, trailMat);
+      trail.visible = false;
+      trail.frustumCulled = false;
+      wing.add(trail);
+      this.wingtipTrails.push(trail);
+      this.gliderWingPivots.push(pivot);
+    }
+
+    // folded canvas rolls and red leather straps (one merged draw call)
+    const rollMat = makeToonVertexMaterial(makeToonGradient());
+    const builder = new ColoredMeshBuilder();
+    for (const side of [-1, 1]) {
+      builder.add(new THREE.CylinderGeometry(0.13, 0.13, 1.18, 9), 0xfff8ea, side * 0.62, 0.05, -0.32, Math.PI / 2, 0, 0);
+      builder.add(new THREE.TorusGeometry(0.135, 0.022, 5, 10), 0xd9534a, side * 0.62, 0.05, -0.66, Math.PI / 2, 0, 0);
+      builder.add(new THREE.TorusGeometry(0.135, 0.022, 5, 10), 0xd9534a, side * 0.62, 0.05, -0.02, Math.PI / 2, 0, 0);
+      builder.add(new THREE.CylinderGeometry(0.028, 0.028, 1.24, 5), 0xd9a74a, side * 0.62, 0.07, -0.32, Math.PI / 2, 0, 0);
+    }
+    const rollMesh = builder.build(rollMat);
+    if (rollMesh) {
+      rollMesh.frustumCulled = false;
+      this.gliderRollGroup.add(rollMesh);
+      this.gliderGroup.add(this.gliderRollGroup);
+    }
+    this.gliderGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.frustumCulled = false;
+    });
+  }
+
   private buildHeadlights(): void {
     const lampRingMat = this.trimMat;
     for (const x of [-0.55, 0.55]) {
@@ -384,7 +547,27 @@ export class GullVehicleModel {
     this.cargoMount.rotation.z = this.cargoRoll + Math.sin(this.time * 3.1 + 0.7) * 0.01;
     this.cargoMount.position.y = 1.07 + Math.sin(this.time * 2.6) * 0.01;
 
-    const morph = state.amphibiousMorph;
+    this.gliderMorph += (state.gliderMorph - this.gliderMorph) * Math.min(1, dt * 10);
+    const gm = this.gliderMorph;
+    for (let i = 0; i < this.gliderWingPivots.length; i++) {
+      const side = i === 0 ? -1 : 1;
+      const pivot = this.gliderWingPivots[i];
+      pivot.rotation.z = side * (1 - gm) * 1.16;
+      pivot.rotation.x = Math.sin(this.time * 2.3 + i) * 0.018 * gm;
+      pivot.scale.set(0.16 + 0.84 * gm, 0.42 + 0.58 * gm, 0.3 + 0.7 * gm);
+    }
+    this.gliderRollGroup.visible = gm < 0.68;
+    const rollScale = 1 - gm * 0.5;
+    this.gliderRollGroup.scale.set(rollScale, rollScale, rollScale);
+    const trailStrength =
+      gm * clamp((Math.abs(state.speed) - 6) / 16, 0, 1) * (state.mode === 'GLIDING' ? 0.55 : 0.18);
+    if (this.trailMatA && this.trailMatB) {
+      this.trailMatA.opacity = trailStrength;
+      this.trailMatB.opacity = trailStrength;
+    }
+    for (const trail of this.wingtipTrails) trail.visible = trailStrength > 0.02;
+
+    const morph = Math.max(state.amphibiousMorph, gm * 0.92);
     this.wheelSpin += (state.speed / 0.42) * dt;
     for (const wheel of this.wheels) {
       const front = wheel.baseZ > 0;

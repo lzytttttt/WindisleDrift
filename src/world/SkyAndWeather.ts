@@ -151,6 +151,9 @@ export class SkyAndWeather {
   private autoTimer = 0;
   private white = new THREE.Color(0xffffff);
   private onTimeChange?: (time: TimeOfDay) => void;
+  private weatherFogScale = 1;
+  private weatherSunScale = 1;
+  private weatherLampBoost = 0;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -218,6 +221,13 @@ export class SkyAndWeather {
     this.onTimeChange = listener;
   }
 
+  /** v0.3 weather blend: fog thickness, sunlight softening, early lamps. */
+  setWeatherModifiers(fogScale: number, sunScale: number, lampBoost: number): void {
+    this.weatherFogScale = fogScale;
+    this.weatherSunScale = sunScale;
+    this.weatherLampBoost = lampBoost;
+  }
+
   nextTime(): TimeOfDay {
     const index = TIME_ORDER.indexOf(this.timeOfDay);
     const next = TIME_ORDER[(index + 1) % TIME_ORDER.length];
@@ -260,6 +270,8 @@ export class SkyAndWeather {
       clonePalette(this.to, this.atmosphere);
     }
     this.atmosphere.time = this.timeOfDay;
+    this.atmosphere.fogDensity *= this.weatherFogScale;
+    this.atmosphere.lampStrength = Math.min(1, this.atmosphere.lampStrength + this.weatherLampBoost);
 
     // derived cloud colours
     this.atmosphere.cloudLit.copy(this.white).lerp(this.atmosphere.sunColor, 0.34);
@@ -280,10 +292,10 @@ export class SkyAndWeather {
 
     this.hemiLight.color.copy(a.hemiSky);
     this.hemiLight.groundColor.copy(a.hemiGround);
-    this.hemiLight.intensity = a.hemiIntensity * 0.82;
+    this.hemiLight.intensity = a.hemiIntensity * 0.82 * (1 - (1 - this.weatherSunScale) * 0.55);
 
     this.sunLight.color.copy(a.sunColor);
-    this.sunLight.intensity = a.sunIntensity * 0.9;
+    this.sunLight.intensity = a.sunIntensity * 0.9 * this.weatherSunScale;
     this.sunLight.position.copy(a.sunDir).multiplyScalar(150);
     this.sunLight.target.position.set(0, 0, 0);
 

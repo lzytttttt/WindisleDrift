@@ -8,6 +8,7 @@ export interface NPCVisual {
   headPivot: THREE.Group;
   armPivot: THREE.Group;
   catTail?: THREE.Group;
+  catGroup?: THREE.Group;
 }
 
 let sharedMaterial: THREE.MeshToonMaterial | null = null;
@@ -315,7 +316,7 @@ function buildTomo(): NPCVisual {
   }
   catGroup.add(catTail);
   root.add(bodyPivot, headPivot, armPivot, catGroup);
-  return { root, bodyPivot, headPivot, armPivot, catTail };
+  return { root, bodyPivot, headPivot, armPivot, catTail, catGroup };
 }
 
 export function createNPCVisual(id: NPCId): NPCVisual {

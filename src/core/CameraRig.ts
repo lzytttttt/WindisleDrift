@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, smootherstep } from './utils';
+import { clamp, damp, lerp, smootherstep } from './utils';
 import type { VehicleState } from './types';
 import type { TerrainSampler } from '../world/TerrainSampler';
 import type { WaterSampler } from '../world/WaterSampler';
@@ -50,6 +50,11 @@ export class CameraRig {
   private right = new THREE.Vector3();
   private cameraPos = new THREE.Vector3();
   private cameraLook = new THREE.Vector3();
+  private introActive = false;
+  private introT = 0;
+  private introFromFov = 55;
+  private introFromPos = new THREE.Vector3();
+  private introFromLook = new THREE.Vector3();
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -116,6 +121,22 @@ export class CameraRig {
     this.shake = Math.max(this.shake, clamp(strength, 0, 0.16));
   }
 
+  /** Seamless title-to-gameplay swoop: blend from the title camera into the chase rig. */
+  beginIntro(fromPos: THREE.Vector3, fromLook: THREE.Vector3): void {
+    this.introActive = true;
+    this.introT = 0;
+    this.introFromFov = this.camera.fov;
+    this.introFromPos.copy(fromPos);
+    this.introFromLook.copy(fromLook);
+    this.smoothPos.copy(fromPos);
+    this.smoothLook.copy(fromLook);
+    this.initialized = true;
+  }
+
+  get isIntroActive(): boolean {
+    return this.introActive;
+  }
+
   snap(state: VehicleState): void {
     this.computeDesired(state, 0, 0, 0, 0);
     this.smoothPos.copy(this.desired);
@@ -157,6 +178,24 @@ export class CameraRig {
 
     if (!this.initialized) {
       this.snap(state);
+      return;
+    }
+
+    if (this.introActive) {
+      this.introT = Math.min(1, this.introT + dt / 1.4);
+      const t = smootherstep(0, 1, this.introT);
+      this.cameraPos.copy(this.introFromPos).lerp(this.desired, t);
+      this.cameraLook.copy(this.introFromLook).lerp(this.look, t);
+      this.camera.position.copy(this.cameraPos);
+      this.camera.lookAt(this.cameraLook);
+      this.camera.fov = lerp(this.introFromFov, 55, t);
+      this.camera.updateProjectionMatrix();
+      this.smoothPos.copy(this.cameraPos);
+      this.smoothLook.copy(this.cameraLook);
+      if (this.introT >= 1) {
+        this.introActive = false;
+        this.snap(state);
+      }
       return;
     }
 
@@ -202,8 +241,13 @@ export class CameraRig {
     } else {
       const speedRatio = clamp(Math.abs(state.speed) / 24, 0, 1);
       speedFov = 55 + speedRatio * 5;
-      if (state.isBoosting || state.miniTurbo > 0) speedFov = 66;
-      else if (state.drifting) speedFov = Math.max(speedFov, 62);
+      if (state.mode === 'GLIDING') {
+        speedFov = 64 + clamp((Math.abs(state.speed) - 15) / 9, 0, 1) * 2;
+      } else if (state.isBoosting || state.miniTurbo > 0) {
+        speedFov = 66;
+      } else if (state.drifting) {
+        speedFov = Math.max(speedFov, 62);
+      }
       if (dialogueT > 0.001) speedFov = 55 + (44 - 55) * dialogueT + (speedFov - 55) * (1 - dialogueT);
     }
     this.targetFov = damp(this.targetFov, speedFov, 4.4, dt);
@@ -226,11 +270,12 @@ export class CameraRig {
     this.right.set(Math.cos(heading), 0, -Math.sin(heading));
 
     const speedRatio = clamp(Math.abs(state.speed) / 24, 0, 1);
-    const lookAhead = this.photoMode ? 0 : mode.lookAhead;
+    const gliding = state.mode === 'GLIDING';
+    const lookAhead = this.photoMode ? 0 : mode.lookAhead + (gliding ? 3.2 : 0);
     const steerPeek = this.photoMode ? 0 : state.steerAngle * speedRatio * 2.2;
     this.look.set(
       state.position.x + this.forward.x * lookAhead + this.right.x * steerPeek,
-      state.position.y + (this.photoMode ? 1.1 : mode.lookHeight),
+      state.position.y + (this.photoMode ? 1.1 : mode.lookHeight + (gliding ? 0.7 : 0)),
       state.position.z + this.forward.z * lookAhead + this.right.z * steerPeek,
     );
 
@@ -247,8 +292,8 @@ export class CameraRig {
     } else {
       yaw = heading + Math.PI + this.orbitYaw;
       pitch = this.orbitPitch;
-      distance = mode.distance * this.zoom;
-      height = mode.height;
+      distance = mode.distance * this.zoom + (gliding ? 3.5 : 0);
+      height = mode.height + (gliding ? 1.3 : 0);
       if (state.pitch > 0.12) {
         height += clamp((state.pitch - 0.12) * 4.5, 0, 0.9);
         distance += clamp((state.pitch - 0.12) * 6.0, 0, 1.2);

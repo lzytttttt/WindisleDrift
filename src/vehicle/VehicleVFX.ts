@@ -448,7 +448,7 @@ export class VehicleVFX {
     const mode = state.mode;
     const biome = state.surfaceBiome;
 
-    if (moving && mode !== 'WATER_FLOAT' && state.position.y < 30) {
+    if (moving && mode !== 'WATER_FLOAT' && mode !== 'GLIDING' && state.position.y < 30) {
       let type: ParticleType = DUST;
       let color = this.dustColor;
       let rate = speed * 1.9;
@@ -552,7 +552,7 @@ export class VehicleVFX {
     }
     this.wasMiniTurbo = state.miniTurbo > 0;
 
-    if (this.starTrailUnlocked && speed > 17) {
+    if (this.starTrailUnlocked && speed > 17 && mode !== 'GLIDING') {
       const starRate = (speed - 17) * 4.5;
       const count = Math.min(6, Math.floor(starRate * dt + this.rng()));
       for (let i = 0; i < count; i++) {

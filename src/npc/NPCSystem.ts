@@ -57,6 +57,7 @@ export class NPCSystem {
         headPivot: visual.headPivot,
         armPivot: visual.armPivot,
         catTail: visual.catTail,
+        catGroup: visual.catGroup,
         bodyPivot: visual.bodyPivot,
         interactRadius: def.interactRadius,
         hornReactRadius: def.hornReactRadius,
@@ -120,7 +121,27 @@ export class NPCSystem {
         npc.catTail.rotation.y = Math.sin(time * speed + 1.4) * (npc.emoteTimer > 0 ? 0.75 : 0.38);
       }
 
-      if (npc.id === 'tomo' && dist < 5.5 && this.catMeowCooldown <= 0) {
+      if (npc.catGroup) {
+        // 小柑 pads over to the Gull's wheels when it slows down near the lighthouse.
+        let catX = 0;
+        let catZ = 0;
+        if (dist < 10 && Math.abs(state.speed) < 3.2) {
+          const localAngle = Math.atan2(dx, dz) - npc.baseRotationY;
+          const reach = clamp(dist - 1.4, 0, 2.4);
+          catX = Math.sin(localAngle) * reach;
+          catZ = Math.cos(localAngle) * reach;
+        }
+        npc.catGroup.position.x = damp(npc.catGroup.position.x, catX, 2.2, dt);
+        npc.catGroup.position.z = damp(npc.catGroup.position.z, catZ, 2.2, dt);
+        npc.catGroup.rotation.z = Math.sin(time * 5.4) * 0.02 * (Math.abs(catX) + Math.abs(catZ));
+      }
+
+      if (
+        npc.id === 'tomo' &&
+        dist < 6.5 &&
+        Math.abs(state.speed) < 4.5 &&
+        this.catMeowCooldown <= 0
+      ) {
         this.catMeowCooldown = 22;
         this.events.emit('npc:catMeow', { npcId: 'tomo' });
       }

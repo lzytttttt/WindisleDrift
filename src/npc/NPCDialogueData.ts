@@ -55,7 +55,11 @@ function okusuDialogue(ctx: DialogueContext): DialoguePage[] {
         speaker: '大樟伯',
         text: `你收集了 ${ctx.shardCount} 枚晴风星屑，还拍下了 ${ctx.postcardCount} 张明信片。慢慢来，路还长着呢。`,
         emote: 'think',
-        choices: [{ label: '看看古樟的树洞', action: 'CLOSE' }, bye],
+        choices: [
+          { label: '请大樟伯呼唤天气', action: 'CYCLE_WEATHER' },
+          { label: '看看古樟的树洞', action: 'CLOSE' },
+          bye,
+        ],
       },
     ];
   }
@@ -69,7 +73,10 @@ function okusuDialogue(ctx: DialogueContext): DialoguePage[] {
       {
         speaker: '大樟伯',
         text: '如果忘了路，就按 G 翻开旅行手账。风会记得每一段旅程。',
-        choices: [{ label: '记下了', action: 'CLOSE' }],
+        choices: [
+          { label: '请大樟伯呼唤天气', action: 'CYCLE_WEATHER' },
+          { label: '记下了', action: 'CLOSE' },
+        ],
       },
     ];
   }

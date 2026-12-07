@@ -1,5 +1,9 @@
 import { CHALLENGES, DELIVERY_QUESTS, PAINTS, POSTCARDS } from '../config/v02Config';
+import { QUALITY_PRESETS, WEATHER_DEFS, WEATHER_ORDER } from '../config/v03Config';
+import { TIME_ORDER } from '../config/palettes';
 import type { EventBus } from '../core/EventBus';
+import type { QualityLevel, TimeOfDay, WeatherType } from '../core/types';
+import { TIME_LABEL } from '../core/utils';
 import type { SaveManager } from '../utils/SaveManager';
 import type { DeliverySystem } from '../gameplay/DeliverySystem';
 import type { PaintSystem } from '../gameplay/PaintSystem';
@@ -7,7 +11,26 @@ import type { PostcardSystem } from '../gameplay/PostcardSystem';
 import type { RingChallengeSystem } from '../gameplay/RingChallengeSystem';
 import type { StarShardSystem } from '../gameplay/StarShardSystem';
 
-type Tab = 'quest' | 'paint' | 'postcards' | 'challenges';
+type Tab = 'quest' | 'paint' | 'postcards' | 'challenges' | 'settings';
+
+export interface JournalSettingsAdapter {
+  getQuality(): QualityLevel;
+  setQuality(quality: QualityLevel): void;
+  getMusicEnabled(): boolean;
+  setMusicEnabled(enabled: boolean): void;
+  getMusicVolume(): number;
+  setMusicVolume(volume: number): void;
+  getSfxVolume(): number;
+  setSfxVolume(volume: number): void;
+  isMuted(): boolean;
+  setMuted(muted: boolean): void;
+  getWeather(): WeatherType;
+  setWeather(weather: WeatherType): void;
+  getTime(): TimeOfDay;
+  setTime(time: TimeOfDay): void;
+  getWeatherAuto(): boolean;
+  setWeatherAuto(enabled: boolean): void;
+}
 
 /**
  * G key travel journal: active delivery, paint swap, postcard album, challenge
@@ -25,6 +48,7 @@ export class TravelJournalUI {
   private shards: StarShardSystem;
   private challenges: RingChallengeSystem;
   private postcards: PostcardSystem;
+  private settings: JournalSettingsAdapter;
   private tab: Tab = 'quest';
   private openState = false;
   private resetArmed = false;
@@ -40,6 +64,7 @@ export class TravelJournalUI {
     shards: StarShardSystem,
     challenges: RingChallengeSystem,
     postcards: PostcardSystem,
+    settings: JournalSettingsAdapter,
   ) {
     this.events = events;
     this.save = save;
@@ -48,6 +73,7 @@ export class TravelJournalUI {
     this.shards = shards;
     this.challenges = challenges;
     this.postcards = postcards;
+    this.settings = settings;
 
     this.root = document.createElement('div');
     this.root.className = 'journal-root';
@@ -58,12 +84,12 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v0.2</p>
+            <p class="journal-sub">风屿晴航 · v0.3</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
             <span class="journal-chip">✦ <b class="beacon-count">0</b> / 12 风铃</span>
-            <span class="journal-chip">✉ <b class="postcard-count">0</b> / 6 明信片</span>
+            <span class="journal-chip">✉ <b class="postcard-count">0</b> / ${POSTCARDS.length} 明信片</span>
           </div>
           <button type="button" class="journal-close" aria-label="关闭手账">×</button>
         </header>
@@ -72,6 +98,7 @@ export class TravelJournalUI {
           <button type="button" data-tab="paint">载具涂装</button>
           <button type="button" data-tab="postcards">明信片</button>
           <button type="button" data-tab="challenges">挑战记录</button>
+          <button type="button" data-tab="settings">设置</button>
         </nav>
         <div class="journal-body"></div>
         <footer class="journal-foot">
@@ -109,6 +136,10 @@ export class TravelJournalUI {
     this.events.on('paint:changed', () => this.openState && this.render());
     this.events.on('shard:collected', () => this.openState && this.render());
     this.events.on('challenge:finished', () => this.openState && this.render());
+    this.events.on('weather-changed', () => this.openState && this.tab === 'settings' && this.render());
+    this.events.on('time-changed', () => this.openState && this.tab === 'settings' && this.render());
+    this.events.on('quality-changed', () => this.openState && this.tab === 'settings' && this.render());
+    this.events.on('music-changed', () => this.openState && this.tab === 'settings' && this.render());
     const uiRoot = document.getElementById('ui-root');
     uiRoot?.appendChild(this.root);
     // The stamp toast must remain visible even when the journal is closed.
@@ -163,7 +194,8 @@ export class TravelJournalUI {
     if (this.tab === 'quest') this.renderQuest();
     else if (this.tab === 'paint') this.renderPaint();
     else if (this.tab === 'postcards') this.renderPostcards();
-    else this.renderChallenges();
+    else if (this.tab === 'challenges') this.renderChallenges();
+    else this.renderSettings();
   }
 
   private renderQuest(): void {
@@ -289,6 +321,100 @@ export class TravelJournalUI {
       <div class="challenge-note">零压力挑战：驶离路线会自动取消，不扣任何奖励。穿过光环会补充 35% 顺风加速。</div>
       <div class="challenge-list">${cards}</div>
     `;
+  }
+
+  private renderSettings(): void {
+    const quality = this.settings.getQuality();
+    const qualityButtons = (Object.keys(QUALITY_PRESETS) as QualityLevel[])
+      .map((id) => {
+        const preset = QUALITY_PRESETS[id];
+        return `<button type="button" class="quality-btn ${quality === id ? 'active' : ''}" data-quality="${id}"><b>${preset.name}</b><small>${preset.description}</small></button>`;
+      })
+      .join('');
+    const weatherButtons = WEATHER_ORDER.map((weather) => {
+      const def = WEATHER_DEFS[weather];
+      return `<button type="button" class="weather-btn ${this.settings.getWeather() === weather ? 'active' : ''}" data-weather="${weather}"><span>${def.icon}</span>${def.name}</button>`;
+    }).join('');
+    const timeButtons = TIME_ORDER.map((time) => {
+      return `<button type="button" class="time-btn ${this.settings.getTime() === time ? 'active' : ''}" data-time="${time}">${TIME_LABEL[time]}</button>`;
+    }).join('');
+    const musicPct = Math.round(this.settings.getMusicVolume() * 100);
+    const sfxPct = Math.round(this.settings.getSfxVolume() * 100);
+
+    this.bodyEl.innerHTML = `
+      <div class="settings-grid">
+        <section class="journal-block settings-wide">
+          <h3>画质预设</h3>
+          <div class="quality-row">${qualityButtons}</div>
+          <div class="journal-note">实时调节 pixelRatio、草地 / 花海实例数与 Bloom，无需刷新。桌面默认电影，触屏设备默认流畅或均衡。</div>
+        </section>
+        <section class="journal-block">
+          <h3>声音</h3>
+          <label class="settings-slider"><span>背景音乐 <b class="music-value">${musicPct}%</b></span><input type="range" min="0" max="100" value="${musicPct}" data-audio="music" /></label>
+          <label class="settings-slider"><span>环境音效 <b class="sfx-value">${sfxPct}%</b></span><input type="range" min="0" max="100" value="${sfxPct}" data-audio="sfx" /></label>
+          <div class="settings-button-row">
+            <button type="button" class="settings-toggle ${this.settings.getMusicEnabled() ? 'active' : ''}" data-toggle="music">${this.settings.getMusicEnabled() ? '背景音乐 · 开' : '背景音乐 · 关'}</button>
+            <button type="button" class="settings-toggle ${this.settings.isMuted() ? 'active' : ''}" data-toggle="mute">${this.settings.isMuted() ? '全局静音 · 是' : '全局静音 · 否'}</button>
+          </div>
+          <div class="journal-note">N 键可单独开关生成式配乐，保留海浪、风声与鸟鸣。</div>
+        </section>
+        <section class="journal-block">
+          <h3>天空实验室</h3>
+          <div class="weather-row">${weatherButtons}</div>
+          <div class="time-row">${timeButtons}</div>
+          <button type="button" class="settings-toggle weather-auto ${this.settings.getWeatherAuto() ? 'active' : ''}" data-toggle="autoweather">${this.settings.getWeatherAuto() ? '自动天气流转 · 开' : '自动天气流转 · 关'}</button>
+          <div class="journal-note">随时组合你喜欢的「太阳雨 + 金昏」或「极光 + 星夜」。Y / T 也可快捷切换；自动天气每 3~5 分钟轻柔流转。</div>
+        </section>
+      </div>
+    `;
+
+    for (const button of this.bodyEl.querySelectorAll('button[data-quality]')) {
+      button.addEventListener('click', () => {
+        this.settings.setQuality((button as HTMLButtonElement).dataset.quality as QualityLevel);
+        this.render();
+      });
+    }
+    for (const button of this.bodyEl.querySelectorAll('button[data-weather]')) {
+      button.addEventListener('click', () => {
+        this.settings.setWeather((button as HTMLButtonElement).dataset.weather as WeatherType);
+        this.render();
+      });
+    }
+    for (const button of this.bodyEl.querySelectorAll('button[data-time]')) {
+      button.addEventListener('click', () => {
+        this.settings.setTime((button as HTMLButtonElement).dataset.time as TimeOfDay);
+        this.render();
+      });
+    }
+    const musicToggle = this.bodyEl.querySelector('button[data-toggle="music"]') as HTMLButtonElement | null;
+    musicToggle?.addEventListener('click', () => {
+      this.settings.setMusicEnabled(!this.settings.getMusicEnabled());
+      this.render();
+    });
+    const muteToggle = this.bodyEl.querySelector('button[data-toggle="mute"]') as HTMLButtonElement | null;
+    muteToggle?.addEventListener('click', () => {
+      this.settings.setMuted(!this.settings.isMuted());
+      this.render();
+    });
+    const autoWeatherToggle = this.bodyEl.querySelector(
+      'button[data-toggle="autoweather"]',
+    ) as HTMLButtonElement | null;
+    autoWeatherToggle?.addEventListener('click', () => {
+      this.settings.setWeatherAuto(!this.settings.getWeatherAuto());
+      this.render();
+    });
+    const musicSlider = this.bodyEl.querySelector('input[data-audio="music"]') as HTMLInputElement | null;
+    musicSlider?.addEventListener('input', () => {
+      this.settings.setMusicVolume(Number(musicSlider.value) / 100);
+      const valueEl = this.bodyEl.querySelector('.music-value') as HTMLElement | null;
+      if (valueEl) valueEl.textContent = `${musicSlider.value}%`;
+    });
+    const sfxSlider = this.bodyEl.querySelector('input[data-audio="sfx"]') as HTMLInputElement | null;
+    sfxSlider?.addEventListener('input', () => {
+      this.settings.setSfxVolume(Number(sfxSlider.value) / 100);
+      const valueEl = this.bodyEl.querySelector('.sfx-value') as HTMLElement | null;
+      if (valueEl) valueEl.textContent = `${sfxSlider.value}%`;
+    });
   }
 
   showStamp(title: string, dataUrl: string, subtitle: string): void {

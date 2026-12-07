@@ -1,13 +1,16 @@
 /** Core shared contracts for the whole world. */
 
-export type VehicleMode = 'LAND' | 'SHALLOW_WADE' | 'WATER_FLOAT';
+export type VehicleMode = 'LAND' | 'SHALLOW_WADE' | 'WATER_FLOAT' | 'GLIDING';
 export type TimeOfDay = 'DAWN' | 'NOON' | 'GOLDEN' | 'NIGHT';
+export type WeatherType = 'CLEAR' | 'SUNSHOWER' | 'MISTY' | 'AURORA';
+export type QualityLevel = 'low' | 'medium' | 'high';
 export type RegionId =
   | 'BUS_STOP_MEADOW'
   | 'FLOWER_SEA'
   | 'MISTY_CREEK'
   | 'SNOW_MOUNTAIN'
   | 'STARLIGHT_ISLE'
+  | 'SKY_ISLAND'
   | 'OPEN_SEA';
 
 export interface BiomeWeights {
@@ -54,6 +57,13 @@ export interface VehicleState {
   longitudinalAccel: number;
   suspensionDip: number;
   beachAssist: number;
+
+  // ---- v0.3 glider ------------------------------------------------------
+  /** Height of the hull above the local terrain / water / sky island top. */
+  altitude: number;
+  gliderMorph: number;
+  gliderBank: number;
+  thermalLift: number;
 }
 
 export const ZERO_BIOME: BiomeWeights = {
@@ -90,6 +100,10 @@ export function createVehicleState(x: number, y: number, z: number): VehicleStat
     longitudinalAccel: 0,
     suspensionDip: 0,
     beachAssist: 0,
+    altitude: 0,
+    gliderMorph: 0,
+    gliderBank: 0,
+    thermalLift: 0,
   };
 }
 

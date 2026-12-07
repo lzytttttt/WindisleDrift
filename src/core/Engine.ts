@@ -15,6 +15,8 @@ export class Engine {
   private readonly bloomPass: UnrealBloomPass;
   private readonly canvas: HTMLCanvasElement;
   private resizeHandler: () => void;
+  private pixelRatioCap = 2;
+  private bloomEnabled = true;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -55,13 +57,27 @@ export class Engine {
   resize(): void {
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const pixelRatio = Math.min(window.devicePixelRatio, 2);
+    const pixelRatio = Math.min(window.devicePixelRatio, this.pixelRatioCap);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+  }
+
+  setPixelRatioCap(cap: number): void {
+    this.pixelRatioCap = cap;
+    this.resize();
+  }
+
+  setBloomEnabled(enabled: boolean): void {
+    this.bloomEnabled = enabled;
+    this.bloomPass.enabled = enabled;
+  }
+
+  get isBloomEnabled(): boolean {
+    return this.bloomEnabled;
   }
 
   setBloom(strength: number, threshold = 0.88): void {

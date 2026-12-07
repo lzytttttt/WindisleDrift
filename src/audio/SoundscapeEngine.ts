@@ -17,8 +17,10 @@ interface Layer {
 export class SoundscapeEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private muteGate: GainNode | null = null;
   private muted = false;
   private unlocked = false;
+  private sfxVolume = 0.72;
   private waves!: Layer;
   private forest!: Layer;
   private creek!: Layer;
@@ -26,6 +28,11 @@ export class SoundscapeEngine {
   private propeller!: Layer;
   private crunch!: Layer;
   private drift!: Layer;
+  private rainLayer!: Layer;
+  private gliderWind!: Layer;
+  private shimmerGain: GainNode | null = null;
+  private rainAmount = 0;
+  private auroraAmount = 0;
   private engineOscA!: OscillatorNode;
   private engineOscB!: OscillatorNode;
   private engineGain!: GainNode;
@@ -56,6 +63,12 @@ export class SoundscapeEngine {
     events.on('postcard:unlocked', () => this.playPostcardStamp());
     events.on('paint:changed', () => this.playPaintSwitch());
     events.on('delivery:completed', () => this.playDeliveryFanfare());
+    events.on('tram:bell', ({ near }) => {
+      if (near) this.playTramBell();
+    });
+    events.on('tram:whistle', () => this.playTramWhistle());
+    events.on('vehicle:glider', ({ open }) => this.playGlider(open));
+    events.on('sky-chime:rung', () => this.playSkyChime());
   }
 
   get isMuted(): boolean {
@@ -72,9 +85,12 @@ export class SoundscapeEngine {
     if (!Ctor) return;
     const ctx = new Ctor();
     this.ctx = ctx;
+    this.muteGate = ctx.createGain();
+    this.muteGate.gain.value = this.muted ? 0 : 1;
+    this.muteGate.connect(ctx.destination);
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.62;
-    this.master.connect(ctx.destination);
+    this.master.gain.value = 0.62 * this.sfxVolume;
+    this.master.connect(this.muteGate);
     this.noiseBuffer = this.makeNoise(ctx, 3);
     this.waves = this.makeLayer(ctx, 'lowpass', 420, 0.7, 0.38);
     this.forest = this.makeLayer(ctx, 'bandpass', 950, 0.9, 0.22);
@@ -83,12 +99,65 @@ export class SoundscapeEngine {
     this.propeller = this.makeLayer(ctx, 'bandpass', 340, 1.6, 0.0);
     this.crunch = this.makeLayer(ctx, 'highpass', 1200, 0.6, 0.0);
     this.drift = this.makeLayer(ctx, 'bandpass', 1800, 0.9, 0.0);
+    this.rainLayer = this.makeLayer(ctx, 'highpass', 2600, 0.6, 0.16);
+    this.gliderWind = this.makeLayer(ctx, 'bandpass', 1150, 1.8, 0.0);
     this.makeLfo(ctx, 0.11, 0.09, this.waves.gain.gain);
     this.makeLfo(ctx, 0.07, 0.06, this.forest.gain.gain);
     this.makeLfo(ctx, 0.19, 0.05, this.creek.gain.gain);
     this.makeLfo(ctx, 0.045, 0.11, this.highWind.gain.gain);
     this.makeEngine(ctx);
+    this.makeShimmer(ctx);
     void ctx.resume();
+  }
+
+  private makeShimmer(ctx: AudioContext): void {
+    this.shimmerGain = ctx.createGain();
+    this.shimmerGain.gain.value = 0;
+    this.shimmerGain.connect(this.master!);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1600;
+    filter.Q.value = 0.6;
+    for (const [freq, detune] of [[523.25, -4], [659.25, 5], [783.99, -3]] as const) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      osc.detune.value = detune;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.18;
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start();
+    }
+    filter.connect(this.shimmerGain);
+  }
+
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  get destination(): AudioNode | null {
+    return this.muteGate;
+  }
+
+  get isUnlocked(): boolean {
+    return this.unlocked;
+  }
+
+  setWeatherAmbience(rain: number, aurora: number): void {
+    this.rainAmount = rain;
+    this.auroraAmount = aurora;
+  }
+
+  setSfxVolume(volume: number): void {
+    this.sfxVolume = clamp(volume, 0, 1);
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(0.62 * this.sfxVolume, this.ctx.currentTime, 0.25);
+    }
+  }
+
+  get currentSfxVolume(): number {
+    return this.sfxVolume;
   }
 
   private makeNoise(ctx: AudioContext, seconds: number): AudioBuffer {
@@ -211,6 +280,17 @@ export class SoundscapeEngine {
       this.setGain(this.drift.gain, driftAmount, t);
       this.drift.filter.frequency.setTargetAtTime(1500 + speed * 48, t, 0.18);
     }
+    if (this.rainLayer) {
+      this.setGain(this.rainLayer.gain, this.rainAmount * 0.15, t);
+    }
+    if (this.gliderWind) {
+      const glide = state.mode === 'GLIDING' ? clamp(0.05 + speed / 24 * 0.16, 0, 0.21) : 0;
+      this.setGain(this.gliderWind.gain, glide, t);
+      this.gliderWind.filter.frequency.setTargetAtTime(900 + speed * 26, t, 0.3);
+    }
+    if (this.shimmerGain) {
+      this.setGain(this.shimmerGain, this.auroraAmount * 0.035, t);
+    }
   }
 
   private setGain(param: GainNode, value: number, time: number): void {
@@ -219,8 +299,8 @@ export class SoundscapeEngine {
 
   toggleMute(): boolean {
     this.muted = !this.muted;
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.62, this.ctx.currentTime, 0.15);
+    if (this.muteGate && this.ctx) {
+      this.muteGate.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.15);
     }
     return this.muted;
   }
@@ -516,5 +596,82 @@ export class SoundscapeEngine {
     const ctx = this.ctx;
     const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
     notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + 0.1 + i * 0.16, 0.07));
+  }
+
+  private playTramBell(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.02;
+    this.bell(987.77, t, 0.035);
+    this.bell(1174.66, t + 0.22, 0.03);
+  }
+
+  private playTramWhistle(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.02;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1150;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.055, t + 0.08);
+    gain.gain.setValueAtTime(0.055, t + 0.34);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+    filter.connect(gain);
+    gain.connect(this.master);
+    for (const freq of [196.0, 246.94]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.linearRampToValueAtTime(freq * 0.94, t + 0.5);
+      const wobble = ctx.createOscillator();
+      wobble.type = 'sine';
+      wobble.frequency.value = 5.2;
+      const wobbleGain = ctx.createGain();
+      wobbleGain.gain.value = 3.2;
+      wobble.connect(wobbleGain);
+      wobbleGain.connect(osc.frequency);
+      osc.connect(filter);
+      osc.start(t);
+      wobble.start(t);
+      osc.stop(t + 1.0);
+      wobble.stop(t + 1.0);
+    }
+  }
+
+  private playGlider(open: boolean): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.1;
+    if (open) {
+      filter.frequency.setValueAtTime(380, t);
+      filter.frequency.exponentialRampToValueAtTime(1500, t + 0.28);
+      filter.frequency.exponentialRampToValueAtTime(680, t + 0.75);
+    } else {
+      filter.frequency.setValueAtTime(1100, t);
+      filter.frequency.exponentialRampToValueAtTime(420, t + 0.45);
+    }
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(open ? 0.12 : 0.08, t + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(t);
+    src.stop(t + 0.85);
+  }
+
+  private playSkyChime(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const notes = [1046.5, 1318.5, 1567.98, 2093.0];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.18, 0.06));
   }
 }

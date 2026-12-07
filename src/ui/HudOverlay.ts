@@ -1,6 +1,6 @@
 import type { EventBus } from '../core/EventBus';
-import type { RegionId, TimeOfDay, VehicleMode, VehicleState } from '../core/types';
-import { REGION_LABEL, REGION_POETIC, TIME_LABEL } from '../core/utils';
+import type { RegionId, TimeOfDay, VehicleMode, VehicleState, WeatherType } from '../core/types';
+import { REGION_LABEL, REGION_POETIC, TIME_LABEL, WEATHER_LABEL } from '../core/utils';
 
 const TIME_ICON: Record<TimeOfDay, string> = {
   DAWN: '◐',
@@ -13,12 +13,21 @@ const MODE_ICON: Record<VehicleMode, string> = {
   LAND: '⛰',
   SHALLOW_WADE: '≈',
   WATER_FLOAT: '⛵',
+  GLIDING: '🪁',
 };
 
 const MODE_TEXT: Record<VehicleMode, string> = {
-  LAND: '⛰',
-  SHALLOW_WADE: '≈',
-  WATER_FLOAT: '⛵',
+  LAND: '陆地',
+  SHALLOW_WADE: '涉水',
+  WATER_FLOAT: '航行',
+  GLIDING: '滑翔',
+};
+
+const WEATHER_ICON: Record<WeatherType, string> = {
+  CLEAR: '☀',
+  SUNSHOWER: '☂',
+  MISTY: '☁',
+  AURORA: '✧',
 };
 
 const COMPASS_LABELS: Record<number, string> = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
@@ -81,6 +90,9 @@ export class HudOverlay {
           <span class="status-divider"></span>
           <span class="time-icon">☀</span>
           <span class="time-text">晴昼</span>
+          <span class="status-divider"></span>
+          <span class="weather-icon">☀</span>
+          <span class="weather-text">晴朗</span>
         </div>
         <div class="beacon-pill"><span class="beacon-star">✦</span><span class="beacon-count">0 / 12</span><span class="beacon-label">风铃</span></div>
         <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
@@ -90,13 +102,15 @@ export class HudOverlay {
         <div class="legend">
           <div><kbd>W A S D</kbd><span>驾驶</span></div>
           <div><kbd>Shift</kbd><span>顺风加速</span></div>
-          <div><kbd>Space</kbd><span>漂移 / 轻跃</span></div>
+          <div><kbd>Space</kbd><span>漂移 / 跃浪 / 展翼</span></div>
           <div><kbd>E</kbd><span>汽笛 / 共鸣</span></div>
-          <div><kbd>F</kbd><span>交谈 / 敲钟</span></div>
+          <div><kbd>F</kbd><span>交谈 / 敲钟 / 风铃</span></div>
           <div><kbd>G</kbd><span>旅行手账</span></div>
           <div><kbd>C</kbd><span>切换视角</span></div>
           <div><kbd>R</kbd><span>安全复位</span></div>
           <div><kbd>T</kbd><span>时段流转</span></div>
+          <div><kbd>Y</kbd><span>天气流转</span></div>
+          <div><kbd>N</kbd><span>背景音乐</span></div>
           <div><kbd>P</kbd><span>拍照模式</span></div>
           <div><kbd>H</kbd><span>隐藏界面</span></div>
           <div><kbd>M</kbd><span>静音</span></div>
@@ -144,6 +158,8 @@ export class HudOverlay {
     const timeIcon = this.root.querySelector('.time-icon') as HTMLElement;
     this.modeIconEl = modeIcon;
     this.timeIconEl = timeIcon;
+    this.weatherIconEl = this.root.querySelector('.weather-icon') as HTMLElement;
+    this.weatherTextEl = this.root.querySelector('.weather-text') as HTMLElement;
 
     const toggle = this.root.querySelector('.legend-toggle') as HTMLButtonElement;
     const legend = this.root.querySelector('.legend') as HTMLElement;
@@ -159,6 +175,9 @@ export class HudOverlay {
 
   private modeIconEl: HTMLElement;
   private timeIconEl: HTMLElement;
+  private weatherIconEl: HTMLElement;
+  private weatherTextEl: HTMLElement;
+  private titleMode = false;
 
   private bindEvents(): void {
     this.events.on('region-changed', ({ region, name, poetic }) => {
@@ -193,6 +212,10 @@ export class HudOverlay {
     this.events.on('time-changed', ({ time }) => {
       this.timeValue.textContent = TIME_LABEL[time];
       this.timeIconEl.textContent = TIME_ICON[time];
+    });
+    this.events.on('weather-changed', ({ weather }) => {
+      this.weatherIconEl.textContent = WEATHER_ICON[weather];
+      this.weatherTextEl.textContent = WEATHER_LABEL[weather];
     });
     this.events.on('beacon-near', ({ active, name }) => {
       const el = this.root.querySelector('.beacon-near-hint') as HTMLElement;
@@ -283,6 +306,15 @@ export class HudOverlay {
     this.root.classList.toggle('hidden', this.hidden);
     this.events.emit('hud-hidden', { hidden: this.hidden });
     return this.hidden;
+  }
+
+  setTitleMode(active: boolean): void {
+    this.titleMode = active;
+    this.root.classList.toggle('title', active);
+  }
+
+  get isTitleMode(): boolean {
+    return this.titleMode;
   }
 
   setRegionLabel(region: RegionId): void {

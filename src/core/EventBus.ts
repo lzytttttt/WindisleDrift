@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { RegionId, TimeOfDay, VehicleMode } from './types';
+import type { QualityLevel, RegionId, TimeOfDay, VehicleMode, WeatherType } from './types';
 
 export interface GameEvents {
   'region-changed': { region: RegionId; name: string; poetic: string };
@@ -37,6 +37,17 @@ export interface GameEvents {
   'paint:changed': { paintId: string; name: string };
   'sonar:pulse': { targetX: number; targetZ: number; label: string };
   'journal:toggle': { open: boolean };
+
+  // ---- v0.3 ------------------------------------------------------------
+  'weather-changed': { weather: WeatherType; name: string };
+  'vehicle:glider': { open: boolean };
+  'vehicle:thermal': { active: boolean; name: string };
+  'vehicle:landed': { mode: VehicleMode; water: boolean; strength: number };
+  'tram:bell': { near: boolean };
+  'tram:whistle': { x: number; z: number };
+  'sky-chime:rung': { position: THREE.Vector3 };
+  'quality-changed': { level: QualityLevel };
+  'music-changed': { enabled: boolean };
 }
 
 type Listener<T> = (payload: T) => void;
