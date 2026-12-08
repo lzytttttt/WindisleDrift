@@ -85,6 +85,8 @@ export class SeaTramSystem {
   private whistlePending = 0;
   private splashAccumulator = 0;
   private group = new THREE.Group();
+  private tmpPoint = new THREE.Vector3();
+  private tmpTangent = new THREE.Vector3();
 
   private pointGeo: THREE.BufferGeometry;
   private particlesMesh!: THREE.Points;
@@ -107,7 +109,7 @@ export class SeaTramSystem {
 
     for (let i = 0; i < 2; i++) this.buildCar(i);
 
-    const glowGeo = new THREE.PlaneGeometry(5.2, 2.8);
+    const glowGeo = new THREE.PlaneGeometry(2.8, 5.2);
     glowGeo.rotateX(-Math.PI / 2);
     this.glowMesh = new THREE.InstancedMesh(glowGeo, this.glowMat, 2);
     this.glowMesh.frustumCulled = false;
@@ -164,35 +166,35 @@ export class SeaTramSystem {
 
   private buildCar(index: number): void {
     const builder = new ColoredMeshBuilder();
-    // undercarriage
-    builder.add(new THREE.BoxGeometry(3.2, 0.26, 1.55), DARK, 0, 0.3, 0);
+    // undercarriage (local +Z is forward, matching the tram curve tangent)
+    builder.add(new THREE.BoxGeometry(1.55, 0.26, 3.2), DARK, 0, 0.3, 0);
     for (const side of [-1, 1]) {
       for (const z of [-1.35, 1.35]) {
         builder.add(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 9), 0x2c2a27, side * 0.86, 0.23, z, 0, 0, Math.PI / 2);
       }
     }
     // hull and cream upper body
-    builder.add(new THREE.BoxGeometry(CAR_LENGTH, 0.7, 1.9), CREAM_DARK, 0, 0.82, 0);
-    builder.add(new THREE.BoxGeometry(CAR_LENGTH + 0.08, 0.22, 1.96), BRICK, 0, 0.72, 0);
-    builder.add(new THREE.BoxGeometry(CAR_LENGTH - 0.3, 0.18, 1.92), BLUE, 0, 0.52, 0);
-    builder.add(new THREE.BoxGeometry(CAR_LENGTH - 0.55, 0.88, 1.72), CREAM, 0, 1.36, 0);
+    builder.add(new THREE.BoxGeometry(1.9, 0.7, CAR_LENGTH), CREAM_DARK, 0, 0.82, 0);
+    builder.add(new THREE.BoxGeometry(1.96, 0.22, CAR_LENGTH + 0.08), BRICK, 0, 0.72, 0);
+    builder.add(new THREE.BoxGeometry(1.92, 0.18, CAR_LENGTH - 0.3), BLUE, 0, 0.52, 0);
+    builder.add(new THREE.BoxGeometry(1.72, 0.88, CAR_LENGTH - 0.55), CREAM, 0, 1.36, 0);
     // arched roof (cylinder laid along the carriage, then gently flattened)
     const roof = new THREE.CylinderGeometry(0.86, 0.86, CAR_LENGTH - 0.3, 12, 1, false);
-    roof.rotateZ(Math.PI / 2);
+    roof.rotateX(Math.PI / 2);
     builder.add(roof, CREAM_DARK, 0, 1.78, 0, 0, 0, 0, 1, 0.42, 1);
     // roof vents and little funnel on the front car
-    builder.add(new THREE.BoxGeometry(0.55, 0.14, 0.7), BRASS, -1.1, 1.98, 0);
-    builder.add(new THREE.CylinderGeometry(0.14, 0.19, 0.5, 8), DARK, 1.35, 2.0, 0);
-    builder.add(new THREE.CylinderGeometry(0.21, 0.21, 0.09, 8), BRASS, 1.35, 2.25, 0);
+    builder.add(new THREE.BoxGeometry(0.7, 0.14, 0.55), BRASS, 0, 1.98, -1.1);
+    builder.add(new THREE.CylinderGeometry(0.14, 0.19, 0.5, 8), DARK, 0, 2.0, 1.35);
+    builder.add(new THREE.CylinderGeometry(0.21, 0.21, 0.09, 8), BRASS, 0, 2.25, 1.35);
     if (index === 0) {
-      builder.add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 5), BRASS, 0.1, 2.06, 0);
-      builder.add(new THREE.BoxGeometry(0.9, 0.05, 0.05), BRASS, 0.1, 2.38, 0);
+      builder.add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 5), BRASS, 0, 2.06, 0.1);
+      builder.add(new THREE.BoxGeometry(0.05, 0.05, 0.9), BRASS, 0, 2.38, 0.1);
     }
     // end buffers and bell housing
     for (const z of [-CAR_LENGTH / 2 + 0.08, CAR_LENGTH / 2 - 0.08]) {
       builder.add(new THREE.BoxGeometry(1.3, 0.35, 0.24), DARK, 0, 0.72, z);
     }
-    builder.add(new THREE.SphereGeometry(0.12, 6, 5), BRASS, 0.1, 2.46, 0);
+    builder.add(new THREE.SphereGeometry(0.12, 6, 5), BRASS, 0, 2.46, 0.1);
     const bodyMesh = builder.build(this.bodyMat);
     const group = new THREE.Group();
     group.name = `SeaTramCar${index}`;
@@ -227,8 +229,8 @@ export class SeaTramSystem {
     for (let i = 0; i < this.cars.length; i++) {
       const offset = (i * (CAR_LENGTH + 0.55)) / Math.max(1, this.length);
       const t = this.clampT(this.t - this.direction * offset);
-      const point = this.curve.getPointAt(t);
-      const tangent = this.curve.getTangentAt(t);
+      const point = this.curve.getPointAt(t, this.tmpPoint);
+      const tangent = this.curve.getTangentAt(t, this.tmpTangent);
       const car = this.cars[i];
       car.group.position.set(point.x, 0.06, point.z);
       car.group.rotation.y =
@@ -341,6 +343,11 @@ export class SeaTramSystem {
       if (d < best) best = d;
     }
     return best;
+  }
+
+  /** Public query used by the v0.5 onboarding hints. */
+  distanceTo(px: number, pz: number): number {
+    return this.nearestDistance(px, pz);
   }
 
   private emitSpray(): void {

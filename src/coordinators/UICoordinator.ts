@@ -17,6 +17,8 @@ import { TravelJournalUI, type JournalSettingsAdapter } from '../ui/TravelJourna
 import { TitleScreen } from '../ui/TitleScreen';
 import { TouchControlsUI } from '../ui/TouchControlsUI';
 import { WorldMapUI } from '../ui/WorldMapUI';
+import { CampfireUI } from '../ui/CampfireUI';
+import { OnboardingHints } from '../ui/OnboardingHints';
 import { exportPostcard } from '../utils/PostcardExporter';
 
 interface UICallbacks {
@@ -37,6 +39,8 @@ export class UICoordinator {
   readonly photo: PhotoModeUI;
   readonly debug: DebugPanel;
   readonly worldMap: WorldMapUI;
+  readonly campfireUI: CampfireUI;
+  readonly onboarding: OnboardingHints;
 
   private ctx: AppContext;
   private world: WorldCoordinator;
@@ -44,6 +48,7 @@ export class UICoordinator {
   private cameraRig: CameraRig;
   private beaconTimer = 0;
   private firstFrame = true;
+  private campfireTimeLapse = false;
   private settings: JournalSettingsAdapter;
 
   constructor(
@@ -91,6 +96,7 @@ export class UICoordinator {
         world.weatherSystem.autoCycle = enabled;
         ctx.save.setWeatherAuto(enabled);
       },
+      onReplayCelebration: () => this.gameplay.startHundredPercentCelebration(),
     };
 
     this.journal = new TravelJournalUI(
@@ -121,6 +127,19 @@ export class UICoordinator {
       this.gameplay.teleportToLandmark(id);
     });
     this.title = new TitleScreen(ctx.save, callbacks.onStartJourney, callbacks.onRestartJourney);
+    gameplay.bindUI(this);
+    this.campfireUI = new CampfireUI({
+      onToggleTimeLapse: () => this.toggleCampfireTimeLapse(),
+      onCycleWeather: () => world.weatherSystem.next(),
+      onClose: () => gameplay.closeCampfire(),
+    });
+    this.onboarding = new OnboardingHints(ctx.save);
+
+    ctx.events.on('campfire:toggle', ({ active }) => {
+      this.campfireUI.setOpen(active);
+      if (!active) this.setCampfireTimeLapse(false);
+    });
+    this.hud.onAutopilotRouteRequest(() => this.gameplay.cycleAutopilotRoute());
 
     world.sky.onTimeChanged((time) => {
       ctx.events.emit('time-changed', { time });
@@ -139,8 +158,17 @@ export class UICoordinator {
     await this.worldMap.prebuild();
   }
 
+  get isWorldFrozen(): boolean {
+    return this.photo.isOpen || this.journal.isOpen || this.worldMap.isOpen;
+  }
+
+  /** Menus freeze the world; dialogue / campfire only lock the driving input. */
+  get isDrivingLocked(): boolean {
+    return this.isWorldFrozen || this.dialogue.isOpen || this.gameplay.isCamping;
+  }
+
   get isWorldPaused(): boolean {
-    return this.photo.isOpen || this.journal.isOpen || this.dialogue.isOpen || this.worldMap.isOpen || this.gameplay.isCamping;
+    return this.isWorldFrozen;
   }
 
   get isPhotoMode(): boolean {
@@ -190,8 +218,31 @@ export class UICoordinator {
     if (!this.photo.isOpen) style.filter = '';
   }
 
+  private toggleCampfireTimeLapse(): void {
+    if (!this.gameplay.isCamping) return;
+    this.setCampfireTimeLapse(!this.campfireTimeLapse);
+  }
+
+  private setCampfireTimeLapse(active: boolean): void {
+    if (this.campfireTimeLapse === active) {
+      this.world.timeFlowScale = active && this.gameplay.isCamping ? 12 : 1;
+      this.campfireUI.setTimeLapse(active);
+      return;
+    }
+    this.campfireTimeLapse = active;
+    this.world.timeFlowScale = active && this.gameplay.isCamping ? 12 : 1;
+    this.campfireUI.setTimeLapse(active);
+    this.ctx.events.emit('campfire:timelapse', { active });
+    if (active) {
+      this.hud.showHint('延时观赏 · 12× 时间流速 · 静静看太阳沉海与极光流转', 4.2);
+    } else if (this.gameplay.isCamping) {
+      this.hud.showHint('回到真实时间流速 · 篝火与海浪继续慢慢呼吸', 3.2);
+    }
+  }
+
   beginJourney(): void {
     this.hud.setTitleMode(false);
+    this.onboarding.beginJourney();
   }
 
   private toggleMap(): void {
@@ -343,6 +394,18 @@ export class UICoordinator {
     }
     const state = this.gameplay.physics.state;
     this.hud.update(dt, state);
+    if (
+      !this.title.isOpen &&
+      !this.isWorldFrozen &&
+      !this.dialogue.isOpen
+    ) {
+      this.onboarding.update(
+        dt,
+        state,
+        this.world.tram.distanceTo(state.position.x, state.position.z),
+        this.gameplay.isCamping,
+      );
+    }
     if (!this.title.isOpen) {
       const npcName = this.gameplay.nearestNpcName();
       this.touch.update(state, npcName !== '', npcName);

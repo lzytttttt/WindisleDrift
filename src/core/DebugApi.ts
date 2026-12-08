@@ -104,6 +104,51 @@ export class DebugApi {
     this.deps.world.weatherSystem.setWeather(weather);
   };
 
+  setTimeDebug = (time: TimeOfDay): void => {
+    this.deps.world.sky.setTime(time);
+  };
+
+  /** Acceptance helper: jump the 2.5 s palette transition to its endpoint. */
+  setTimeInstantDebug = (time: TimeOfDay): void => {
+    this.deps.world.sky.setTime(time);
+    this.deps.world.sky.update(4, 0);
+  };
+
+  setShadowDebug = (enabled: boolean): void => {
+    this.deps.ctx.engine.setShadowMap(enabled);
+    this.deps.world.sky.setShadowEnabled(enabled);
+    this.deps.world.shadowCasters.setEnabled(enabled);
+  };
+
+  shadowMapStatsDebug = (): Record<string, number> => {
+    const shadow = this.deps.world.sky.sunLight.shadow;
+    if (!shadow.map) return { hasMap: 0 };
+    const width = shadow.map.width;
+    const height = shadow.map.height;
+    const buffer = new Uint8Array(width * height * 4);
+    this.deps.ctx.engine.renderer.readRenderTargetPixels(
+      shadow.map as unknown as THREE.WebGLRenderTarget,
+      0,
+      0,
+      width,
+      height,
+      buffer,
+    );
+    let min = 255;
+    let max = 0;
+    let sum = 0;
+    let dark = 0;
+    const count = width * height;
+    for (let i = 0; i < count; i++) {
+      const v = buffer[i * 4];
+      if (v < min) min = v;
+      if (v > max) max = v;
+      sum += v;
+      if (v < 250) dark++;
+    }
+    return { hasMap: 1, width, height, min, max, mean: sum / count, darkRatio: dark / count };
+  };
+
   startGlidingDebug = (): void => {
     const s = this.deps.gameplay.physics.state;
     s.mode = 'GLIDING';
@@ -111,6 +156,19 @@ export class DebugApi {
     s.gliderMorph = 1;
     this.deps.cameraRig.snap(s);
   };
+
+  toggleCampfireDebug = (): string => this.deps.gameplay.toggleCampfire();
+
+  tryInteractDebug = (): string => {
+    this.deps.gameplay.tryInteract();
+    return this.deps.ui.dialogue.isOpen ? 'opened' : 'none';
+  };
+
+  toggleAutopilotDebug = (): boolean => this.deps.gameplay.toggleAutopilot();
+
+  cycleAutopilotRouteDebug = (): string => this.deps.gameplay.cycleAutopilotRoute();
+
+  startCelebrationDebug = (): void => this.deps.gameplay.startHundredPercentCelebration();
 
   get debugSurface(): string {
     return this.deps.gameplay.surfaceDebug;
@@ -157,6 +215,19 @@ export class DebugApi {
       postcardsTotal: POSTCARDS.length,
       campfire: gameplay.isCamping,
       autopilot: gameplay.autopilot.active,
+      autopilotRoute: gameplay.autopilot.routeName,
+      autopilotDebug: gameplay.autopilot.getDebugSnapshot(),
+      exploration: gameplay.exploration,
+      celebration: gameplay.celebration.getDebugSnapshot(),
+      onboarding: this.deps.ui.onboarding.debugSnapshot,
+      campfireTimelapse: this.deps.world.timeFlowScale > 1,
+      shadows: {
+        quality: this.deps.ctx.save.data.quality,
+        enabled: world.shadowQualityActive,
+        sunCast: world.sky.sunLight.castShadow,
+        map: Boolean(world.sky.sunLight.shadow.map),
+        castersVisible: world.shadowCasters.group.visible,
+      },
       map: this.deps.ui.worldMap.isOpen,
       position: `${s.position.x.toFixed(1)}, ${s.position.z.toFixed(1)}`,
     };
@@ -182,6 +253,15 @@ export function installDebugSurface(target: object, api: DebugApi): void {
     simulateToward: { value: api.simulateToward, configurable: true },
     teleportSkyIsland: { value: api.teleportSkyIsland, configurable: true },
     setWeatherDebug: { value: api.setWeatherDebug, configurable: true },
+    setTimeDebug: { value: api.setTimeDebug, configurable: true },
+    setTimeInstantDebug: { value: api.setTimeInstantDebug, configurable: true },
+    setShadowDebug: { value: api.setShadowDebug, configurable: true },
+    shadowMapStatsDebug: { value: api.shadowMapStatsDebug, configurable: true },
     startGlidingDebug: { value: api.startGlidingDebug, configurable: true },
+    toggleCampfireDebug: { value: api.toggleCampfireDebug, configurable: true },
+    tryInteractDebug: { value: api.tryInteractDebug, configurable: true },
+    toggleAutopilotDebug: { value: api.toggleAutopilotDebug, configurable: true },
+    cycleAutopilotRouteDebug: { value: api.cycleAutopilotRouteDebug, configurable: true },
+    startCelebrationDebug: { value: api.startCelebrationDebug, configurable: true },
   });
 }

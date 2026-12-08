@@ -34,6 +34,7 @@ export class NPCSystem {
   private npcs: NPCRuntime[] = [];
   private activeDialogue: NPCRuntime | null = null;
   private catMeowCooldown = 0;
+  private celebrateTimer = 0;
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
   private talkBubble: BubbleEntry = { id: '', x: 0, y: 0, z: 0, text: 'F · 交谈', kind: 'talk' };
@@ -73,9 +74,14 @@ export class NPCSystem {
 
   update(dt: number, time: number, state: VehicleState): void {
     this.catMeowCooldown = Math.max(0, this.catMeowCooldown - dt);
+    this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
     for (const npc of this.npcs) {
       npc.hornCooldown = Math.max(0, npc.hornCooldown - dt);
       npc.emoteTimer = Math.max(0, npc.emoteTimer - dt);
+      if (this.celebrateTimer > 0) {
+        npc.currentEmote = 'wave';
+        npc.emoteTimer = 1.8 - ((time + npc.breathePhase) % 1.8);
+      }
       const dx = state.position.x - npc.position.x;
       const dz = state.position.z - npc.position.z;
       const dist = Math.hypot(dx, dz);
@@ -161,6 +167,11 @@ export class NPCSystem {
       this.events.emit('npc:hornReact', { npcId: npc.id, emote: mood });
       if (npc.id === 'tomo') this.events.emit('npc:catMeow', { npcId: 'tomo' });
     }
+  }
+
+  /** V5.4 finale: every resident waves and bounces for the celebration. */
+  celebrate(seconds: number): void {
+    this.celebrateTimer = Math.max(this.celebrateTimer, seconds);
   }
 
   nearestInteractable(px: number, pz: number): NPCRuntime | null {

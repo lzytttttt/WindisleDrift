@@ -100,6 +100,11 @@ export class HudOverlay {
       <div class="hud-right">
         <button class="hud-map-btn" type="button"><span>地图</span><kbd>Tab</kbd></button>
         <button class="legend-toggle" type="button">按键</button>
+        <div class="autopilot-route">
+          <span class="ap-dot"></span>
+          <span class="ap-name">大陆风景环线</span>
+          <button type="button" class="ap-switch">切换路线</button>
+        </div>
         <div class="legend">
           <div><kbd>W A S D</kbd><span>驾驶</span></div>
           <div><kbd>Shift</kbd><span>顺风加速</span></div>
@@ -175,6 +180,9 @@ export class HudOverlay {
     const mapButton = this.root.querySelector('.hud-map-btn') as HTMLButtonElement;
     this.mapButton = mapButton;
     mapButton.addEventListener('click', () => this.mapHandler?.());
+    (this.root.querySelector('.ap-switch') as HTMLButtonElement).addEventListener('click', () =>
+      this.autopilotRouteHandler?.(),
+    );
 
     this.bindEvents();
     document.getElementById('ui-root')?.appendChild(this.root);
@@ -186,10 +194,15 @@ export class HudOverlay {
   private weatherTextEl: HTMLElement;
   private titleMode = false;
   private mapHandler: (() => void) | null = null;
+  private autopilotRouteHandler: (() => void) | null = null;
   readonly mapButton: HTMLButtonElement;
 
   onMapRequest(handler: () => void): void {
     this.mapHandler = handler;
+  }
+
+  onAutopilotRouteRequest(handler: () => void): void {
+    this.autopilotRouteHandler = handler;
   }
 
   setMapOpen(open: boolean): void {
@@ -263,6 +276,9 @@ export class HudOverlay {
     });
     this.events.on('autopilot:toggle', ({ active }) => {
       this.root.classList.toggle('autopilot', active);
+    });
+    this.events.on('autopilot:route', ({ name }) => {
+      (this.root.querySelector('.ap-name') as HTMLElement).textContent = name;
     });
   }
 

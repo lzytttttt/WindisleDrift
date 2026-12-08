@@ -54,6 +54,11 @@ export interface GameEvents {
   'landmark:unlocked': { id: string; name: string };
   'campfire:toggle': { active: boolean };
   'autopilot:toggle': { active: boolean };
+
+  // ---- v0.5 ------------------------------------------------------------
+  'autopilot:route': { route: 'mainland' | 'island'; name: string };
+  'campfire:timelapse': { active: boolean };
+  'celebration:started': { seconds: number };
 }
 
 type Listener<T> = (payload: T) => void;

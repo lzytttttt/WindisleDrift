@@ -2883,3 +2883,318 @@ body.touch-device .hud-right {
     font-size: 8px;
   }
 }
+
+/* ------------------------------------------------------------------ v0.5 */
+.journal-head {
+  flex-wrap: wrap;
+}
+
+.journal-exploration {
+  order: 9;
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(160, 90, 63, 0.18);
+  background: linear-gradient(90deg, rgba(255, 246, 220, 0.72), rgba(255, 250, 238, 0.38));
+}
+
+.explore-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 178px;
+}
+
+.explore-copy span {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: #8c6c4c;
+}
+
+.explore-copy b {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 500;
+  color: #a05a3f;
+}
+
+.explore-copy small {
+  font-size: 9px;
+  color: #a38562;
+}
+
+.explore-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(123, 94, 60, 0.14);
+  overflow: hidden;
+}
+
+.explore-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #e5b05c, #d9534f 55%, #7cc4b0);
+  transition: width 0.8s cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+
+.replay-celebration {
+  appearance: none;
+  border: 1px solid rgba(160, 90, 63, 0.26);
+  border-radius: 14px;
+  background: rgba(255, 246, 220, 0.7);
+  color: #a05a3f;
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  padding: 7px 11px;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.replay-celebration:hover {
+  background: #ffe9b0;
+  transform: translateY(-1px);
+}
+
+.replay-celebration[hidden] {
+  display: none;
+}
+
+/* campfire capsule */
+.campfire-ui {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 18px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 0.8, 0.2, 1), visibility 0.45s;
+  z-index: 16;
+}
+
+.campfire-ui.open {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.campfire-capsule {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 244, 218, 0.34);
+  background: rgba(25, 34, 33, 0.34);
+  box-shadow: 0 12px 36px rgba(12, 23, 24, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(16px) saturate(1.2);
+  pointer-events: auto;
+}
+
+.campfire-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  border-radius: 17px;
+  background: transparent;
+  color: rgba(255, 252, 242, 0.9);
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.22s ease, color 0.22s ease;
+  white-space: nowrap;
+}
+
+.campfire-btn:hover {
+  background: rgba(255, 246, 218, 0.14);
+}
+
+.campfire-btn.active {
+  background: rgba(255, 217, 138, 0.22);
+  color: #ffe8ae;
+}
+
+.campfire-btn em {
+  font-style: normal;
+  font-size: 8px;
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: rgba(255, 217, 138, 0.16);
+  color: #ffe3a0;
+}
+
+.campfire-btn kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 244, 222, 0.26);
+  border-radius: 4px;
+  font-size: 8px;
+  color: rgba(255, 244, 222, 0.78);
+}
+
+.cf-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.hud.campfire .hud-left,
+.hud.campfire .hud-footer,
+.hud.campfire .photo-hint {
+  opacity: 0.25;
+}
+
+/* onboarding hint */
+.onboarding-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 86px;
+  transform: translate(-50%, 14px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(760px, 86vw);
+  padding: 9px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 249, 234, 0.26);
+  background: rgba(26, 38, 37, 0.3);
+  box-shadow: 0 12px 40px rgba(14, 27, 28, 0.2);
+  backdrop-filter: blur(14px) saturate(1.15);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 0.8, 0.2, 1), visibility 0.55s;
+  z-index: 15;
+}
+
+.onboarding-hint.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.onboarding-kicker {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: rgba(255, 217, 138, 0.16);
+  color: #ffe3a0;
+  font-size: 8px;
+  letter-spacing: 0.18em;
+}
+
+.onboarding-text {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  color: rgba(255, 252, 242, 0.94);
+  text-shadow: 0 1px 8px rgba(18, 32, 30, 0.5);
+}
+
+/* autopilot route capsule */
+.autopilot-route {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px 6px 11px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 249, 234, 0.26);
+  background: rgba(24, 38, 36, 0.34);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 252, 242, 0.9);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+.hud.autopilot .autopilot-route {
+  display: flex;
+  animation: apFadeIn 0.5s ease both;
+}
+
+@keyframes apFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ap-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffe3a0;
+  box-shadow: 0 0 10px rgba(255, 217, 138, 0.9);
+  animation: apPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes apPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.ap-name {
+  white-space: nowrap;
+}
+
+.ap-switch {
+  appearance: none;
+  border: 1px solid rgba(255, 244, 222, 0.24);
+  border-radius: 10px;
+  background: rgba(255, 246, 218, 0.1);
+  color: #ffe3a0;
+  font-family: var(--sans);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s ease;
+}
+
+.ap-switch:hover {
+  background: rgba(255, 240, 196, 0.2);
+}
+
+@media (max-width: 760px) {
+  .campfire-ui {
+    bottom: 76px;
+  }
+  .campfire-capsule {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 18px;
+  }
+  .campfire-btn {
+    padding: 7px 9px;
+    font-size: 9px;
+  }
+  .onboarding-hint {
+    bottom: 138px;
+    max-width: 92vw;
+  }
+  .onboarding-text {
+    font-size: 11px;
+  }
+  .journal-exploration {
+    flex-wrap: wrap;
+  }
+  .explore-copy {
+    min-width: 0;
+  }
+  .explore-bar {
+    flex: 1 1 100%;
+    order: 5;
+  }
+  .replay-celebration {
+    margin-left: auto;
+  }
+}

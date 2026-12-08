@@ -45,6 +45,7 @@ uniform float uFogDensity;
 uniform float uSunIntensity;
 uniform float uTime;
 uniform float uRainIntensity;
+uniform float uDaylightFactor;
 
 varying vec3 vWorldPos;
 varying float vFogDepth;
@@ -87,11 +88,22 @@ void main() {
   // sky reflection at grazing angles
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.5);
   water = mix(water, uSkyColor, fres * 0.48);
+  water += uSkyColor * pow(1.0 - max(dot(N, V), 0.0), 6.0) * 0.16;
 
   // sun sparkle
   vec3 H = normalize(L + V);
   float spec = pow(max(dot(N, H), 0.0), 160.0);
   water += uSunColor * spec * 0.45 * clamp(uSunIntensity * 0.4, 0.2, 1.2);
+
+  // v0.5 shallow-water caustic web: two counter-scrolling sine lattices,
+  // zero texture fetch, only visible over the turquoise shallows.
+  vec2 cUv1 = vWorldPos.xz * 0.45 + vec2(uTime * 0.18, uTime * 0.12);
+  vec2 cUv2 = vWorldPos.xz * 0.52 - vec2(uTime * 0.14, -uTime * 0.16);
+  float c1 = sin(cUv1.x + sin(cUv1.y * 1.3));
+  float c2 = sin(cUv2.y + sin(cUv2.x * 1.2));
+  float caustic = smoothstep(0.62, 0.95, abs(c1 * c2));
+  float shallowMask = smoothstep(0.05, 0.4, depth) * (1.0 - smoothstep(1.2, 2.6, depth));
+  water += uSunColor * caustic * shallowMask * 0.24 * uDaylightFactor;
 
   // layered hand-painted foam, only along the shore
   float n = vnoise(vWorldPos.xz * 0.6 + uTime * 0.12);

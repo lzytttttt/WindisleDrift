@@ -49,18 +49,8 @@ export class LandmarksBuilder {
   private gradient: THREE.Texture;
   private windowMat = new THREE.MeshBasicMaterial({ color: 0x9fb0ad });
   private glowMat = new THREE.MeshBasicMaterial({ color: 0xffefb0 });
-  private beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffe4a3,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    fog: false,
-  });
   private lampLights: LampLight[] = [];
   private windmillBlades?: THREE.Group;
-  private lighthouseBeam?: THREE.Group;
   private floatingRocks?: THREE.Group;
   private glowGeos: THREE.BufferGeometry[] = [];
   private windowGeos: THREE.BufferGeometry[] = [];
@@ -299,9 +289,9 @@ export class LandmarksBuilder {
         this.cyl('wood', 0.09, 0.1, 2.9, 7, x + px, y + 1.7, z + pz);
       }
     }
-    // gabled wooden roof
-    this.box('woodDark', 7.6, 0.16, 2.75, x, y + 3.28, z - 1.15, 0.26, 0, 0);
-    this.box('woodDark', 7.6, 0.16, 2.75, x, y + 3.28, z + 1.15, -0.26, 0, 0);
+    // gabled wooden roof (ridge at z=0, eaves sloping down to ±z)
+    this.box('woodDark', 7.6, 0.16, 2.75, x, y + 3.28, z - 1.15, -0.26, 0, 0);
+    this.box('woodDark', 7.6, 0.16, 2.75, x, y + 3.28, z + 1.15, 0.26, 0, 0);
     this.box('wood', 7.65, 0.1, 0.18, x, y + 3.63, z);
 
     // bench
@@ -343,8 +333,8 @@ export class LandmarksBuilder {
     const y = this.terrain.getHeight(x, z);
     this.box('stone', 5.2, 0.55, 4.2, x, y + 0.1, z);
     this.box('cream', 4.6, 2.55, 3.5, x, y + 1.6, z);
-    this.box('roof', 5.3, 0.16, 2.3, x, y + 3.15, z - 0.9, 0.52, 0, 0);
-    this.box('roof', 5.3, 0.16, 2.3, x, y + 3.15, z + 0.9, -0.52, 0, 0);
+    this.box('roof', 5.3, 0.16, 2.3, x, y + 3.15, z - 0.9, -0.52, 0, 0);
+    this.box('roof', 5.3, 0.16, 2.3, x, y + 3.15, z + 0.9, 0.52, 0, 0);
     this.box('stoneDark', 0.62, 1.5, 0.62, x + 1.4, y + 3.3, z - 0.55);
     this.box('wood', 0.92, 1.55, 0.1, x - 0.5, y + 1.3, z + 1.78);
     this.box('brass', 0.07, 0.07, 0.05, x - 0.2, y + 1.25, z + 1.84);
@@ -472,21 +462,6 @@ export class LandmarksBuilder {
     this.group.add(lamp);
     this.shadow(x, y, z, 4.4);
     this.physics.addObstacle(x, z, 2.3);
-
-    // rotating additive beam, built as one merged two-sided strip
-    this.lighthouseBeam = new THREE.Group();
-    const beamCone = new THREE.CylinderGeometry(2.2, 0.16, 32, 10, 1, true);
-    beamCone.rotateX(Math.PI / 2);
-    beamCone.translate(0, 0, 16);
-    const beamBack = beamCone.clone();
-    beamBack.rotateY(Math.PI);
-    const merged = mergeGeometries([beamCone.toNonIndexed(), beamBack.toNonIndexed()]);
-    if (merged) {
-      const beamMesh = new THREE.Mesh(merged, this.beamMat);
-      this.lighthouseBeam.add(beamMesh);
-    }
-    this.lighthouseBeam.position.set(x, y + 14.75, z);
-    this.group.add(this.lighthouseBeam);
   }
 
   private buildSeaArch(): void {
@@ -742,11 +717,6 @@ export class LandmarksBuilder {
     const night = atm.starStrength;
 
     if (this.windmillBlades) this.windmillBlades.rotation.z += dt * 0.55;
-
-    if (this.lighthouseBeam) {
-      this.lighthouseBeam.rotation.y += dt * 0.55;
-      this.beamMat.opacity = 0.004 + lamp * 0.12;
-    }
 
     for (const entry of this.lampLights) {
       entry.light.intensity = entry.baseIntensity * lamp;

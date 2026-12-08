@@ -16,6 +16,7 @@ import { DebugApi, installDebugSurface } from './core/DebugApi';
 import { bindContextLoss } from './core/contextLoss';
 import { TitleCamera } from './ui/TitleCamera';
 import { EMPTY_WEATHER_FRAME, type WeatherFrame } from './world/WeatherSystem';
+import { EMPTY_INPUT } from './core/types';
 
 /**
  * v0.4 entry point: lifecycle, staged async boot and the three coordinators.
@@ -141,7 +142,7 @@ export class App {
     );
     (window as unknown as { __bootMs: number }).__bootMs = bootMs;
     console.info(
-      `[boot] v0.4 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
+      `[boot] v0.5 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
     );
   }
 
@@ -152,15 +153,21 @@ export class App {
   private setupLoop(): void {
     this.loop = new GameLoop(
       (dt) => {
-        if (this.titleMode || this.contextLost || this.ui.isWorldPaused) return;
+        if (this.titleMode || this.contextLost || this.ui.isWorldFrozen) return;
         const state = this.gameplay.physics.state;
         const manual = this.ctx.input.getDriveInput();
-        if (this.gameplay.autopilot.active && this.ctx.input.hasManualDriveInput()) {
+        if (
+          this.gameplay.autopilot.active &&
+          !this.ui.isDrivingLocked &&
+          this.ctx.input.hasManualDriveInput()
+        ) {
           this.gameplay.stopAutopilot(true);
         }
-        const input = this.gameplay.autopilot.active
-          ? this.gameplay.autopilot.getInput(dt, state)
-          : manual;
+        const input = this.ui.isDrivingLocked
+          ? EMPTY_INPUT
+          : this.gameplay.autopilot.active
+            ? this.gameplay.autopilot.getInput(dt, state)
+            : manual;
         this.gameplay.physics.update(dt, input, this.time);
       },
       (dt) => this.renderFrame(dt),
@@ -185,8 +192,8 @@ export class App {
     this.ui.beginJourney();
     this.gameplay.cameraRig.beginIntro(fromPos, fromLook);
     this.ctx.events.emit('hint', {
-      text: 'W A S D 驾驶 · 冲向悬崖或暖流后按 Space 展翼 · Tab 看地图 · B 露营 · U 自动巡游',
-      duration: 8.0,
+      text: '风起了 · 跟着海风的方向出发吧 · 靠近海岸可以直冲入海',
+      duration: 5.0,
     });
   }
 
@@ -219,6 +226,7 @@ export class App {
       weather: this.world.weatherSystem.weather,
       gliding: state.mode === 'GLIDING',
       dialogueOpen: this.ui.dialogue.isOpen,
+      celebration: this.gameplay.isCelebrating,
     });
     this.ui.update(dt);
     this.ctx.engine.render();

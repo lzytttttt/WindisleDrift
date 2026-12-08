@@ -23,6 +23,7 @@ import { SeaTramSystem } from '../world/SeaTramSystem';
 import { CompanionAnimals } from '../world/CompanionAnimals';
 import { ContactShadowSystem } from '../world/ContactShadowSystem';
 import { ShadowCasterSystem } from '../world/ShadowCasterSystem';
+import { GodRaySystem } from '../world/GodRaySystem';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { GullVehicleModel } from '../vehicle/GullVehicleModel';
 import type { VehicleVFX } from '../vehicle/VehicleVFX';
@@ -54,6 +55,9 @@ export class WorldCoordinator {
   companions!: CompanionAnimals;
   contactShadows!: ContactShadowSystem;
   shadowCasters!: ShadowCasterSystem;
+  godRays!: GodRaySystem;
+  /** Set to 12 while the campfire time-lapse capsule is active. */
+  timeFlowScale = 1;
 
   private ctx: AppContext;
 
@@ -94,6 +98,7 @@ export class WorldCoordinator {
       events,
     );
     this.tram = new SeaTramSystem(engine.scene, events, physics);
+    this.godRays = new GodRaySystem(engine.scene, this.terrain);
   }
 
   /** Stage 4: grass, flower sea, chimes and ambient life. */
@@ -163,6 +168,7 @@ export class WorldCoordinator {
     this.beacons.setLowDetail(low);
     this.thermals.setLowDetail(low);
     this.tram.setLowDetail(low);
+    this.godRays.setLowDetail(low);
   }
 
   /** First frame atmosphere upload before the title screen paints. */
@@ -172,13 +178,14 @@ export class WorldCoordinator {
     this.sky.update(0, 0);
     this.terrainMesh.updateAtmosphere(this.sky.atmosphere, 0);
     this.ocean.update(0, 0, this.sky.atmosphere);
+    this.godRays.update(0, 0, this.sky.atmosphere);
     this.contactShadows.update(state, 0);
   }
 
   update(dt: number, time: number, state: VehicleState): WeatherFrame {
     const frame = this.weatherSystem.update(dt, time, state);
     this.sky.setWeatherModifiers(frame.fogScale, frame.sunScale, frame.lampBoost);
-    this.sky.update(dt * DEBUG_TUNING.timeFlow, time);
+    this.sky.update(dt * DEBUG_TUNING.timeFlow * this.timeFlowScale, time);
     const atm = this.sky.atmosphere;
     this.terrainMesh.updateAtmosphere(atm, time);
     this.ocean.update(dt, time, atm);
@@ -187,6 +194,7 @@ export class WorldCoordinator {
     this.grass.update(dt, time, state, atm);
     this.flowers.update(dt, time, state, atm);
     this.landmarks.update(dt, time, atm);
+    this.godRays.update(dt, time, atm);
     this.sceneDetails.update(dt, time, atm, state);
     this.beacons.update(dt, time, state.position.x, state.position.z, atm);
     this.ambient.update(dt, time, atm);
@@ -200,7 +208,25 @@ export class WorldCoordinator {
     this.contactShadows.update(state, time);
     this.sky.updateShadowFocus(state.position.x, state.position.y, state.position.z);
     this.shadowCasters.update(state, this.tram.getShadowPoses());
+    this.syncSunShadowUniforms();
     return frame;
+  }
+
+  /**
+   * Feed the sun shadow matrix + map to the grass and flower-sea shaders.
+   * Only High quality enables the 1-tap compare; the map is created lazily by
+   * the first shadow pass, so the fallback white texture keeps frame one safe.
+   */
+  private syncSunShadowUniforms(): void {
+    const shadow = this.sky.sunLight.shadow;
+    const receive = this.sky.isShadowEnabled ? 1 : 0;
+    const texture = shadow.map?.texture;
+    for (const system of [this.grass, this.flowers]) {
+      const u = system.uniforms;
+      u.uSunShadowMatrix.value = shadow.matrix;
+      if (texture) u.uSunShadowMap.value = texture;
+      u.uReceiveShadow.value = receive;
+    }
   }
 
   get shadowQualityActive(): boolean {

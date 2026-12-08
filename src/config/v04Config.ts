@@ -149,3 +149,54 @@ export const SCENIC_ROUTE: { x: number; z: number }[] = [
   { x: -36, z: 6 },
   { x: -16, z: 12 },
 ];
+
+/**
+ * V5.3 route B: a water-land sightseeing loop from the station, down the south
+ * beach, through the sea arch, around Starlight Isle lighthouse and back along
+ * the flower-sea coast. The Gull switches to float mode automatically.
+ */
+export const ISLAND_SCENIC_ROUTE: { x: number; z: number }[] = [
+  { x: 2, z: 14 },
+  { x: 4, z: 30 },
+  { x: 4, z: 46 },
+  { x: 8, z: 60 },
+  { x: 16, z: 76 },
+  { x: 28, z: 94 },
+  { x: 42, z: 114 },
+  { x: 50, z: 132 },
+  { x: 52, z: 150 },
+  { x: 44, z: 162 },
+  { x: 30, z: 170 },
+  { x: 22, z: 180 },
+  { x: 18, z: 188 },
+  { x: 10, z: 186 },
+  { x: 8, z: 176 },
+  { x: 16, z: 166 },
+  { x: 30, z: 158 },
+  { x: 46, z: 148 },
+  { x: 58, z: 136 },
+  { x: 72, z: 124 },
+  { x: 88, z: 110 },
+  { x: 102, z: 92 },
+  { x: 112, z: 70 },
+  { x: 110, z: 48 },
+  { x: 100, z: 30 },
+  { x: 92, z: 16 },
+  { x: 102, z: 4 },
+  { x: 114, z: -2 },
+  { x: 120, z: 20 },
+  { x: 112, z: 42 },
+  { x: 96, z: 56 },
+  { x: 76, z: 60 },
+  { x: 54, z: 58 },
+  { x: 34, z: 52 },
+  { x: 16, z: 42 },
+  { x: 4, z: 28 },
+];
+
+export const SCENIC_ROUTE_LABELS = {
+  mainland: '大陆风景环线',
+  island: '跨海登岛水陆线',
+} as const;
+
+export type ScenicRouteId = keyof typeof SCENIC_ROUTE_LABELS;

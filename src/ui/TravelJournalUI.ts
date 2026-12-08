@@ -10,6 +10,7 @@ import type { PaintSystem } from '../gameplay/PaintSystem';
 import type { PostcardSystem } from '../gameplay/PostcardSystem';
 import type { RingChallengeSystem } from '../gameplay/RingChallengeSystem';
 import type { StarShardSystem } from '../gameplay/StarShardSystem';
+import { getExplorationSummary } from '../gameplay/exploration';
 
 type Tab = 'quest' | 'paint' | 'postcards' | 'challenges' | 'settings';
 
@@ -30,6 +31,7 @@ export interface JournalSettingsAdapter {
   setTime(time: TimeOfDay): void;
   getWeatherAuto(): boolean;
   setWeatherAuto(enabled: boolean): void;
+  onReplayCelebration?: () => void;
 }
 
 /**
@@ -42,6 +44,10 @@ export class TravelJournalUI {
   private tabsEl: HTMLElement;
   private resetBtn: HTMLButtonElement;
   private stampToast: HTMLElement;
+  private explorePercent: HTMLElement;
+  private exploreCount: HTMLElement;
+  private exploreBar: HTMLElement;
+  private replayBtn: HTMLButtonElement;
   private save: SaveManager;
   private delivery: DeliverySystem;
   private paint: PaintSystem;
@@ -84,12 +90,21 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v0.4</p>
+            <p class="journal-sub">风屿晴航 · v0.5</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
             <span class="journal-chip">✦ <b class="beacon-count">0</b> / 12 风铃</span>
             <span class="journal-chip">✉ <b class="postcard-count">0</b> / ${POSTCARDS.length} 明信片</span>
+          </div>
+          <div class="journal-exploration">
+            <div class="explore-copy">
+              <span>晴风探索度</span>
+              <b class="explore-percent">0%</b>
+              <small class="explore-count">0 / 55</small>
+            </div>
+            <div class="explore-bar"><i></i></div>
+            <button type="button" class="replay-celebration" hidden>✦ 重放星雨庆典</button>
           </div>
           <button type="button" class="journal-close" aria-label="关闭手账">×</button>
         </header>
@@ -115,6 +130,14 @@ export class TravelJournalUI {
     this.tabsEl = this.root.querySelector('.journal-tabs') as HTMLElement;
     this.resetBtn = this.root.querySelector('.journal-reset') as HTMLButtonElement;
     this.stampToast = this.root.querySelector('.stamp-toast') as HTMLElement;
+    this.explorePercent = this.root.querySelector('.explore-percent') as HTMLElement;
+    this.exploreCount = this.root.querySelector('.explore-count') as HTMLElement;
+    this.exploreBar = this.root.querySelector('.explore-bar i') as HTMLElement;
+    this.replayBtn = this.root.querySelector('.replay-celebration') as HTMLButtonElement;
+    this.replayBtn.addEventListener('click', () => {
+      this.close();
+      this.settings.onReplayCelebration?.();
+    });
     this.tabsEl.addEventListener('click', (event) => {
       const button = (event.target as HTMLElement).closest('button[data-tab]') as HTMLButtonElement | null;
       if (!button) return;
@@ -133,6 +156,7 @@ export class TravelJournalUI {
     });
     this.events.on('delivery:completed', () => this.openState && this.render());
     this.events.on('delivery:accepted', () => this.openState && this.render());
+    this.events.on('beacon-collected', () => this.openState && this.render());
     this.events.on('paint:changed', () => this.openState && this.render());
     this.events.on('shard:collected', () => this.openState && this.render());
     this.events.on('challenge:finished', () => this.openState && this.render());
@@ -191,6 +215,11 @@ export class TravelJournalUI {
     (this.root.querySelector('.shard-count') as HTMLElement).textContent = String(this.shards.totalCollected);
     (this.root.querySelector('.beacon-count') as HTMLElement).textContent = String(this.save.data.activatedBeacons.length);
     (this.root.querySelector('.postcard-count') as HTMLElement).textContent = String(this.postcards.unlockedCount);
+    const exploration = getExplorationSummary(this.save);
+    this.explorePercent.textContent = `${exploration.percent}%`;
+    this.exploreCount.textContent = `${exploration.collected} / ${exploration.total}`;
+    this.exploreBar.style.width = `${exploration.percent}%`;
+    this.replayBtn.hidden = !exploration.complete;
     if (this.tab === 'quest') this.renderQuest();
     else if (this.tab === 'paint') this.renderPaint();
     else if (this.tab === 'postcards') this.renderPostcards();

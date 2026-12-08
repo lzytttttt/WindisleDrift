@@ -5,7 +5,7 @@ import { clamp, createRng, damp } from '../core/utils';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
 import type { TerrainSampler } from './TerrainSampler';
 
-type SheepState = 'GRAZE' | 'WANDER' | 'HOP_AWAY';
+type SheepState = 'GRAZE' | 'WANDER' | 'HOP_AWAY' | 'VISIT';
 
 interface Sheep {
   homeX: number;
@@ -59,6 +59,8 @@ export class CompanionAnimals {
   private gullTimer = 0;
   private gullCooldown = 8;
   private gullHintShown = false;
+  private campfireSpot: { x: number; z: number } | null = null;
+  private campfireHost: Sheep | null = null;
   private matrix = new THREE.Matrix4();
   private position = new THREE.Vector3();
   private quaternion = new THREE.Quaternion();
@@ -156,12 +158,41 @@ export class CompanionAnimals {
       const sheep = this.sheep[i];
       sheep.cooldown = Math.max(0, sheep.cooldown - dt);
       const distance = Math.hypot(state.position.x - sheep.x, state.position.z - sheep.z);
-      if (distance < 6 && Math.abs(state.speed) > 0.4 && sheep.cooldown <= 0 && sheep.state !== 'HOP_AWAY') {
+      if (
+        distance < 6 &&
+        Math.abs(state.speed) > 0.4 &&
+        sheep.cooldown <= 0 &&
+        sheep.state !== 'HOP_AWAY' &&
+        sheep.state !== 'VISIT'
+      ) {
         this.startHop(sheep, state.position.x, state.position.z);
         sheep.cooldown = 4;
       }
 
-      if (sheep.state === 'HOP_AWAY') {
+      if (sheep.state === 'VISIT') {
+        const camp = this.campfireSpot;
+        if (!camp) {
+          sheep.state = 'WANDER';
+          sheep.timer = 2 + this.rng() * 2;
+          this.pickWanderTarget(sheep);
+        } else {
+          const dx = sheep.targetX - sheep.x;
+          const dz = sheep.targetZ - sheep.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.45) {
+            sheep.x += (dx / d) * 0.72 * dt;
+            sheep.z += (dz / d) * 0.72 * dt;
+            sheep.yaw = damp(sheep.yaw, Math.atan2(dx, dz), 3.2, dt);
+          } else {
+            sheep.yaw = damp(
+              sheep.yaw,
+              Math.atan2(camp.x - sheep.x, camp.z - sheep.z),
+              2.4,
+              dt,
+            );
+          }
+        }
+      } else if (sheep.state === 'HOP_AWAY') {
         sheep.timer -= dt;
         const dx = sheep.targetX - sheep.x;
         const dz = sheep.targetZ - sheep.z;
@@ -297,6 +328,48 @@ export class CompanionAnimals {
       this.gullMesh.setMatrixAt(i, this.matrix);
     }
     this.gullMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * V5.3 campfire companion: the nearest sheep within 32 m ambles to a spot
+   * 4.5 m from the fire and quietly keeps the camper company.
+   */
+  setCampfireSpot(x: number, z: number): void {
+    this.campfireSpot = { x, z };
+    let best: Sheep | null = null;
+    let bestDist = 32;
+    for (const sheep of this.sheep) {
+      const d = Math.hypot(sheep.x - x, sheep.z - z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = sheep;
+      }
+    }
+    if (this.campfireHost && this.campfireHost !== best && this.campfireHost.state === 'VISIT') {
+      this.campfireHost.state = 'WANDER';
+      this.campfireHost.timer = 2 + this.rng() * 2;
+      this.pickWanderTarget(this.campfireHost);
+    }
+    this.campfireHost = best;
+    if (!best) return;
+    const dx = best.x - x;
+    const dz = best.z - z;
+    const d = Math.hypot(dx, dz) || 1;
+    best.targetX = x + (dx / d) * 4.5;
+    best.targetZ = z + (dz / d) * 4.5;
+    best.state = 'VISIT';
+    best.timer = 0;
+    best.cooldown = 4;
+  }
+
+  clearCampfireSpot(): void {
+    this.campfireSpot = null;
+    if (this.campfireHost && this.campfireHost.state === 'VISIT') {
+      this.campfireHost.state = 'WANDER';
+      this.campfireHost.timer = 2 + this.rng() * 2;
+      this.pickWanderTarget(this.campfireHost);
+    }
+    this.campfireHost = null;
   }
 
   /** Grounded sheep anchors for the v0.4 contact-shadow layer. */

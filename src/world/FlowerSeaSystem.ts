@@ -4,6 +4,7 @@ import type { AtmosphereState } from '../core/Atmosphere';
 import type { VehicleState } from '../core/types';
 import { createRng, smoothstep } from '../core/utils';
 import { flowerFragmentShader, flowerVertexShader } from '../shaders/grassShader';
+import { createSunShadowUniforms } from '../shaders/shadowUniforms';
 import { fbm2 } from './noise';
 import type { TerrainSampler } from './TerrainSampler';
 
@@ -38,6 +39,7 @@ export class FlowerSeaSystem {
         uShadowTint: { value: new THREE.Color(0x4e74a6) },
         uFogColor: { value: new THREE.Color(0xc5ebff) },
         uFogDensity: { value: 0.00185 },
+        ...createSunShadowUniforms(),
       },
       side: THREE.DoubleSide,
       fog: false,

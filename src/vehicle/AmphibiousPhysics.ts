@@ -2,23 +2,14 @@ import { RESET_SPOTS, WORLD } from '../config/worldConfig';
 import { VEHICLE } from '../config/vehicleConfig';
 import type { FlightPlatform, ThermalColumn } from '../config/v03Config';
 import type { EventBus } from '../core/EventBus';
-import type { DriveInput, VehicleState } from '../core/types';
+import type { DriveInput, ObstacleCircle, VehicleState } from '../core/types';
 import { clamp, damp, lerp } from '../core/utils';
 import { createVehicleState } from '../core/types';
 import { SpatialGrid } from '../utils/SpatialGrid';
 import type { TerrainSampler } from '../world/TerrainSampler';
 import type { WaterSampler } from '../world/WaterSampler';
 
-interface Obstacle {
-  x: number;
-  z: number;
-  radius: number;
-}
-
-interface DynamicObstacle {
-  x: number;
-  z: number;
-  radius: number;
+interface DynamicObstacle extends ObstacleCircle {
   active: boolean;
 }
 
@@ -47,8 +38,8 @@ export class AmphibiousPhysics {
   private terrain: TerrainSampler;
   private water: WaterSampler;
   private events: EventBus;
-  private obstacleGrid = new SpatialGrid<Obstacle>(16);
-  private nearbyObstacles: Obstacle[] = [];
+  private obstacleGrid = new SpatialGrid<ObstacleCircle>(16);
+  private nearbyObstacles: ObstacleCircle[] = [];
   private dynamicObstacle: DynamicObstacle = { x: 0, z: 0, radius: 0, active: false };
   private thermalColumns: ThermalColumn[] = [];
   private flightPlatforms: FlightPlatform[] = [];
@@ -93,6 +84,18 @@ export class AmphibiousPhysics {
 
   addObstacle(x: number, z: number, radius: number): void {
     this.obstacleGrid.insert(x, z, { x, z, radius });
+  }
+
+  /**
+   * Zero-allocation look-ahead query for the scenic autopilot. The caller's
+   * array is reused; the dynamic tram collider is appended when active.
+   */
+  queryObstacles(x: number, z: number, out: ObstacleCircle[]): ObstacleCircle[] {
+    this.obstacleGrid.query(x, z, this.nearbyObstacles);
+    out.length = 0;
+    for (let i = 0; i < this.nearbyObstacles.length; i++) out.push(this.nearbyObstacles[i]);
+    if (this.dynamicObstacle.active) out.push(this.dynamicObstacle);
+    return out;
   }
 
   clearObstacles(): void {
@@ -689,7 +692,7 @@ export class AmphibiousPhysics {
     }
   }
 
-  private resolveObstacle(ob: Obstacle, extraRadius: number, dt: number): void {
+  private resolveObstacle(ob: ObstacleCircle, extraRadius: number, dt: number): void {
     const s = this.state;
     if ('active' in ob && !(ob as DynamicObstacle).active) return;
     const dx = s.position.x - ob.x;

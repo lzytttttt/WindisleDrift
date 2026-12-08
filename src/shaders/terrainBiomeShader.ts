@@ -144,6 +144,7 @@ void main() {
   float b3 = smoothstep(0.34, 0.72, ndl);
   float band = b1 * 0.46 + b2 * 0.32 + b3 * 0.22;
   float sunPower = clamp(uSunIntensity * 0.31, 0.0, 1.08);
+  float snowMask = smoothstep(0.18, 0.9, snowW);
 
   vec3 shadow = ground * mix(vec3(1.0), uShadowTint, 0.70);
   vec3 lit = mix(shadow, ground * uSunColor, band * sunPower);
@@ -151,7 +152,19 @@ void main() {
   lit += ground * uHemiSky * (0.055 + 0.055 * N.y) * clamp(uHemiIntensity, 0.0, 1.8);
   lit += ground * 0.032;
 
-  // V4.2 real sun shadow (High quality only): keeps the toon bands intact.
+  // Snow has its own luminous cool ramp. It is mixed in *before* the real
+  // sun shadow so tree / roof / tram shadows on the white cap stay visible.
+  vec3 snowShadowCol = uSnowShadow * (0.88 + edgeA * 0.06);
+  vec3 snowLitCol = uSnowLit * uSunColor;
+  float snowBand = clamp(0.12 + band * 0.78 * sunPower, 0.0, 1.0);
+  vec3 snowCol = mix(snowShadowCol, snowLitCol, snowBand);
+  snowCol += uSnowLit * uHemiSky * 0.10;
+  snowCol *= mix(0.64, 1.0, smoothstep(0.52, 0.92, N.y));
+  snowCol *= 0.95 + edgeA * 0.08;
+  vec3 color = mix(lit, snowCol, snowMask);
+
+  // V4.2 / V5.1 real sun shadow (High quality only): applied once to the
+  // complete lighting term, restoring crisp shadows across the snowfield.
   float sunShadow = 1.0;
   #if NUM_DIR_LIGHT_SHADOWS > 0
     DirectionalLightShadow sunShadowInfo = directionalLightShadows[0];
@@ -164,31 +177,28 @@ void main() {
       vDirectionalShadowCoord[0]
     );
   #endif
-  lit = mix(lit * vec3(0.66, 0.74, 0.88), lit, sunShadow);
+  vec3 shadeMul = vec3(0.66, 0.74, 0.88);
+  vec3 shadowed = color * shadeMul;
+  // Snow shadows lean towards clear glacier blue instead of muddy grey.
+  shadowed = mix(shadowed, uSnowShadow * (0.84 + edgeA * 0.08), snowMask * 0.55);
+  color = mix(shadowed, color, sunShadow);
 
-  // snow gets its own luminous, cool-shadow treatment
-  vec3 snowLitCol = mix(uSnowShadow * 1.03, uSnowLit * uSunColor, 0.1 + band * 0.72);
-  snowLitCol += uSnowLit * 0.06;
-  snowLitCol *= 0.87;
-  snowLitCol *= mix(0.64, 1.0, smoothstep(0.52, 0.92, N.y));
-  snowLitCol *= 0.95 + edgeA * 0.08;
-  lit = mix(lit, snowLitCol, smoothstep(0.18, 0.9, snowW) * 0.82);
-
-  // ice-crystal sparkle on sun-facing snow
+  // ice-crystal sparkle only on sun-facing, unshadowed snow
   float sparkleSeed = hash21(floor(vWorldPos.xz * 19.0) + floor(vWorldPos.y * 13.0));
-  float sparkle = step(0.9965, sparkleSeed) * smoothstep(0.45, 0.9, N.y) * snowW;
+  float sparkle = step(0.9965, sparkleSeed) * smoothstep(0.45, 0.9, N.y) * snowMask;
+  sparkle *= smoothstep(0.2, 0.6, ndl) * smoothstep(0.5, 0.9, sunShadow);
   sparkle *= 0.55 + 0.45 * sin(uTime * 3.7 + sparkleSeed * 25.0);
-  lit += vec3(1.0, 0.97, 0.9) * sparkle * 1.1;
+  color += vec3(1.0, 0.97, 0.9) * sparkle * 1.1;
 
   // gentle rim in the direction of the horizon
   vec3 V = normalize(cameraPosition - vWorldPos);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.10;
-  lit += uHemiSky * rim;
+  color += uHemiSky * rim;
 
   // --- watercolour fog -----------------------------------------------------
   float fogF = 1.0 - exp(-pow(vViewDepth * uFogDensity, 2.0));
-  lit = mix(lit, uFogColor, clamp(fogF, 0.0, 1.0));
+  color = mix(color, uFogColor, clamp(fogF, 0.0, 1.0));
 
-  gl_FragColor = vec4(lit, 1.0);
+  gl_FragColor = vec4(color, 1.0);
 }
 `;

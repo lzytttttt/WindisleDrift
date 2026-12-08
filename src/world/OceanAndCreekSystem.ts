@@ -32,6 +32,7 @@ export class OceanAndCreekSystem {
       uFogDensity: { value: 0.00185 },
       uSunIntensity: { value: 3.0 },
       uRainIntensity: { value: 0 },
+      uDaylightFactor: { value: 1 },
     };
     const oceanMat = new THREE.ShaderMaterial({
       vertexShader: oceanVertexShader,
@@ -134,6 +135,7 @@ export class OceanAndCreekSystem {
     o.uSkyColor.value.copy(atm.skyHorizon).lerp(atm.skyZenith, 0.24);
     o.uFogDensity.value = atm.fogDensity;
     o.uSunIntensity.value = atm.sunIntensity;
+    o.uDaylightFactor.value = Math.min(1, Math.max(0, atm.sunIntensity / 3)) * (1 - atm.starStrength * 0.55);
 
     const c = this.creekUniforms;
     c.uTime.value = time;

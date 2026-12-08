@@ -7,6 +7,7 @@ uniform float uTime;
 uniform float uWindStrength;
 uniform float uVehicleActive;
 uniform vec3 uVehiclePos;
+uniform mat4 uSunShadowMatrix;
 
 attribute float aPhase;
 
@@ -14,6 +15,7 @@ varying vec3 vWorldPos;
 varying vec3 vTint;
 varying float vH;
 varying float vFogDepth;
+varying vec4 vShadowCoord;
 
 void main() {
   vec3 p = position;
@@ -38,6 +40,7 @@ void main() {
   vWorldPos = world;
   vH = h;
   vTint = vec3(1.0);
+  vShadowCoord = uSunShadowMatrix * vec4(world, 1.0);
   #ifdef USE_INSTANCING_COLOR
     vTint = instanceColor;
   #endif
@@ -58,11 +61,14 @@ uniform vec3 uShadowTint;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uTime;
+uniform sampler2D uSunShadowMap;
+uniform float uReceiveShadow;
 
 varying vec3 vWorldPos;
 varying vec3 vTint;
 varying float vH;
 varying float vFogDepth;
+varying vec4 vShadowCoord;
 
 void main() {
   vec3 col = mix(uGrassBase, uGrassTip, smoothstep(0.03, 0.96, vH));
@@ -76,6 +82,17 @@ void main() {
   col = mix(col * mix(vec3(1.0), uShadowTint, 0.38), col * uSunColor, 0.16 + vH * 0.32);
   float sheen = sin(vWorldPos.x * 2.1 + vWorldPos.z * 1.7 + uTime * 1.2) * 0.5 + 0.5;
   col += uGrassTip * vH * sheen * 0.04;
+
+  // v0.5 High-quality 1-tap sun shadow: one sample per blade, no PCF loop.
+  float shadowFactor = 1.0;
+  if (uReceiveShadow > 0.5 && vShadowCoord.w > 0.0) {
+    vec3 proj = vShadowCoord.xyz / vShadowCoord.w;
+    if (proj.x > 0.01 && proj.x < 0.99 && proj.y > 0.01 && proj.y < 0.99 && proj.z < 1.0) {
+      float mapDepth = texture2D(uSunShadowMap, proj.xy).r;
+      shadowFactor = (proj.z - 0.0025 > mapDepth) ? 0.58 : 1.0;
+    }
+  }
+  col = mix(col * uShadowTint * 1.35, col, shadowFactor);
 
   float fogF = 1.0 - exp(-pow(vFogDepth * uFogDensity, 2.0));
   col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
@@ -92,6 +109,7 @@ uniform float uTime;
 uniform float uWindStrength;
 uniform float uVehicleActive;
 uniform vec3 uVehiclePos;
+uniform mat4 uSunShadowMatrix;
 
 attribute float aPhase;
 
@@ -99,6 +117,7 @@ varying vec2 vUv;
 varying vec3 vTint;
 varying float vH;
 varying float vFogDepth;
+varying vec4 vShadowCoord;
 
 void main() {
   float scale = length(instanceMatrix[1].xyz);
@@ -127,6 +146,7 @@ void main() {
   vUv = uv;
   vH = h;
   vTint = vec3(1.0);
+  vShadowCoord = uSunShadowMatrix * vec4(world, 1.0);
   #ifdef USE_INSTANCING_COLOR
     vTint = instanceColor;
   #endif
@@ -146,11 +166,14 @@ uniform vec3 uShadowTint;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uTime;
+uniform sampler2D uSunShadowMap;
+uniform float uReceiveShadow;
 
 varying vec2 vUv;
 varying vec3 vTint;
 varying float vH;
 varying float vFogDepth;
+varying vec4 vShadowCoord;
 
 float blossom(vec2 p, vec2 c, float radius, out float core) {
   vec2 d = p - c;
@@ -202,6 +225,18 @@ void main() {
   col = mix(vec3(luma), col, 1.12);
   col = mix(col, col * uSunColor, 0.1 + vH * 0.14);
   col += uSunColor * 0.018 * vH;
+
+  // v0.5 High-quality 1-tap sun shadow (same cold tint as the meadow).
+  float shadowFactor = 1.0;
+  if (uReceiveShadow > 0.5 && vShadowCoord.w > 0.0) {
+    vec3 proj = vShadowCoord.xyz / vShadowCoord.w;
+    if (proj.x > 0.01 && proj.x < 0.99 && proj.y > 0.01 && proj.y < 0.99 && proj.z < 1.0) {
+      float mapDepth = texture2D(uSunShadowMap, proj.xy).r;
+      shadowFactor = (proj.z - 0.0025 > mapDepth) ? 0.58 : 1.0;
+    }
+  }
+  col = mix(col * uShadowTint * 1.35, col, shadowFactor);
+
   float fogF = 1.0 - exp(-pow(vFogDepth * uFogDensity, 2.0));
   col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);

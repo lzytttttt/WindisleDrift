@@ -8,6 +8,7 @@ export interface MusicContext {
   weather: WeatherType;
   gliding: boolean;
   dialogueOpen: boolean;
+  celebration: boolean;
 }
 
 const CHORDS_MIDI: number[][] = [
@@ -184,7 +185,7 @@ export class MusicGenerator {
       context.weather === 'AURORA' ||
       context.timeOfDay === 'NIGHT';
     this.musicBoxBlend = damp(this.musicBoxBlend, snowy ? 1 : 0, 0.45, dt);
-    this.padLevel = damp(this.padLevel, context.gliding ? 1 : 0, 1.5, dt);
+    this.padLevel = damp(this.padLevel, context.gliding || context.celebration ? 1 : 0, 1.5, dt);
 
     if (!this.userEnabled || this.hidden) return;
     if (this.nextBarTime < now) this.nextBarTime = now + 0.2;
@@ -240,7 +241,13 @@ export class MusicGenerator {
     }
 
     if (this.padLevel > 0.08) {
-      this.playPad(chord, when, this.padLevel * (context.dialogueOpen ? 0.04 : 0.075));
+      this.playPad(chord, when, this.padLevel * (context.dialogueOpen ? 0.04 : 0.075) * (context.celebration ? 1.6 : 1));
+    }
+    if (context.celebration) {
+      // Warm finale variation: a music-box sparkle above the chord, once per bar.
+      const sparkle = chord[chord.length - 1] + 24;
+      this.playNote(midiToFreq(sparkle), when + beat * 0.5, 0.035, true, 1.2);
+      this.playNote(midiToFreq(sparkle + 7), when + beat * 2.5, 0.026, true, 1);
     }
 
     this.barsInPhrase++;

@@ -4,6 +4,7 @@ import type { AtmosphereState } from '../core/Atmosphere';
 import type { VehicleState } from '../core/types';
 import { createRng, smoothstep } from '../core/utils';
 import { grassFragmentShader, grassVertexShader } from '../shaders/grassShader';
+import { createSunShadowUniforms } from '../shaders/shadowUniforms';
 import type { TerrainSampler } from './TerrainSampler';
 
 const TARGET_GRASS = 25000;
@@ -59,6 +60,7 @@ export class GrassSystem {
         uShadowTint: { value: new THREE.Color(0x4e74a6) },
         uFogColor: { value: new THREE.Color(0xc5ebff) },
         uFogDensity: { value: 0.00185 },
+        ...createSunShadowUniforms(),
       },
       side: THREE.DoubleSide,
       fog: false,

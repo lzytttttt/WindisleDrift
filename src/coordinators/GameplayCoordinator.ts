@@ -21,6 +21,8 @@ import { RingChallengeSystem } from '../gameplay/RingChallengeSystem';
 import { StarShardSystem } from '../gameplay/StarShardSystem';
 import { PostcardSystem } from '../gameplay/PostcardSystem';
 import { CampfireSystem } from '../gameplay/CampfireSystem';
+import { getExplorationSummary, type ExplorationSummary } from '../gameplay/exploration';
+import { CelebrationSystem } from '../world/CelebrationSystem';
 
 type CampfireResult = 'opened' | 'closed' | 'blocked';
 
@@ -35,6 +37,7 @@ export class GameplayCoordinator {
   readonly cameraRig: CameraRig;
   readonly autopilot = new ScenicAutopilot();
   readonly campfire: CampfireSystem;
+  celebration!: CelebrationSystem;
   vehicle!: GullVehicleModel;
   paint!: PaintSystem;
   delivery!: DeliverySystem;
@@ -48,7 +51,10 @@ export class GameplayCoordinator {
   private ui: UICoordinator | null = null;
   private lastRegion: string | null = null;
   private landmarkTimer = 0;
-  private celebration = 0;
+  private beaconCelebration = 0;
+  private hundredPercentTimer = 0;
+  private explorationTimer = 0;
+  private explorationWasComplete = false;
   private time = 0;
   private bubbles: BubbleEntry[] = [];
   private tmpVehiclePos = new THREE.Vector3();
@@ -58,6 +64,7 @@ export class GameplayCoordinator {
     this.ctx = ctx;
     this.world = world;
     this.physics = new AmphibiousPhysics(world.terrain, world.water, ctx.events);
+    this.autopilot.setObstacleProvider((x, z, out) => this.physics.queryObstacles(x, z, out));
     this.vfx = new VehicleVFX(world.terrain, world.water);
     ctx.engine.scene.add(this.vfx.group);
     this.cameraRig = new CameraRig(ctx.engine.camera, world.terrain, world.water, () => undefined);
@@ -75,6 +82,9 @@ export class GameplayCoordinator {
     this.challenges = new RingChallengeSystem(engine.scene, this.world.terrain, this.world.water, events, save);
     this.postcards = new PostcardSystem(events, save, this.world.terrain, this.world.water);
     this.npcs = new NPCSystem(engine.scene, this.world.terrain, events);
+    this.celebration = new CelebrationSystem(engine.scene, this.world.terrain, events);
+    this.explorationWasComplete = getExplorationSummary(save).complete;
+    this.celebration.setUnlocked(this.explorationWasComplete);
     this.applyShardMilestones(this.shards.totalCollected);
     this.world.sceneDetails.setMailboxLetter(save.data.activeDeliveryId === 'sea_reply');
     this.cameraRig.snap(this.physics.state);
@@ -103,7 +113,7 @@ export class GameplayCoordinator {
       this.vfx.splashRing(s.position.x, y, s.position.z, 0xe6fbff, 1.2, 0.6);
     });
     events.on('beacons-complete', () => {
-      this.celebration = 20;
+      this.beaconCelebration = 20;
       engine.setBloom(0.52);
     });
     events.on('beacon-collected', ({ id }) => this.ctx.save.markBeacon(id));
@@ -143,25 +153,66 @@ export class GameplayCoordinator {
     const s = this.physics.state;
     this.npcs.update(dt, time, s);
     this.shards.update(dt, time, s);
-    const paused =
-      this.ui?.isWorldPaused ?? false;
-    this.challenges.update(paused || this.campfire.isActive ? 0 : dt, s);
+    const paused = this.ui?.isDrivingLocked ?? false;
+    this.challenges.update(paused ? 0 : dt, s);
     this.delivery.update(dt, s, time);
     this.vehicle.update(dt, s, atmLamp, s.isBoosting);
     this.vfx.update(dt, s, time);
     this.campfire.update(dt, time);
+    this.celebration.update(dt, time);
     this.updateBubbles();
     this.updateLandmarks(dt);
-    if (this.celebration > 0) {
-      this.celebration -= dt;
-      if (this.celebration <= 0) this.ctx.engine.setBloom(DEBUG_TUNING.bloomStrength);
+    this.updateExploration(dt);
+    if (this.hundredPercentTimer > 0) {
+      this.hundredPercentTimer -= dt;
+      if (this.hundredPercentTimer <= 0) {
+        this.ctx.engine.setBloom(DEBUG_TUNING.bloomStrength);
+      }
+    }
+    if (this.beaconCelebration > 0) {
+      this.beaconCelebration -= dt;
+      if (this.beaconCelebration <= 0) this.ctx.engine.setBloom(DEBUG_TUNING.bloomStrength);
     }
     this.emitRegion();
   }
 
+  private updateExploration(dt: number): void {
+    this.explorationTimer -= dt;
+    if (this.explorationTimer > 0) return;
+    this.explorationTimer = 0.5;
+    const summary = getExplorationSummary(this.ctx.save);
+    this.celebration.setUnlocked(summary.complete);
+    if (summary.complete && !this.explorationWasComplete) {
+      this.explorationWasComplete = true;
+      if (!this.ctx.save.data.hundredPercentCelebrated) {
+        this.ctx.save.markHundredPercentCelebrated();
+        this.startHundredPercentCelebration();
+      }
+    }
+  }
+
+  /** V5.4: golden star-rain finale at the camphor station, replayable from the journal. */
+  startHundredPercentCelebration(): void {
+    this.celebration.start();
+    this.hundredPercentTimer = 18;
+    this.ctx.engine.setBloom(0.5);
+    this.world.sky.setTime('GOLDEN');
+    this.npcs.celebrate(18);
+    this.ctx.events.emit('celebration:started', { seconds: 18 });
+    this.ui?.hud.showHint('晴风探索度 100% · 金色星雨为旅人落下，古樟风铃永久点亮', 8);
+  }
+
+  get isCelebrating(): boolean {
+    return this.hundredPercentTimer > 0;
+  }
+
+  get exploration(): ExplorationSummary {
+    return getExplorationSummary(this.ctx.save);
+  }
+
   private updateBubbles(): void {
     if (!this.ui) return;
-    const blocking = this.ui.isWorldPaused;
+    const blocking = this.ui.isWorldPaused || this.campfire.isActive || this.ui.dialogue.isOpen;
     if (blocking) {
       this.ui.dialogue.updateBubbles(this.ctx.engine.camera, []);
       return;
@@ -362,16 +413,18 @@ export class GameplayCoordinator {
     const focus = this.campfire.center
       .clone()
       .lerp(new THREE.Vector3(s.position.x, this.campfire.center.y, s.position.z), 0.38);
+    this.world.companions.setCampfireSpot(this.campfire.center.x, this.campfire.center.z);
     this.cameraRig.enterCampfire(focus);
     this.ctx.audio.setCampfire(true);
     this.ctx.events.emit('campfire:toggle', { active: true });
-    this.ui?.hud.showHint('篝火露营 · B 或方向键收起营地 · T / Y 静看天色', 4.6);
+    this.ui?.hud.showHint('篝火露营 · 世界仍在流动 · 点底部胶囊可 12× 延时看日落', 5.2);
     return 'opened';
   }
 
   closeCampfire(message = '篝火收好了 · 风继续吹'): void {
     if (!this.campfire.isActive) return;
     this.campfire.close();
+    this.world.companions.clearCampfireSpot();
     this.physics.setDialogueBrake(false);
     this.cameraRig.exitCampfire();
     this.ctx.audio.setCampfire(false);
@@ -392,8 +445,26 @@ export class GameplayCoordinator {
     this.autopilot.start(this.physics.state);
     this.cameraRig.setScenic(true);
     this.ctx.events.emit('autopilot:toggle', { active: true });
-    this.ui?.hud.showHint('风景自动巡游 · 海鸥号会沿着海岸慢慢走 · 按 U 或方向键接管', 5);
+    this.ctx.events.emit('autopilot:route', {
+      route: this.autopilot.routeId,
+      name: this.autopilot.routeName,
+    });
+    this.ui?.hud.showHint(
+      `风景自动巡游 · ${this.autopilot.routeName} · 按 U 或方向键接管`,
+      5,
+    );
     return true;
+  }
+
+  cycleAutopilotRoute(): string {
+    if (!this.autopilot.active) return this.autopilot.routeName;
+    const name = this.autopilot.cycleRoute(this.physics.state);
+    this.ctx.events.emit('autopilot:route', {
+      route: this.autopilot.routeId,
+      name,
+    });
+    this.ui?.hud.showHint(`巡游路线 · ${name} · 海鸥号正在重新对准风景`, 3.6);
+    return name;
   }
 
   stopAutopilot(announce: boolean): void {
