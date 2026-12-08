@@ -13,15 +13,20 @@ varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying float vViewDepth;
 
+#include <common>
+#include <shadowmap_pars_vertex>
+
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz;
+  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vec3 transformedNormal = normalMatrix * normal;
+  vec4 mvPosition = viewMatrix * worldPosition;
+  vWorldPos = worldPosition.xyz;
   vNormalW = normalize(mat3(modelMatrix) * normal);
   vBiome0 = aBiome0;
   vBiome1 = aBiome1;
-  vec4 mv = viewMatrix * wp;
-  vViewDepth = -mv.z;
-  gl_Position = projectionMatrix * mv;
+  vViewDepth = -mvPosition.z;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <shadowmap_vertex>
 }
 `;
 
@@ -53,6 +58,10 @@ varying vec2 vBiome1;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying float vViewDepth;
+
+#include <common>
+#include <packing>
+#include <shadowmap_pars_fragment>
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -141,6 +150,21 @@ void main() {
   // cool, never-black ambient sky bounce
   lit += ground * uHemiSky * (0.055 + 0.055 * N.y) * clamp(uHemiIntensity, 0.0, 1.8);
   lit += ground * 0.032;
+
+  // V4.2 real sun shadow (High quality only): keeps the toon bands intact.
+  float sunShadow = 1.0;
+  #if NUM_DIR_LIGHT_SHADOWS > 0
+    DirectionalLightShadow sunShadowInfo = directionalLightShadows[0];
+    sunShadow = getShadow(
+      directionalShadowMap[0],
+      sunShadowInfo.shadowMapSize,
+      sunShadowInfo.shadowIntensity,
+      sunShadowInfo.shadowBias,
+      sunShadowInfo.shadowRadius,
+      vDirectionalShadowCoord[0]
+    );
+  #endif
+  lit = mix(lit * vec3(0.66, 0.74, 0.88), lit, sunShadow);
 
   // snow gets its own luminous, cool-shadow treatment
   vec3 snowLitCol = mix(uSnowShadow * 1.03, uSnowLit * uSunColor, 0.1 + band * 0.72);

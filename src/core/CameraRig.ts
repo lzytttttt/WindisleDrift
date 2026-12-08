@@ -55,6 +55,10 @@ export class CameraRig {
   private introFromFov = 55;
   private introFromPos = new THREE.Vector3();
   private introFromLook = new THREE.Vector3();
+  private campfireMode = false;
+  private campfireFocus = new THREE.Vector3();
+  private campfireAngle = 0;
+  private scenicMode = false;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -137,6 +141,49 @@ export class CameraRig {
     return this.introActive;
   }
 
+  enterCampfire(focus: THREE.Vector3): void {
+    this.campfireMode = true;
+    this.campfireFocus.copy(focus);
+    this.campfireAngle = Math.atan2(this.camera.position.x - focus.x, this.camera.position.z - focus.z);
+    this.modeToast('篝火露营 · 慢下来听一会儿风');
+  }
+
+  exitCampfire(): void {
+    this.campfireMode = false;
+  }
+
+  get isCampfireMode(): boolean {
+    return this.campfireMode;
+  }
+
+  setScenic(active: boolean): void {
+    this.scenicMode = active;
+  }
+
+  get isScenicMode(): boolean {
+    return this.scenicMode;
+  }
+
+  private updateCampfire(dt: number): void {
+    this.campfireAngle += dt * 0.085;
+    const focus = this.campfireFocus;
+    const radius = 11.6;
+    const x = focus.x + Math.cos(this.campfireAngle) * radius;
+    const z = focus.z + Math.sin(this.campfireAngle) * radius;
+    const ground = this.terrain.getHeight(x, z) + 1.9;
+    const focusGround = this.terrain.getHeight(focus.x, focus.z);
+    const y = Math.max(ground, focusGround + 2.5) + Math.sin(this.campfireAngle * 0.7) * 0.2;
+    this.camera.position.set(x, y, z);
+    this.camera.lookAt(focus.x, focus.y + 0.55, focus.z);
+    this.targetFov = 48;
+    if (Math.abs(this.camera.fov - this.targetFov) > 0.01) {
+      this.camera.fov = this.targetFov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.smoothPos.copy(this.camera.position);
+    this.smoothLook.set(focus.x, focus.y + 0.55, focus.z);
+  }
+
   snap(state: VehicleState): void {
     this.computeDesired(state, 0, 0, 0, 0);
     this.smoothPos.copy(this.desired);
@@ -155,6 +202,10 @@ export class CameraRig {
     wheelDelta: number,
     time: number,
   ): void {
+    if (this.campfireMode) {
+      this.updateCampfire(dt);
+      return;
+    }
     if (orbitDX !== 0 || orbitDY !== 0) {
       this.orbitYaw -= orbitDX * 0.0048;
       this.orbitPitch = clamp(this.orbitPitch + orbitDY * 0.0035, -0.42, 1.0);
@@ -172,6 +223,10 @@ export class CameraRig {
     if (!this.photoMode && this.idleTime > 2.4) {
       this.orbitYaw = damp(this.orbitYaw, 0, 1.8, dt);
       this.orbitPitch = damp(this.orbitPitch, 0.12, 1.8, dt);
+    }
+    if (this.scenicMode && !this.photoMode) {
+      this.orbitYaw = damp(this.orbitYaw, Math.sin(time * 0.075) * 0.55, 0.8, dt);
+      this.orbitPitch = damp(this.orbitPitch, 0.2, 0.8, dt);
     }
 
     this.computeDesired(state, orbitDX, orbitDY, wheelDelta, time);

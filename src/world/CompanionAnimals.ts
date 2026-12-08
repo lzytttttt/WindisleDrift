@@ -299,6 +299,15 @@ export class CompanionAnimals {
     this.gullMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Grounded sheep anchors for the v0.4 contact-shadow layer. */
+  getShadowSpots(): { x: number; z: number; y: number }[] {
+    return this.sheep.map((sheep) => ({
+      x: sheep.x,
+      z: sheep.z,
+      y: this.terrain.getHeight(sheep.x, sheep.z),
+    }));
+  }
+
   /** Horn on the meadow makes nearby sheep hop away with a happy little jolt. */
   horn(px: number, pz: number): void {
     for (const sheep of this.sheep) {

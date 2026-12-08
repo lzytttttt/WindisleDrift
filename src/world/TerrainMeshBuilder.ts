@@ -43,7 +43,7 @@ export class TerrainMeshBuilder {
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
 
-    this.uniforms = {
+    const customUniforms: Record<string, THREE.IUniform> = {
       uSunDir: { value: new THREE.Vector3(0.3, 0.9, 0.2) },
       uSunColor: { value: new THREE.Color(0xfff7e0) },
       uHemiSky: { value: new THREE.Color(0x9ad9ff) },
@@ -64,18 +64,23 @@ export class TerrainMeshBuilder {
       uHemiIntensity: { value: 1.55 },
       uTime: { value: 0 },
     };
+    this.uniforms = THREE.UniformsUtils.merge([
+      THREE.UniformsLib.lights,
+      customUniforms,
+    ]) as Record<string, THREE.IUniform>;
 
     const material = new THREE.ShaderMaterial({
       vertexShader: terrainVertexShader,
       fragmentShader: terrainFragmentShader,
       uniforms: this.uniforms,
+      lights: true,
       fog: false,
     });
 
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.name = 'ContinuousMainland';
     this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = false;
+    this.mesh.receiveShadow = true;
     scene.add(this.mesh);
   }
 

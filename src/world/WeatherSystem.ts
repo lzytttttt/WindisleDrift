@@ -19,6 +19,15 @@ export interface WeatherFrame {
   aurora: number;
 }
 
+export const EMPTY_WEATHER_FRAME: WeatherFrame = {
+  fogScale: 1,
+  sunScale: 1,
+  lampBoost: 0,
+  rainIntensity: 0,
+  mist: 0,
+  aurora: 0,
+};
+
 interface MistPlane {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   baseX: number;

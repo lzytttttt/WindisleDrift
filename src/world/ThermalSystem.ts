@@ -78,6 +78,7 @@ export class ThermalSystem {
   private pointGeo: THREE.BufferGeometry;
   private pointPositions: Float32Array;
   private pointAlphas: Float32Array;
+  private leafPoints!: THREE.Points;
   private leaves: LeafParticle[] = [];
   private time = 0;
 
@@ -148,6 +149,7 @@ export class ThermalSystem {
     const points = new THREE.Points(this.pointGeo, pointMat);
     points.frustumCulled = false;
     points.renderOrder = 4;
+    this.leafPoints = points;
     this.group.add(points);
     scene.add(this.group);
     this.updatePoints(0);
@@ -186,6 +188,10 @@ export class ThermalSystem {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
     return geo;
+  }
+
+  setLowDetail(low: boolean): void {
+    this.leafPoints.visible = !low;
   }
 
   update(dt: number, time: number): void {

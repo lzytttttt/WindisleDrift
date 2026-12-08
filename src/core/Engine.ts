@@ -3,9 +3,12 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import type { QualityLevel } from '../core/types';
 
 /**
- * Renderer, scene, camera + lightweight bloom composer with resize handling.
+ * Renderer, scene, camera + a WebGL2 MSAA/HDR post-processing composer.
+ * The custom render target keeps hardware anti-aliasing alive through the
+ * bloom chain and preserves >1.0 highlights for the sun, lamps and aurora.
  */
 export class Engine {
   readonly renderer: THREE.WebGLRenderer;
@@ -17,6 +20,8 @@ export class Engine {
   private resizeHandler: () => void;
   private pixelRatioCap = 2;
   private bloomEnabled = true;
+  private msaaSamples = 4;
+  private shadowEnabled = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -31,6 +36,9 @@ export class Engine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = false;
+    // r187 maps PCFSoftShadowMap to the basic depth path; PCF + radius gives
+    // the soft Vogel-filtered penumbra the v0.4 lighting brief asks for.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setClearColor(0xc5ebff);
     this.renderer.info.autoReset = false;
 
@@ -41,7 +49,7 @@ export class Engine {
     this.camera.position.set(0, 16, 30);
 
     const size = new THREE.Vector2(window.innerWidth, window.innerHeight);
-    this.composer = new EffectComposer(this.renderer);
+    this.composer = new EffectComposer(this.renderer, this.createRenderTarget());
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
 
@@ -52,6 +60,56 @@ export class Engine {
     this.resizeHandler = () => this.resize();
     window.addEventListener('resize', this.resizeHandler);
     this.resize();
+  }
+
+  private createRenderTarget(): THREE.WebGLRenderTarget {
+    const maxSamples = this.renderer.capabilities.maxSamples ?? 4;
+    const samples = Math.max(0, Math.min(this.msaaSamples, maxSamples));
+    const target = new THREE.WebGLRenderTarget(
+      Math.max(1, window.innerWidth),
+      Math.max(1, window.innerHeight),
+      {
+        type: THREE.HalfFloatType,
+        samples,
+        depthBuffer: true,
+        stencilBuffer: false,
+      },
+    );
+    target.texture.name = 'WindisleHDR';
+    return target;
+  }
+
+  /** Rebuild the composer buffers when MSAA changes (e.g. quality switch). */
+  private rebuildRenderTargets(): void {
+    const previousA = this.composer.renderTarget1;
+    const previousB = this.composer.renderTarget2;
+    const target = this.createRenderTarget();
+    this.composer.renderTarget1 = target;
+    this.composer.renderTarget2 = target.clone();
+    this.composer.renderTarget2.texture.name = 'WindisleHDR_2';
+    this.composer.writeBuffer = this.composer.renderTarget1;
+    this.composer.readBuffer = this.composer.renderTarget2;
+    previousA.dispose();
+    previousB.dispose();
+    this.resize();
+  }
+
+  /**
+   * V4.1: High/Medium get 4x hardware MSAA through the composer, Low uses 0.
+   */
+  setMSAASamples(samples: number): void {
+    const capped = Math.max(0, Math.min(samples, this.renderer.capabilities.maxSamples ?? 4));
+    if (capped === this.msaaSamples) return;
+    this.msaaSamples = capped;
+    this.rebuildRenderTargets();
+  }
+
+  /** High quality only: local sun shadow map; disabled on medium/low. */
+  setShadowMap(enabled: boolean): void {
+    if (this.shadowEnabled === enabled) return;
+    this.shadowEnabled = enabled;
+    this.renderer.shadowMap.enabled = enabled;
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   resize(): void {
@@ -89,7 +147,13 @@ export class Engine {
     this.renderer.toneMappingExposure = value;
   }
 
+  setQuality(quality: QualityLevel): void {
+    this.setMSAASamples(quality === 'low' ? 0 : 4);
+    this.setShadowMap(quality === 'high');
+  }
+
   render(): void {
+    // Single-frame statistics: includes the shadow pass + post-processing.
     this.renderer.info.reset();
     this.composer.render();
   }

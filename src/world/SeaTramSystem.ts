@@ -87,6 +87,7 @@ export class SeaTramSystem {
   private group = new THREE.Group();
 
   private pointGeo: THREE.BufferGeometry;
+  private particlesMesh!: THREE.Points;
   private pointPositions = new Float32Array(MAX_PARTICLES * 3);
   private pointAlphas = new Float32Array(MAX_PARTICLES);
   private pointSizes = new Float32Array(MAX_PARTICLES);
@@ -132,6 +133,7 @@ export class SeaTramSystem {
     const pointsMesh = new THREE.Points(this.pointGeo, pointMat);
     pointsMesh.frustumCulled = false;
     pointsMesh.renderOrder = 5;
+    this.particlesMesh = pointsMesh;
     this.group.add(pointsMesh);
     this.placeCars();
   }
@@ -314,6 +316,12 @@ export class SeaTramSystem {
     this.updateParticles(dt);
   }
 
+  /** Low quality keeps the carriages, drops spray particles and window glow. */
+  setLowDetail(low: boolean): void {
+    this.particlesMesh.visible = !low;
+    if (this.glowMesh) this.glowMesh.visible = !low;
+  }
+
   /** Player horn: the tram answers only within 28 m. */
   respondHorn(px: number, pz: number): boolean {
     if (this.nearestDistance(px, pz) > 28) return false;
@@ -424,6 +432,15 @@ export class SeaTramSystem {
     (this.pointGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (this.pointGeo.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true;
     (this.pointGeo.getAttribute('aSize') as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  /** Live car anchors for the v0.4 sun-shadow and map layers. */
+  getShadowPoses(): { x: number; z: number; heading: number }[] {
+    return this.cars.map((car) => ({
+      x: car.group.position.x,
+      z: car.group.position.z,
+      heading: car.group.rotation.y,
+    }));
   }
 
   getDebugSnapshot(): Record<string, unknown> {

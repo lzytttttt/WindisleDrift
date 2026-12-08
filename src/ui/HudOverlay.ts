@@ -98,6 +98,7 @@ export class HudOverlay {
         <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
       </div>
       <div class="hud-right">
+        <button class="hud-map-btn" type="button"><span>地图</span><kbd>Tab</kbd></button>
         <button class="legend-toggle" type="button">按键</button>
         <div class="legend">
           <div><kbd>W A S D</kbd><span>驾驶</span></div>
@@ -112,6 +113,9 @@ export class HudOverlay {
           <div><kbd>Y</kbd><span>天气流转</span></div>
           <div><kbd>N</kbd><span>背景音乐</span></div>
           <div><kbd>P</kbd><span>拍照模式</span></div>
+          <div><kbd>Tab</kbd><span>手绘世界地图</span></div>
+          <div><kbd>B</kbd><span>篝火露营</span></div>
+          <div><kbd>U</kbd><span>风景自动巡游</span></div>
           <div><kbd>H</kbd><span>隐藏界面</span></div>
           <div><kbd>M</kbd><span>静音</span></div>
           <div><kbd>~</kbd><span>调试面板</span></div>
@@ -168,6 +172,9 @@ export class HudOverlay {
       legend.classList.toggle('open', this.legendOpen);
       toggle.textContent = this.legendOpen ? '收起' : '按键';
     });
+    const mapButton = this.root.querySelector('.hud-map-btn') as HTMLButtonElement;
+    this.mapButton = mapButton;
+    mapButton.addEventListener('click', () => this.mapHandler?.());
 
     this.bindEvents();
     document.getElementById('ui-root')?.appendChild(this.root);
@@ -178,6 +185,16 @@ export class HudOverlay {
   private weatherIconEl: HTMLElement;
   private weatherTextEl: HTMLElement;
   private titleMode = false;
+  private mapHandler: (() => void) | null = null;
+  readonly mapButton: HTMLButtonElement;
+
+  onMapRequest(handler: () => void): void {
+    this.mapHandler = handler;
+  }
+
+  setMapOpen(open: boolean): void {
+    this.root.classList.toggle('worldmap-open', open);
+  }
 
   private bindEvents(): void {
     this.events.on('region-changed', ({ region, name, poetic }) => {
@@ -237,6 +254,15 @@ export class HudOverlay {
     });
     this.events.on('journal:toggle', ({ open }) => {
       this.root.classList.toggle('journal', open);
+    });
+    this.events.on('worldmap:toggle', ({ open }) => {
+      this.root.classList.toggle('worldmap-open', open);
+    });
+    this.events.on('campfire:toggle', ({ active }) => {
+      this.root.classList.toggle('campfire', active);
+    });
+    this.events.on('autopilot:toggle', ({ active }) => {
+      this.root.classList.toggle('autopilot', active);
     });
   }
 

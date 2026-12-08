@@ -10,6 +10,7 @@ import {
   smoothMin,
   smoothstep,
 } from '../core/utils';
+import { yieldFrame } from '../utils/async';
 import { fbm2, ridgedNoise2 } from './noise';
 
 function gauss(x: number, z: number, cx: number, cz: number, sx: number, sz: number): number {
@@ -20,27 +21,49 @@ function gauss(x: number, z: number, cx: number, cz: number, sx: number, sz: num
 
 /**
  * The single analytic truth source for the whole island world.
- * Terrain mesh, vehicle wheel physics, water shader depth, scatter systems and
- * region detection all read from this class.
+ * Terrain mesh, vehicle wheel physics, water shader depth, scatter systems,
+ * the v0.4 watercolour map and region detection all read from this class.
+ *
+ * V4.1: the GPU height field uses HalfFloatType with a linear-filter fallback,
+ * avoiding black water on mobile GPUs that lack OES_texture_float_linear.
+ * The bake is chunked across animation frames so the loading plate stays alive.
  */
 export class TerrainSampler {
-  readonly heightmapData: Float32Array;
-  readonly heightmapTexture: THREE.DataTexture;
+  readonly heightmapData!: Float32Array;
+  readonly heightmapTexture!: THREE.DataTexture;
+  readonly linearHeightFilter: boolean = true;
 
-  constructor() {
-    this.heightmapData = this.bakeHeightmap();
-    this.heightmapTexture = new THREE.DataTexture(
-      this.heightmapData,
+  private constructor() {}
+
+  static async create(
+    renderer: THREE.WebGLRenderer,
+    onProgress?: (t: number) => void,
+  ): Promise<TerrainSampler> {
+    const sampler = new TerrainSampler();
+    const data = await sampler.bakeHeightmapAsync(onProgress);
+    (sampler as { heightmapData: Float32Array }).heightmapData = data;
+
+    const gl = renderer.getContext();
+    const linear = renderer.capabilities.isWebGL2 || !!gl.getExtension('OES_texture_half_float_linear');
+    (sampler as { linearHeightFilter: boolean }).linearHeightFilter = linear;
+
+    const half = new Uint16Array(data.length);
+    for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
+    const texture = new THREE.DataTexture(
+      half,
       WORLD.heightmapSize,
       WORLD.heightmapSize,
       THREE.RedFormat,
-      THREE.FloatType,
+      THREE.HalfFloatType,
     );
-    this.heightmapTexture.minFilter = THREE.LinearFilter;
-    this.heightmapTexture.magFilter = THREE.LinearFilter;
-    this.heightmapTexture.wrapS = THREE.ClampToEdgeWrapping;
-    this.heightmapTexture.wrapT = THREE.ClampToEdgeWrapping;
-    this.heightmapTexture.needsUpdate = true;
+    const filter = linear ? THREE.LinearFilter : THREE.NearestFilter;
+    texture.minFilter = filter;
+    texture.magFilter = filter;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.needsUpdate = true;
+    (sampler as { heightmapTexture: THREE.DataTexture }).heightmapTexture = texture;
+    return sampler;
   }
 
   /** Continuous mainland envelope: a wind-blown coastal headland + bays. */
@@ -216,7 +239,7 @@ export class TerrainSampler {
     return 'BUS_STOP_MEADOW';
   }
 
-  private bakeHeightmap(): Float32Array {
+  private async bakeHeightmapAsync(onProgress?: (t: number) => void): Promise<Float32Array> {
     const size = WORLD.heightmapSize;
     const data = new Float32Array(size * size);
     const min = -WORLD.radius;
@@ -227,7 +250,13 @@ export class TerrainSampler {
       for (let i = 0; i < size; i++) {
         data[row + i] = this.getHeight(min + i * step, z);
       }
+      if ((j & 47) === 47) {
+        onProgress?.(j / size);
+        // Let the warm loading plate breathe between heightmap slices.
+        await yieldFrame();
+      }
     }
+    onProgress?.(1);
     return data;
   }
 }

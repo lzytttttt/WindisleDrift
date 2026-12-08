@@ -154,6 +154,8 @@ export class SkyAndWeather {
   private weatherFogScale = 1;
   private weatherSunScale = 1;
   private weatherLampBoost = 0;
+  private shadowEnabled = false;
+  private shadowFocus = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -219,6 +221,58 @@ export class SkyAndWeather {
 
   onTimeChanged(listener: (time: TimeOfDay) => void): void {
     this.onTimeChange = listener;
+  }
+
+  /**
+   * V4.2 high quality only: a tight ±72 m sun shadow camera that follows the
+   * Gull. Shadow-casting proxies live on layer 1 so the main view stays clean.
+   */
+  setShadowEnabled(enabled: boolean, mapSize = 2048): void {
+    this.shadowEnabled = enabled;
+    this.sunLight.castShadow = enabled;
+    const shadow = this.sunLight.shadow;
+    if (enabled) {
+      shadow.mapSize.set(mapSize, mapSize);
+      shadow.camera.left = -72;
+      shadow.camera.right = 72;
+      shadow.camera.top = 72;
+      shadow.camera.bottom = -72;
+      shadow.camera.near = 1;
+      shadow.camera.far = 320;
+      shadow.camera.layers.set(1);
+      shadow.bias = -0.0005;
+      shadow.normalBias = 0.04;
+      shadow.radius = 3.2;
+      shadow.camera.updateProjectionMatrix();
+    }
+    this.apply();
+  }
+
+  updateShadowFocus(x: number, y: number, z: number): void {
+    if (!this.shadowEnabled) return;
+    // 1 m snapping keeps the shadow edge stable while gliding at speed.
+    this.shadowFocus.set(Math.round(x), Math.round(y), Math.round(z));
+    this.positionSun();
+  }
+
+  private positionSun(): void {
+    const a = this.atmosphere;
+    if (this.shadowEnabled) {
+      this.sunLight.position.set(
+        this.shadowFocus.x + a.sunDir.x * 150,
+        this.shadowFocus.y + a.sunDir.y * 150,
+        this.shadowFocus.z + a.sunDir.z * 150,
+      );
+      this.sunLight.target.position.copy(this.shadowFocus);
+      this.sunLight.target.updateMatrixWorld();
+    } else {
+      this.sunLight.position.copy(a.sunDir).multiplyScalar(150);
+      this.sunLight.target.position.set(0, 0, 0);
+    }
+  }
+
+  get isShadowEnabled(): boolean {
+    return this.shadowEnabled;
   }
 
   /** v0.3 weather blend: fog thickness, sunlight softening, early lamps. */
@@ -296,8 +350,7 @@ export class SkyAndWeather {
 
     this.sunLight.color.copy(a.sunColor);
     this.sunLight.intensity = a.sunIntensity * 0.9 * this.weatherSunScale;
-    this.sunLight.position.copy(a.sunDir).multiplyScalar(150);
-    this.sunLight.target.position.set(0, 0, 0);
+    this.positionSun();
 
     this.skyUniforms.uZenith.value.copy(a.skyZenith);
     this.skyUniforms.uHorizon.value.copy(a.skyHorizon);

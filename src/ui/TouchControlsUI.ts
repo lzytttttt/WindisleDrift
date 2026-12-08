@@ -15,6 +15,7 @@ export class TouchControlsUI {
   private hornBtn: HTMLButtonElement;
   private talkBtn: HTMLButtonElement;
   private journalBtn: HTMLButtonElement;
+  private mapBtn: HTMLButtonElement;
   private interactHint: HTMLElement;
   private orbitZone: HTMLElement;
   private input: InputManager;
@@ -43,6 +44,7 @@ export class TouchControlsUI {
         <button type="button" class="touch-btn touch-horn"><span>📯</span></button>
         <button type="button" class="touch-btn touch-talk"><span>💬</span></button>
       </div>
+      <button type="button" class="touch-btn touch-map" aria-label="世界地图">地图</button>
       <button type="button" class="touch-btn touch-journal" aria-label="旅行手账">手账</button>
       <div class="touch-interact-hint">靠近朋友 · 点 💬 交谈</div>
     `;
@@ -53,6 +55,7 @@ export class TouchControlsUI {
     this.hornBtn = this.root.querySelector('.touch-horn') as HTMLButtonElement;
     this.talkBtn = this.root.querySelector('.touch-talk') as HTMLButtonElement;
     this.journalBtn = this.root.querySelector('.touch-journal') as HTMLButtonElement;
+    this.mapBtn = this.root.querySelector('.touch-map') as HTMLButtonElement;
     this.interactHint = this.root.querySelector('.touch-interact-hint') as HTMLElement;
     this.orbitZone = this.root.querySelector('.touch-orbit') as HTMLElement;
     this.bind();
@@ -171,6 +174,13 @@ export class TouchControlsUI {
       this.input.pressVirtual('KeyG');
       this.journalBtn.classList.add('pulse');
       window.setTimeout(() => this.journalBtn.classList.remove('pulse'), 220);
+    });
+    this.mapBtn.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.input.pressVirtual('Tab');
+      this.mapBtn.classList.add('pulse');
+      window.setTimeout(() => this.mapBtn.classList.remove('pulse'), 220);
     });
   }
 

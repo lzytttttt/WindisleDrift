@@ -1,11 +1,12 @@
 import type { QualityLevel } from '../core/types';
+import { DEFAULT_UNLOCKED_LANDMARKS } from '../config/v04Config';
 
 /**
- * v0.3 local persistence. The v0.2 key is migrated automatically and kept in
- * place so an older build can still be opened without losing the journey.
+ * v0.4 local persistence. v0.3 / v0.2 keys are migrated automatically and kept
+ * in place so an older build can still be opened without losing the journey.
  */
-export interface SaveDataV03 {
-  version: 3;
+export interface SaveDataV04 {
+  version: 4;
   activatedBeacons: string[];
   collectedShards: number[];
   completedDeliveries: string[];
@@ -23,9 +24,12 @@ export interface SaveDataV03 {
   musicVolume: number;
   sfxVolume: number;
   weatherAuto: boolean;
+
+  // v0.4 world map
+  visitedLandmarks: string[];
 }
 
-interface LegacySaveV02 {
+interface LegacySave {
   version?: number;
   activatedBeacons?: unknown;
   collectedShards?: unknown;
@@ -37,10 +41,12 @@ interface LegacySaveV02 {
   challengeBestTimes?: unknown;
   unlockedPostcards?: unknown;
   sonarHornUnlocked?: unknown;
+  visitedLandmarks?: unknown;
 }
 
-const STORAGE_KEY = 'windisle_drift_save_v03';
-const LEGACY_KEY = 'windisle_drift_save_v02';
+const STORAGE_KEY = 'windisle_drift_save_v04';
+const LEGACY_V03_KEY = 'windisle_drift_save_v03';
+const LEGACY_V02_KEY = 'windisle_drift_save_v02';
 
 function defaultQuality(): QualityLevel {
   if (typeof window === 'undefined') return 'high';
@@ -49,9 +55,9 @@ function defaultQuality(): QualityLevel {
   return Math.min(window.innerWidth, window.innerHeight) < 820 ? 'low' : 'medium';
 }
 
-export function defaultSaveData(): SaveDataV03 {
+export function defaultSaveData(): SaveDataV04 {
   return {
-    version: 3,
+    version: 4,
     activatedBeacons: [],
     collectedShards: [],
     completedDeliveries: [],
@@ -67,6 +73,7 @@ export function defaultSaveData(): SaveDataV03 {
     musicVolume: 0.55,
     sfxVolume: 0.72,
     weatherAuto: true,
+    visitedLandmarks: [...DEFAULT_UNLOCKED_LANDMARKS],
   };
 }
 
@@ -83,10 +90,10 @@ function clamp01(value: number, fallback: number): number {
 /**
  * Throttled localStorage writer + in-memory progress contract. Every gameplay
  * system writes through this class so a refresh always restores a consistent
- * snapshot. v0.2 data is migrated losslessly into the v0.3 shape.
+ * snapshot. v0.2 / v0.3 data is migrated losslessly into the v0.4 shape.
  */
 export class SaveManager {
-  readonly data: SaveDataV03;
+  readonly data: SaveDataV04;
   private timer: number | null = null;
   private dirty = false;
 
@@ -98,7 +105,7 @@ export class SaveManager {
     });
   }
 
-  private normalize(parsed: LegacySaveV02, base: SaveDataV03): SaveDataV03 {
+  private normalize(parsed: LegacySave, base: SaveDataV04): SaveDataV04 {
     return {
       ...base,
       activatedBeacons: unique(
@@ -127,16 +134,20 @@ export class SaveManager {
         Array.isArray(parsed.unlockedPostcards) ? (parsed.unlockedPostcards as string[]) : [],
       ),
       sonarHornUnlocked: parsed.sonarHornUnlocked === true,
+      visitedLandmarks: unique([
+        ...DEFAULT_UNLOCKED_LANDMARKS,
+        ...(Array.isArray(parsed.visitedLandmarks) ? (parsed.visitedLandmarks as string[]) : []),
+      ]),
     };
   }
 
-  private read(): SaveDataV03 {
+  private read(): SaveDataV04 {
     const base = defaultSaveData();
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<SaveDataV03>;
-        if (parsed.version === 3) {
+        const parsed = JSON.parse(raw) as Partial<SaveDataV04>;
+        if (parsed.version === 4) {
           const normalized = this.normalize(parsed, base);
           normalized.quality =
             parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
@@ -150,18 +161,41 @@ export class SaveManager {
         }
       }
 
-      const legacyRaw = localStorage.getItem(LEGACY_KEY);
-      if (legacyRaw) {
-        const legacy = JSON.parse(legacyRaw) as LegacySaveV02;
+      // v0.3 -> v0.4
+      const v3Raw = localStorage.getItem(LEGACY_V03_KEY);
+      if (v3Raw) {
+        const legacy = JSON.parse(v3Raw) as LegacySave;
+        if (legacy.version === 3) {
+          const migrated = this.normalize(legacy, base);
+          const settings = legacy as LegacySave & {
+            quality?: QualityLevel;
+            musicEnabled?: boolean;
+            musicVolume?: number;
+            sfxVolume?: number;
+            weatherAuto?: boolean;
+          };
+          migrated.quality =
+            settings.quality === 'low' || settings.quality === 'medium' || settings.quality === 'high'
+              ? settings.quality
+              : base.quality;
+          migrated.musicEnabled = settings.musicEnabled !== false;
+          migrated.musicVolume = clamp01(settings.musicVolume ?? base.musicVolume, base.musicVolume);
+          migrated.sfxVolume = clamp01(settings.sfxVolume ?? base.sfxVolume, base.sfxVolume);
+          migrated.weatherAuto = settings.weatherAuto !== false;
+          this.persist(migrated);
+          console.info('[Windisle Drift] v0.3 save migrated to v0.4');
+          return migrated;
+        }
+      }
+
+      // v0.2 -> v0.4
+      const v2Raw = localStorage.getItem(LEGACY_V02_KEY);
+      if (v2Raw) {
+        const legacy = JSON.parse(v2Raw) as LegacySave;
         if (legacy.version === 2) {
           const migrated = this.normalize(legacy, base);
-          // Persist the migrated v3 snapshot immediately so a later refresh is stable.
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-          } catch {
-            // private browsing: keep in memory
-          }
-          console.info('[Windisle Drift] v0.2 save migrated to v0.3');
+          this.persist(migrated);
+          console.info('[Windisle Drift] v0.2 save migrated to v0.4');
           return migrated;
         }
       }
@@ -169,6 +203,14 @@ export class SaveManager {
       // corrupted save: fall back to a fresh journey
     }
     return base;
+  }
+
+  private persist(data: SaveDataV04): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // private browsing: keep in memory
+    }
   }
 
   private schedule(): void {
@@ -184,11 +226,7 @@ export class SaveManager {
       this.timer = null;
     }
     this.dirty = false;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
-    } catch {
-      // private browsing / quota: keep the in-memory journey alive
-    }
+    this.persist(this.data);
   }
 
   get hasProgress(): boolean {
@@ -197,7 +235,8 @@ export class SaveManager {
       this.data.collectedShards.length > 0 ||
       this.data.completedDeliveries.length > 0 ||
       this.data.unlockedPostcards.length > 0 ||
-      Object.keys(this.data.challengeBestTimes).length > 0
+      Object.keys(this.data.challengeBestTimes).length > 0 ||
+      this.data.visitedLandmarks.length > DEFAULT_UNLOCKED_LANDMARKS.length
     );
   }
 
@@ -212,6 +251,17 @@ export class SaveManager {
     if (this.data.collectedShards.includes(id)) return;
     this.data.collectedShards = [...this.data.collectedShards, id];
     this.schedule();
+  }
+
+  markLandmark(id: string): boolean {
+    if (this.data.visitedLandmarks.includes(id)) return false;
+    this.data.visitedLandmarks = [...this.data.visitedLandmarks, id];
+    this.schedule();
+    return true;
+  }
+
+  isLandmarkVisited(id: string): boolean {
+    return this.data.visitedLandmarks.includes(id);
   }
 
   setActiveDelivery(id: string | null): void {
@@ -317,7 +367,8 @@ export class SaveManager {
     this.dirty = false;
     try {
       localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(LEGACY_KEY);
+      localStorage.removeItem(LEGACY_V03_KEY);
+      localStorage.removeItem(LEGACY_V02_KEY);
     } catch {
       // ignore
     }

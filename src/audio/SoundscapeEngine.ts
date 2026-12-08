@@ -30,9 +30,13 @@ export class SoundscapeEngine {
   private drift!: Layer;
   private rainLayer!: Layer;
   private gliderWind!: Layer;
+  private campfireLayer!: Layer;
   private shimmerGain: GainNode | null = null;
   private rainAmount = 0;
   private auroraAmount = 0;
+  private campfireActive = false;
+  private crackleTimer = 0;
+  private crackleRng = 0x9e3779b9;
   private engineOscA!: OscillatorNode;
   private engineOscB!: OscillatorNode;
   private engineGain!: GainNode;
@@ -101,6 +105,7 @@ export class SoundscapeEngine {
     this.drift = this.makeLayer(ctx, 'bandpass', 1800, 0.9, 0.0);
     this.rainLayer = this.makeLayer(ctx, 'highpass', 2600, 0.6, 0.16);
     this.gliderWind = this.makeLayer(ctx, 'bandpass', 1150, 1.8, 0.0);
+    this.campfireLayer = this.makeLayer(ctx, 'lowpass', 520, 0.8, 0.0);
     this.makeLfo(ctx, 0.11, 0.09, this.waves.gain.gain);
     this.makeLfo(ctx, 0.07, 0.06, this.forest.gain.gain);
     this.makeLfo(ctx, 0.19, 0.05, this.creek.gain.gain);
@@ -147,6 +152,12 @@ export class SoundscapeEngine {
   setWeatherAmbience(rain: number, aurora: number): void {
     this.rainAmount = rain;
     this.auroraAmount = aurora;
+  }
+
+  /** B-key camp ambience: warm low bed + randomised firewood crackles. */
+  setCampfire(active: boolean): void {
+    this.campfireActive = active;
+    this.crackleTimer = active ? 0.2 : 0;
   }
 
   setSfxVolume(volume: number): void {
@@ -291,6 +302,38 @@ export class SoundscapeEngine {
     if (this.shimmerGain) {
       this.setGain(this.shimmerGain, this.auroraAmount * 0.035, t);
     }
+    if (this.campfireLayer) {
+      this.setGain(this.campfireLayer.gain, this.campfireActive ? 0.11 : 0, t);
+    }
+    if (this.campfireActive) {
+      this.crackleTimer -= this.updateTimer || 0.1;
+      if (this.crackleTimer <= 0) {
+        this.crackleRng = (this.crackleRng * 1664525 + 1013904223) >>> 0;
+        const r = this.crackleRng / 4294967296;
+        this.crackleTimer = 0.05 + r * 0.28;
+        if (r > 0.18) this.playCampfireCrackle(0.4 + r * 0.75);
+      }
+    }
+  }
+
+  private playCampfireCrackle(strength: number): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 900 + Math.random() * 1800;
+    const gain = ctx.createGain();
+    const vol = Math.min(0.035, 0.006 + strength * 0.028);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055 + Math.random() * 0.06);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(t, Math.random() * 2, 0.16);
   }
 
   private setGain(param: GainNode, value: number, time: number): void {

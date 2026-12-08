@@ -27,8 +27,8 @@ export class TitleScreen {
         ${hasSave ? '<button type="button" class="title-restart">重新开始旅程</button>' : ''}
       </div>
       <div class="title-foot">
-        <span>海陆空三栖漫游 · 动态天气 · 生成式配乐</span>
-        <span class="title-keys">WASD 驾驶 / Space 展翼 / G 手账</span>
+        <span>海陆空三栖漫游 · 手绘海图 · 篝火露营 · 明信片胶片</span>
+        <span class="title-keys">WASD 驾驶 / Tab 地图 / B 露营 / U 巡游</span>
       </div>
     `;
     this.startBtn = this.root.querySelector('.title-start') as HTMLButtonElement;

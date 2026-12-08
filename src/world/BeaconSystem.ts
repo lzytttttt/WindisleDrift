@@ -137,6 +137,12 @@ export class BeaconSystem {
     scene.add(this.group);
   }
 
+  /** Low quality keeps the posts/bells but drops ribbons and halo glow. */
+  setLowDetail(low: boolean): void {
+    this.ribbons.visible = !low;
+    this.halo.visible = !low;
+  }
+
   /** Restore collected chimes from the v0.2 save without replaying rewards. */
   restore(ids: number[]): void {
     const set = new Set(ids);

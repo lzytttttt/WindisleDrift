@@ -48,6 +48,12 @@ export interface GameEvents {
   'sky-chime:rung': { position: THREE.Vector3 };
   'quality-changed': { level: QualityLevel };
   'music-changed': { enabled: boolean };
+
+  // ---- v0.4 ------------------------------------------------------------
+  'worldmap:toggle': { open: boolean };
+  'landmark:unlocked': { id: string; name: string };
+  'campfire:toggle': { active: boolean };
+  'autopilot:toggle': { active: boolean };
 }
 
 type Listener<T> = (payload: T) => void;

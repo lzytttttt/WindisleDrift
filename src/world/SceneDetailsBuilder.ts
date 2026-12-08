@@ -91,7 +91,11 @@ export class SceneDetailsBuilder {
   private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 });
 
   private waterfallUniforms!: Record<string, THREE.IUniform>;
+  private waterfallMesh: THREE.Mesh | null = null;
+  private waterfallMist: THREE.Points | null = null;
   private waterwheelSpin: THREE.Group | null = null;
+  private waterwheelOuter: THREE.Group | null = null;
+  private clothMesh: THREE.InstancedMesh | null = null;
   private clothUniforms!: Record<string, THREE.IUniform>;
   private lilyMesh!: THREE.InstancedMesh;
   private lilyData: LilyData[] = [];
@@ -552,6 +556,7 @@ export class SceneDetailsBuilder {
     clothGeo.setAttribute('aColor', new THREE.InstancedBufferAttribute(clothColors, 3));
     const cloth = new THREE.InstancedMesh(clothGeo, clothMat, 4);
     cloth.frustumCulled = false;
+    this.clothMesh = cloth;
     const yaw = Math.atan2(-(topB.z - topA.z), topB.x - topA.x);
     for (let i = 0; i < 4; i++) {
       const t = 0.18 + i * 0.2;
@@ -626,6 +631,7 @@ export class SceneDetailsBuilder {
     fall.position.set(wx, baseY + 5.5, wz + 0.15);
     fall.rotation.y = -0.32;
     fall.frustumCulled = false;
+    this.waterfallMesh = fall;
     this.group.add(fall);
 
     // mist particles at the plunge pool
@@ -663,6 +669,7 @@ export class SceneDetailsBuilder {
     });
     const mist = new THREE.Points(this.mistGeo, mistMat);
     mist.frustumCulled = false;
+    this.waterfallMist = mist;
     this.group.add(mist);
 
     // turning wooden waterwheel
@@ -707,6 +714,7 @@ export class SceneDetailsBuilder {
       const outer = new THREE.Group();
       outer.position.set(wheelX, wheelY, wheelZ - 0.62);
       outer.rotation.y = 0.48;
+      this.waterwheelOuter = outer;
       const spin = new THREE.Group();
       spin.add(wheelMesh);
       outer.add(spin);
@@ -1020,6 +1028,18 @@ export class SceneDetailsBuilder {
     }
     const a = points[0];
     return { x: a.x, z: a.z, tx: 0, tz: 1 };
+  }
+
+  /** Low quality hides only the purely cosmetic animated props. */
+  setLowDetail(low: boolean): void {
+    const visible = !low;
+    if (this.clothMesh) this.clothMesh.visible = visible;
+    if (this.waterfallMesh) this.waterfallMesh.visible = visible;
+    if (this.waterfallMist) this.waterfallMist.visible = visible;
+    if (this.waterwheelOuter) this.waterwheelOuter.visible = visible;
+    this.lilyMesh.visible = visible;
+    this.lotusMesh.visible = visible;
+    this.smokeMesh.visible = visible;
   }
 
   update(dt: number, time: number, atm: AtmosphereState, vehicle: VehicleState): void {

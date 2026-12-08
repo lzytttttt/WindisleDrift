@@ -82,7 +82,7 @@ export class GullVehicleModel {
     this.buildRoof();
     this.buildGliderWing();
     this.buildHeadlights();
-    this.buildBlobShadow();
+    this.mergeStaticChassis();
 
     this.cargoMount.name = 'CargoMountPoint';
     this.cargoMount.position.set(0, 1.07, -0.52);
@@ -481,6 +481,43 @@ export class GullVehicleModel {
     });
   }
 
+  /**
+   * v0.4 draw-call polish: every direct, non-animated chassis mesh is merged by
+   * material. Wheels, propeller, rudder, flag, cargo and glider wings keep their
+   * own groups so animation is untouched.
+   */
+  private mergeStaticChassis(): void {
+    const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    for (const child of [...this.chassis.children]) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const material = Array.isArray(child.material) ? null : child.material;
+      if (!material || material.transparent) continue;
+      child.updateMatrix();
+      const source = child.geometry.clone().applyMatrix4(child.matrix);
+      const geometry = source.index ? source.toNonIndexed() : source;
+      if (geometry !== source) source.dispose();
+      geometry.clearGroups();
+      const list = buckets.get(material) ?? [];
+      list.push(geometry);
+      buckets.set(material, list);
+      this.chassis.remove(child);
+      child.geometry.dispose();
+    }
+    for (const [material, geometries] of buckets) {
+      const merged =
+        geometries.length === 1
+          ? geometries[0]
+          : (mergeGeometries(geometries, false) as THREE.BufferGeometry | null);
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.frustumCulled = false;
+      this.chassis.add(mesh);
+      if (geometries.length > 1) {
+        for (const geometry of geometries) geometry.dispose();
+      }
+    }
+  }
+
   private buildHeadlights(): void {
     const lampRingMat = this.trimMat;
     for (const x of [-0.55, 0.55]) {
@@ -503,21 +540,6 @@ export class GullVehicleModel {
       this.chassis.add(light.target);
       this.spotlights.push(light);
     }
-  }
-
-  private buildBlobShadow(): void {
-    const geo = new THREE.CircleGeometry(1.45, 24);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x1b2a30,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-    });
-    const blob = new THREE.Mesh(geo, mat);
-    blob.scale.set(1.3, 1, 1);
-    blob.position.y = -0.82;
-    this.root.add(blob);
   }
 
   update(dt: number, state: VehicleState, lampStrength: number, boost: boolean): void {

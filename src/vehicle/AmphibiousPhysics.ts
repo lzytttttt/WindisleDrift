@@ -5,6 +5,7 @@ import type { EventBus } from '../core/EventBus';
 import type { DriveInput, VehicleState } from '../core/types';
 import { clamp, damp, lerp } from '../core/utils';
 import { createVehicleState } from '../core/types';
+import { SpatialGrid } from '../utils/SpatialGrid';
 import type { TerrainSampler } from '../world/TerrainSampler';
 import type { WaterSampler } from '../world/WaterSampler';
 
@@ -46,7 +47,8 @@ export class AmphibiousPhysics {
   private terrain: TerrainSampler;
   private water: WaterSampler;
   private events: EventBus;
-  private obstacles: Obstacle[] = [];
+  private obstacleGrid = new SpatialGrid<Obstacle>(16);
+  private nearbyObstacles: Obstacle[] = [];
   private dynamicObstacle: DynamicObstacle = { x: 0, z: 0, radius: 0, active: false };
   private thermalColumns: ThermalColumn[] = [];
   private flightPlatforms: FlightPlatform[] = [];
@@ -90,11 +92,11 @@ export class AmphibiousPhysics {
   }
 
   addObstacle(x: number, z: number, radius: number): void {
-    this.obstacles.push({ x, z, radius });
+    this.obstacleGrid.insert(x, z, { x, z, radius });
   }
 
   clearObstacles(): void {
-    this.obstacles.length = 0;
+    this.obstacleGrid.clear();
   }
 
   setThermalColumns(columns: ThermalColumn[]): void {
@@ -526,7 +528,8 @@ export class AmphibiousPhysics {
     // --- static + dynamic obstacles (soft tangential slide) --------------
     if (this.airOffset <= 0.35) {
       this.resolveObstacle(this.dynamicObstacle, 1.9, dt);
-      for (const ob of this.obstacles) this.resolveObstacle(ob, 1.15, dt);
+      this.obstacleGrid.query(s.position.x, s.position.z, this.nearbyObstacles);
+      for (const ob of this.nearbyObstacles) this.resolveObstacle(ob, 1.15, dt);
     }
 
     // --- vertical body height / pitch / roll -----------------------------

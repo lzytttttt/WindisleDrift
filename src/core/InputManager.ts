@@ -245,6 +245,31 @@ export class InputManager {
     return this.drive;
   }
 
+  /** True on the frame the player touches any driving control (autopilot hand-off). */
+  hasManualDriveInput(): boolean {
+    return (
+      this.isDown('KeyW') ||
+      this.isDown('KeyA') ||
+      this.isDown('KeyS') ||
+      this.isDown('KeyD') ||
+      this.isDown('ArrowUp') ||
+      this.isDown('ArrowDown') ||
+      this.isDown('ArrowLeft') ||
+      this.isDown('ArrowRight') ||
+      this.isDown('Space') ||
+      this.isDown('ShiftLeft') ||
+      this.isDown('ShiftRight') ||
+      Math.abs(this.touchThrottle) > 0.02 ||
+      Math.abs(this.touchSteer) > 0.02 ||
+      this.touchBoost ||
+      this.touchJump ||
+      Math.abs(this.gamepadThrottle) > 0.02 ||
+      Math.abs(this.gamepadSteer) > 0.02 ||
+      this.gamepadBoost ||
+      this.gamepadJump
+    );
+  }
+
   setTouchDrive(throttle: number, steer: number, boost: boolean): void {
     this.touchThrottle = clampValue(throttle, -1, 1);
     this.touchSteer = clampValue(steer, -1, 1);

@@ -227,6 +227,15 @@ export class NPCSystem {
     return this.npcs;
   }
 
+  /** Grounded anchors used by the v0.4 contact-shadow layer. */
+  getShadowSpots(): { x: number; z: number; y: number }[] {
+    return this.npcs.map((npc) => ({
+      x: npc.position.x,
+      z: npc.position.z,
+      y: npc.position.y,
+    }));
+  }
+
   /** Debug / acceptance helper: returns the grounded NPC positions. */
   getDebugSnapshot(): { id: string; x: number; y: number; z: number }[] {
     return this.npcs.map((npc) => ({

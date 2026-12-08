@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+import { DEBUG_TUNING } from '../config/worldConfig';
+import { QUALITY_PRESETS } from '../config/v03Config';
+import type { QualityLevel, VehicleState } from '../core/types';
+import type { AppContext } from './AppContext';
+import { TerrainSampler } from '../world/TerrainSampler';
+import { WaterSampler } from '../world/WaterSampler';
+import { TerrainMeshBuilder } from '../world/TerrainMeshBuilder';
+import { OceanAndCreekSystem } from '../world/OceanAndCreekSystem';
+import { SkyAndWeather } from '../world/SkyAndWeather';
+import { WeatherSystem, type WeatherFrame } from '../world/WeatherSystem';
+import { ThermalSystem } from '../world/ThermalSystem';
+import { SkyIslandBuilder } from '../world/SkyIslandBuilder';
+import { LandmarksBuilder } from '../world/LandmarksBuilder';
+import { SceneDetailsBuilder } from '../world/SceneDetailsBuilder';
+import { GrassSystem } from '../world/GrassSystem';
+import { FlowerSeaSystem } from '../world/FlowerSeaSystem';
+import { BeaconSystem } from '../world/BeaconSystem';
+import { AmbientLife } from '../world/AmbientLife';
+import { SnowTrackSystem } from '../world/SnowTrackSystem';
+import { WildlifeVFX } from '../world/WildlifeVFX';
+import { SeaTramSystem } from '../world/SeaTramSystem';
+import { CompanionAnimals } from '../world/CompanionAnimals';
+import { ContactShadowSystem } from '../world/ContactShadowSystem';
+import { ShadowCasterSystem } from '../world/ShadowCasterSystem';
+import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
+import type { GullVehicleModel } from '../vehicle/GullVehicleModel';
+import type { VehicleVFX } from '../vehicle/VehicleVFX';
+import type { NPCSystem } from '../npc/NPCSystem';
+
+/**
+ * Owns the living world: terrain, ocean, sky, weather, grass, flowers,
+ * landmarks, trade, tram, thermals, sky island and ambient creatures.
+ * Construction is split into awaitable stages for the v0.4 boot pipeline.
+ */
+export class WorldCoordinator {
+  terrain!: TerrainSampler;
+  water = new WaterSampler();
+  sky!: SkyAndWeather;
+  terrainMesh!: TerrainMeshBuilder;
+  ocean!: OceanAndCreekSystem;
+  weatherSystem!: WeatherSystem;
+  thermals!: ThermalSystem;
+  skyIsland!: SkyIslandBuilder;
+  landmarks!: LandmarksBuilder;
+  sceneDetails!: SceneDetailsBuilder;
+  grass!: GrassSystem;
+  flowers!: FlowerSeaSystem;
+  beacons!: BeaconSystem;
+  ambient!: AmbientLife;
+  snowTracks!: SnowTrackSystem;
+  wildlife!: WildlifeVFX;
+  tram!: SeaTramSystem;
+  companions!: CompanionAnimals;
+  contactShadows!: ContactShadowSystem;
+  shadowCasters!: ShadowCasterSystem;
+
+  private ctx: AppContext;
+
+  constructor(ctx: AppContext) {
+    this.ctx = ctx;
+  }
+
+  /** Stage 1: the single analytic terrain truth + sky and ocean. */
+  async buildBase(onProgress: (t: number) => void): Promise<void> {
+    const { engine } = this.ctx;
+    this.terrain = await TerrainSampler.create(engine.renderer, (t) => onProgress(t * 0.9));
+    this.sky = new SkyAndWeather(engine.scene);
+    this.terrainMesh = new TerrainMeshBuilder(engine.scene, this.terrain);
+    this.ocean = new OceanAndCreekSystem(engine.scene, this.terrain, this.water);
+    onProgress(1);
+  }
+
+  /** Stage 2: weather, four thermals and the floating sky island. */
+  buildSkyWorld(physics: AmphibiousPhysics): void {
+    const { engine, events, save } = this.ctx;
+    this.weatherSystem = new WeatherSystem(engine.scene, this.terrain, events);
+    this.weatherSystem.autoCycle = save.data.weatherAuto;
+    this.thermals = new ThermalSystem(engine.scene, this.terrain, this.water);
+    this.skyIsland = new SkyIslandBuilder(engine.scene, events);
+    physics.setFlightPlatforms([this.skyIsland.platform]);
+    physics.setThermalColumns(this.thermals.columns);
+  }
+
+  /** Stage 3: the built world — landmarks, story props and the sea tram. */
+  buildArchitecture(physics: AmphibiousPhysics): void {
+    const { engine, events } = this.ctx;
+    this.landmarks = new LandmarksBuilder(engine.scene, this.terrain, this.water, physics);
+    this.sceneDetails = new SceneDetailsBuilder(
+      engine.scene,
+      this.terrain,
+      this.water,
+      physics,
+      events,
+    );
+    this.tram = new SeaTramSystem(engine.scene, events, physics);
+  }
+
+  /** Stage 4: grass, flower sea, chimes and ambient life. */
+  buildNature(vfx: VehicleVFX): void {
+    const { engine, events, save } = this.ctx;
+    this.grass = new GrassSystem(engine.scene, this.terrain);
+    this.flowers = new FlowerSeaSystem(engine.scene, this.terrain);
+    this.wildlife = new WildlifeVFX(engine.scene, this.terrain, this.water, vfx);
+    this.beacons = new BeaconSystem(engine.scene, this.terrain, this.water, events, vfx);
+    this.ambient = new AmbientLife(engine.scene, this.terrain, this.landmarks);
+    this.snowTracks = new SnowTrackSystem(engine.scene, this.terrain);
+    this.companions = new CompanionAnimals(engine.scene, this.terrain, events);
+    this.beacons.restore(save.data.activatedBeacons.map((id) => Number(id)));
+  }
+
+  createContactShadows(): void {
+    this.contactShadows = new ContactShadowSystem(
+      this.ctx.engine.scene,
+      this.terrain,
+      this.water,
+      this.skyIsland,
+    );
+    this.contactShadows.setStaticProviders(this.companions);
+  }
+
+  createShadowCasters(vehicle: GullVehicleModel, npcs: NPCSystem): void {
+    const { engine } = this.ctx;
+    this.shadowCasters = new ShadowCasterSystem(
+      engine.scene,
+      this.terrain,
+      this.water,
+      this.skyIsland,
+      this.tram,
+    );
+    this.shadowCasters.attachVehicle(vehicle.root);
+    this.shadowCasters.attachNpcs(npcs);
+    this.contactShadows.setStaticProviders(npcs, this.companions);
+    this.prepareShadowReceivers();
+  }
+
+  private prepareShadowReceivers(): void {
+    this.ctx.engine.scene.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mat = obj.material;
+      if (
+        mat instanceof THREE.MeshToonMaterial ||
+        mat instanceof THREE.MeshPhongMaterial ||
+        mat instanceof THREE.MeshLambertMaterial
+      ) {
+        obj.receiveShadow = true;
+      }
+    });
+  }
+
+  applyShadowQuality(quality: QualityLevel): void {
+    const preset = QUALITY_PRESETS[quality];
+    const high = quality === 'high';
+    const low = quality === 'low';
+    this.ctx.engine.setShadowMap(high);
+    this.sky.setShadowEnabled(high, preset.shadowMapSize);
+    this.shadowCasters.setEnabled(high);
+    // Low keeps every gameplay system but hides purely cosmetic ambience.
+    this.ambient.group.visible = !low;
+    this.wildlife.group.visible = !low;
+    this.snowTracks.mesh.visible = !low;
+    this.sceneDetails.setLowDetail(low);
+    this.beacons.setLowDetail(low);
+    this.thermals.setLowDetail(low);
+    this.tram.setLowDetail(low);
+  }
+
+  /** First frame atmosphere upload before the title screen paints. */
+  prime(state: VehicleState): void {
+    const frame = this.weatherSystem.update(0, 0, state);
+    this.sky.setWeatherModifiers(frame.fogScale, frame.sunScale, frame.lampBoost);
+    this.sky.update(0, 0);
+    this.terrainMesh.updateAtmosphere(this.sky.atmosphere, 0);
+    this.ocean.update(0, 0, this.sky.atmosphere);
+    this.contactShadows.update(state, 0);
+  }
+
+  update(dt: number, time: number, state: VehicleState): WeatherFrame {
+    const frame = this.weatherSystem.update(dt, time, state);
+    this.sky.setWeatherModifiers(frame.fogScale, frame.sunScale, frame.lampBoost);
+    this.sky.update(dt * DEBUG_TUNING.timeFlow, time);
+    const atm = this.sky.atmosphere;
+    this.terrainMesh.updateAtmosphere(atm, time);
+    this.ocean.update(dt, time, atm);
+    this.ocean.setRainIntensity(frame.rainIntensity);
+
+    this.grass.update(dt, time, state, atm);
+    this.flowers.update(dt, time, state, atm);
+    this.landmarks.update(dt, time, atm);
+    this.sceneDetails.update(dt, time, atm, state);
+    this.beacons.update(dt, time, state.position.x, state.position.z, atm);
+    this.ambient.update(dt, time, atm);
+    this.snowTracks.update(dt, state);
+    this.wildlife.update(dt, time, state.position.x, state.position.z);
+    this.skyIsland.update(dt, time, atm);
+    this.thermals.update(dt, time);
+    this.tram.update(dt, time, state, atm);
+    this.companions.update(dt, time, state);
+
+    this.contactShadows.update(state, time);
+    this.sky.updateShadowFocus(state.position.x, state.position.y, state.position.z);
+    this.shadowCasters.update(state, this.tram.getShadowPoses());
+    return frame;
+  }
+
+  get shadowQualityActive(): boolean {
+    return this.shadowCasters?.isEnabled ?? false;
+  }
+}
