@@ -2,6 +2,7 @@
   "name": "windisle-drift",
   "private": true,
   "version": "0.5.0",
+  "license": "MIT",
   "type": "module",
   "description": "Windisle Drift v0.5 - a Ghibli-inspired land/sea/air open-world micro adventure with living campfire, smart scenic cruise, exploration ceremony, caustics and film postcards",
   "scripts": {
