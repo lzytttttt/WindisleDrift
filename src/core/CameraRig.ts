@@ -59,6 +59,10 @@ export class CameraRig {
   private campfireFocus = new THREE.Vector3();
   private campfireAngle = 0;
   private scenicMode = false;
+  private farmMode = false;
+  private farmBlend = 0;
+  private farmPos = new THREE.Vector3();
+  private farmLook = new THREE.Vector3();
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -164,6 +168,48 @@ export class CameraRig {
     return this.scenicMode;
   }
 
+  /** v0.7: warm 42° miniature-farm overlook. Driving is locked by the UI. */
+  enterFarmMode(focus: THREE.Vector3): void {
+    this.farmMode = true;
+    const height = 17.2;
+    const distance = 19.4;
+    this.focusFarmCamera(focus, height, distance);
+    this.modeToast('农艺模式 · 42° 晴风农庄');
+  }
+
+  private focusFarmCamera(focus: THREE.Vector3, height: number, distance: number): void {
+    this.farmLook.set(focus.x, focus.y + 0.9, focus.z);
+    this.farmPos.set(focus.x - 5.4, focus.y + height, focus.z + distance);
+  }
+
+  exitFarmMode(): void {
+    this.farmMode = false;
+  }
+
+  get isFarmMode(): boolean {
+    return this.farmMode;
+  }
+
+  private updateFarmCamera(dt: number): void {
+    this.farmBlend = damp(this.farmBlend, this.farmMode ? 1 : 0, 7.2, dt);
+    if (!this.farmMode && this.farmBlend < 0.0015) {
+      this.farmBlend = 0;
+      return;
+    }
+    const t = smootherstep(0, 1, this.farmBlend);
+    this.cameraPos.copy(this.smoothPos);
+    this.cameraLook.copy(this.smoothLook);
+    this.cameraPos.lerp(this.farmPos, t);
+    this.cameraLook.lerp(this.farmLook, t);
+    this.camera.position.copy(this.cameraPos);
+    this.camera.lookAt(this.cameraLook);
+    const fov = lerp(55, 48, t);
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   private updateCampfire(dt: number): void {
     this.campfireAngle += dt * 0.085;
     const focus = this.campfireFocus;
@@ -204,6 +250,10 @@ export class CameraRig {
   ): void {
     if (this.campfireMode) {
       this.updateCampfire(dt);
+      return;
+    }
+    if (this.farmMode || this.farmBlend > 0.001) {
+      this.updateFarmCamera(dt);
       return;
     }
     if (orbitDX !== 0 || orbitDY !== 0) {

@@ -117,10 +117,13 @@ void main() {
   );
   vec3 grassMod = mix(
     vec3(1.0),
-    grassSample / max(vec3(0.48, 0.62, 0.34), vec3(0.01)),
+    // v0.7: the painted WebP is sampled in linear space, so normalise against
+    // the linear equivalent of the sRGB meadow average. This removes the
+    // 15 %–22 % darkening while keeping the watercolour brush strokes.
+    grassSample / max(pow(vec3(0.48, 0.62, 0.34), vec3(2.2)), vec3(0.01)),
     0.30
   );
-  grassMod = clamp(grassMod, vec3(0.78), vec3(1.24));
+  grassMod = clamp(grassMod, vec3(0.84), vec3(1.18));
   float grassMask = clamp(meadowW + flowerW * 0.8, 0.0, 1.0) * (1.0 - snowW);
   ground *= mix(vec3(1.0), grassMod, grassMask);
 
@@ -149,16 +152,22 @@ void main() {
 
   // --- rock on steep faces -------------------------------------------------
   float rockW = (1.0 - smoothstep(0.56, 0.79, N.y)) * (1.0 - snowW * 0.45);
-  vec3 rock = mix(uRockColor, uRockSnow, step(0.12, snowW));
+  vec3 rock = mix(uRockColor, uRockSnow, smoothstep(0.08, 0.28, snowW));
   rock *= 0.88 + edgeB * 0.18;
-  // triplanar hand-painted cliff strokes (no vertical stretching on steep walls)
-  vec3 blendW = pow(abs(N), vec3(4.0));
-  blendW /= (blendW.x + blendW.y + blendW.z + 0.0001);
-  float cliffScale = 0.09;
-  vec3 cliffSample =
-    texture2D(uCliffTex, vWorldPos.yz * cliffScale).rgb * blendW.x +
-    texture2D(uCliffTex, vWorldPos.xz * cliffScale).rgb * blendW.y +
-    texture2D(uCliffTex, vWorldPos.xy * cliffScale).rgb * blendW.z;
+  // v0.7 bandwidth win: flat meadow / beach / snow pixels skip the three
+  // triplanar cliff taps entirely. Warp coherence keeps the branch cheap.
+  vec3 cliffSample = rock;
+  if (rockW > 0.01) {
+    vec3 blendW = pow(abs(N), vec3(4.0));
+    blendW /= (blendW.x + blendW.y + blendW.z + 0.0001);
+    float cliffScale = 0.09;
+    cliffSample =
+      texture2D(uCliffTex, vWorldPos.yz * cliffScale).rgb * blendW.x +
+      texture2D(uCliffTex, vWorldPos.xz * cliffScale).rgb * blendW.y +
+      texture2D(uCliffTex, vWorldPos.xy * cliffScale).rgb * blendW.z;
+    // Warm/cool the cliff with the sun so dusk and aurora never look muddy.
+    cliffSample *= mix(vec3(1.0), uSunColor, 0.25);
+  }
   rock = mix(rock, cliffSample, 0.55);
   ground = mix(ground, rock, rockW * 0.88);
 

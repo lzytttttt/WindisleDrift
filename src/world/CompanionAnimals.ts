@@ -35,7 +35,7 @@ interface Gull {
 
 const SHEEP_SPOTS = [
   { x: 22, z: 18 },
-  { x: 31, z: 11 },
+  { x: 34, z: 19 },
   { x: 17, z: 27 },
   { x: 94, z: -18 },
   { x: 103, z: -21 },

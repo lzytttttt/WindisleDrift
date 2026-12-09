@@ -3,7 +3,9 @@ import { DELIVERY_QUESTS } from '../config/v02Config';
 import { FAST_TRAVEL_SPOTS } from '../config/v04Config';
 import { VEHICLE } from '../config/vehicleConfig';
 import { DEBUG_TUNING } from '../config/worldConfig';
+import { FARM_LAYOUT, NPC_FARM_PROFILES, type DailySummaryData } from '../config/v07FarmConfig';
 import { REGION_LABEL, REGION_POETIC } from '../core/utils';
+import type { VehicleState, WeatherType } from '../core/types';
 import type { AppContext } from './AppContext';
 import type { WorldCoordinator } from './WorldCoordinator';
 import type { UICoordinator } from './UICoordinator';
@@ -14,13 +16,15 @@ import { ScenicAutopilot } from '../vehicle/ScenicAutopilot';
 import { CameraRig } from '../core/CameraRig';
 import { NPCSystem } from '../npc/NPCSystem';
 import { buildDialogue } from '../npc/NPCDialogueData';
-import type { BubbleEntry, DialogueContext, NPCRuntime } from '../npc/NPCTypes';
+import type { BubbleEntry, DialogueContext, DialoguePage, NPCRuntime } from '../npc/NPCTypes';
 import { PaintSystem } from '../gameplay/PaintSystem';
 import { DeliverySystem } from '../gameplay/DeliverySystem';
 import { RingChallengeSystem } from '../gameplay/RingChallengeSystem';
 import { StarShardSystem } from '../gameplay/StarShardSystem';
 import { PostcardSystem } from '../gameplay/PostcardSystem';
 import { CampfireSystem } from '../gameplay/CampfireSystem';
+import { EconomySystem } from '../gameplay/EconomySystem';
+import { FarmSystem } from '../gameplay/FarmSystem';
 import { getExplorationSummary, type ExplorationSummary } from '../gameplay/exploration';
 import { CelebrationSystem } from '../world/CelebrationSystem';
 
@@ -45,6 +49,8 @@ export class GameplayCoordinator {
   challenges!: RingChallengeSystem;
   postcards!: PostcardSystem;
   npcs!: NPCSystem;
+  economy!: EconomySystem;
+  farm!: FarmSystem;
 
   private ctx: AppContext;
   private world: WorldCoordinator;
@@ -55,6 +61,8 @@ export class GameplayCoordinator {
   private hundredPercentTimer = 0;
   private explorationTimer = 0;
   private explorationWasComplete = false;
+  private lotusTimer = 12;
+  private pendingMorningWeather: WeatherType | null = null;
   private time = 0;
   private bubbles: BubbleEntry[] = [];
   private tmpVehiclePos = new THREE.Vector3();
@@ -77,6 +85,10 @@ export class GameplayCoordinator {
     this.vehicle = new GullVehicleModel();
     engine.scene.add(this.vehicle.root);
     this.paint = new PaintSystem(this.vehicle, events, save);
+    this.economy = new EconomySystem(save, events, this.paint);
+    this.farm = new FarmSystem(save, events, this.economy);
+    this.farm.setWeather(this.world.weatherSystem.weather);
+    this.world.buildFarm(this.physics, this.farm);
     this.delivery = new DeliverySystem(this.vehicle, this.vfx, events, save);
     this.shards = new StarShardSystem(engine.scene, this.world.terrain, this.world.water, events, save, this.vfx);
     this.challenges = new RingChallengeSystem(engine.scene, this.world.terrain, this.world.water, events, save);
@@ -87,6 +99,7 @@ export class GameplayCoordinator {
     this.celebration.setUnlocked(this.explorationWasComplete);
     this.applyShardMilestones(this.shards.totalCollected);
     this.world.sceneDetails.setMailboxLetter(save.data.activeDeliveryId === 'sea_reply');
+    this.syncFarmCargo();
     this.cameraRig.snap(this.physics.state);
     this.world.createContactShadows();
     this.world.createShadowCasters(this.vehicle, this.npcs);
@@ -146,6 +159,39 @@ export class GameplayCoordinator {
     events.on('delivery:completed', () => {
       this.world.sceneDetails.setMailboxLetter(this.ctx.save.data.activeDeliveryId === 'sea_reply');
     });
+
+    // ---- v0.7 farm loop -------------------------------------------------
+    events.on('weather-changed', ({ weather }) => {
+      this.farm.setWeather(weather);
+      if (weather === 'SUNSHOWER') {
+        const count = this.farm.applyWeatherWatering(weather);
+        if (count > 0) {
+          this.ui?.hud.showHint(`狐狸太阳雨 · ${count} 块农田自动喝饱了水`, 4.2);
+        }
+      }
+    });
+    events.on('farm:shop-purchased', () => {
+      this.farm.revision++;
+      this.ctx.save.touch();
+    });
+    events.on('farm:order-accepted', () => this.syncFarmCargo());
+    events.on('farm:order-completed', ({ coins, hearts, npcId }) => {
+      const s = this.physics.state;
+      this.vfx.goldenBurst(s.position.x, s.position.y + 1.3, s.position.z);
+      this.vfx.splashRing(s.position.x, s.position.y + 0.12, s.position.z, 0xffe6a0, 1.5, 1.2);
+      const name = NPC_FARM_PROFILES[npcId].name;
+      this.ui?.hud.showHint(
+        `农产订单完成 · ${name} 收下了心意 · +${coins} 晴风币 · ❤️ ${hearts} 星`,
+        5.4,
+      );
+      this.syncFarmCargo();
+    });
+    events.on('farm:gift', ({ message }) => {
+      this.ui?.hud.showHint(`❤️ 挚友回礼 · ${message}`, 6.5);
+    });
+    events.on('farm:day', () => {
+      this.syncFarmCargo();
+    });
   }
 
   update(dt: number, time: number, atmLamp: number): void {
@@ -160,6 +206,9 @@ export class GameplayCoordinator {
     this.vfx.update(dt, s, time);
     this.campfire.update(dt, time);
     this.celebration.update(dt, time);
+    this.farm.update(dt);
+    this.updateFarmCalendar();
+    this.updateLotusChime(dt, s.position.x, s.position.z);
     this.updateBubbles();
     this.updateLandmarks(dt);
     this.updateExploration(dt);
@@ -174,6 +223,54 @@ export class GameplayCoordinator {
       if (this.beaconCelebration <= 0) this.ctx.engine.setBloom(DEBUG_TUNING.bloomStrength);
     }
     this.emitRegion();
+  }
+
+  private updateFarmCalendar(): void {
+    if (this.ui?.dailySummary.isOpen) {
+      // A sleeping summary owns the next dawn; discard any coincidental auto flag.
+      this.world.sky.consumeNaturalDawn();
+      return;
+    }
+    if (!this.world.sky.consumeNaturalDawn()) return;
+    const summary = this.farm.processNewDay(this.world.weatherSystem.weather, 'natural');
+    this.world.weatherSystem.setWeather(summary.todayWeather, false);
+    this.farm.setWeather(summary.todayWeather);
+    this.syncFarmCargo();
+    this.ui?.hud.showHint('新的一天开始了 · 农庄里的作物又长高了一些', 5.2);
+  }
+
+  private updateLotusChime(dt: number, x: number, z: number): void {
+    this.lotusTimer -= dt;
+    if (this.lotusTimer > 0) return;
+    this.lotusTimer = 13 + Math.random() * 8;
+    if (Math.hypot(x - FARM_LAYOUT.centerX, z - FARM_LAYOUT.centerZ) > 28) return;
+    const hasLotus = this.farm.plots.some((plot) => plot.cropId === 'sky_lotus' && plot.mature);
+    if (hasLotus) this.ctx.events.emit('farm:chime', { kind: 'lotus' });
+  }
+
+  /** Used by the UI shop / journal to keep the roof basket truthful. */
+  syncFarmCargo(): void {
+    this.delivery?.setFarmCargo(this.economy?.ordersForActiveCargo ?? []);
+  }
+
+  sleepToMorning(): DailySummaryData {
+    if (this.campfire.isActive) this.closeCampfire('守火待旦 · 农庄的灯还亮着');
+    const summary = this.farm.processNewDay(this.world.weatherSystem.weather, 'sleep');
+    this.pendingMorningWeather = summary.todayWeather;
+    this.farm.setWeather(summary.todayWeather);
+    this.syncFarmCargo();
+    return summary;
+  }
+
+  confirmMorning(): void {
+    this.world.sky.setTime('DAWN');
+    if (this.pendingMorningWeather) {
+      this.world.weatherSystem.setWeather(this.pendingMorningWeather, false);
+      this.farm.setWeather(this.pendingMorningWeather);
+      this.pendingMorningWeather = null;
+    }
+    this.ctx.events.emit('farm:chime', { kind: 'morning' });
+    this.ui?.hud.showHint('推门迎接清晨 · 鸟鸣落在农庄的露水上', 4.2);
   }
 
   private updateExploration(dt: number): void {
@@ -265,6 +362,17 @@ export class GameplayCoordinator {
     this.world.companions.horn(s.position.x, s.position.z);
     this.world.tram.respondHorn(s.position.x, s.position.z);
     this.trySonarHorn();
+    this.tryRainbowFarmSpray(s);
+  }
+
+  private tryRainbowFarmSpray(s: VehicleState): void {
+    if (!this.economy.hasRainbowSpray) return;
+    if (Math.abs(s.speed) > 16) return;
+    if (!this.farm.isNearFarm(s.position.x, s.position.z, 26)) return;
+    const watered = this.farm.waterAround(s.position.x, s.position.z, 8.5, 6);
+    if (watered <= 0) return;
+    this.vfx.splashRing(s.position.x, s.position.y + 0.2, s.position.z, 0x9fe8ff, 3.2, 1.4);
+    this.ui?.hud.showHint(`彩虹洒水喷雾 · 海鸥号鸣笛浇湿了 ${watered} 块农田`, 4.4);
   }
 
   private trySonarHorn(): void {
@@ -287,6 +395,31 @@ export class GameplayCoordinator {
 
   tryInteract(): void {
     const s = this.physics.state;
+    const slow = Math.abs(s.speed) < 3;
+    if (this.farm.isNearFarm(s.position.x, s.position.z) && slow) {
+      if (this.farm.isNearRestSign(s.position.x, s.position.z)) {
+        this.ui?.requestFarmSleep();
+        return;
+      }
+      if (this.farm.isNearShippingBin(s.position.x, s.position.z)) {
+        this.ui?.openFarmShipping();
+        return;
+      }
+      if (this.farm.isNearWell(s.position.x, s.position.z)) {
+        this.ctx.events.emit('farm:water', {
+          x: FARM_LAYOUT.well.x,
+          y: 0,
+          z: FARM_LAYOUT.well.z,
+        });
+        this.ui?.hud.showHint('青石水井 · 洒水壶已经蓄满清泉，随时可以去照料农田', 4);
+        return;
+      }
+      const entry = this.farm.canEnterFarm(s);
+      if (entry.ok) {
+        this.ui?.enterFarmMode();
+        return;
+      }
+    }
     const chime = this.world.skyIsland.chimePosition;
     const chimeDist = Math.hypot(chime.x - s.position.x, chime.z - s.position.z);
     if (chimeDist < 4.2 && Math.abs(chime.y - s.position.y) < 5.5) {
@@ -320,6 +453,19 @@ export class GameplayCoordinator {
       this.world.sceneDetails.setMailboxLetter(false);
       return;
     }
+    if (this.economy.activeOrder) {
+      this.ui?.hud.showHint('车顶的农产篮已经装好了 · 去把心意送给居民吧', 3.6);
+      return;
+    }
+    const pendingOrder = this.economy.todaysOrders.some((order) => !order.accepted && !order.completed);
+    if (pendingOrder) {
+      const result = this.economy.acceptFirstOrder();
+      if (result.ok) {
+        this.ui?.hud.showHint(`红色邮筒 · ${result.message}`, 5);
+        this.syncFarmCargo();
+        return;
+      }
+    }
     if (this.delivery.isCompleted('sea_reply')) {
       this.ui?.hud.showHint('红色邮筒里只剩下一点海风的味道', 2.8);
       return;
@@ -328,7 +474,7 @@ export class GameplayCoordinator {
       this.ui?.hud.showHint('邮筒静静地等着属于它的那封信', 2.8);
       return;
     }
-    this.ui?.hud.showHint('红色邮筒 · 风之邮差的收发点', 2.8);
+    this.ui?.hud.showHint('红色邮筒 · 风之邮差与今日农产订单的收发点', 2.8);
   }
 
   private openDialogue(npc: NPCRuntime): void {
@@ -341,6 +487,7 @@ export class GameplayCoordinator {
       postcardCount: this.postcards.unlockedCount,
     };
     const pages = buildDialogue(npc.id, context);
+    this.injectFarmDialogue(npc, pages);
     this.npcs.startDialogue(npc);
     if (this.ctx.save.markNpcMet(npc.id)) {
       this.ctx.events.emit('npc:met', { npcId: npc.id, npcName: npc.name });
@@ -352,6 +499,61 @@ export class GameplayCoordinator {
       (action, payload) => this.handleDialogueAction(action, payload),
       npc.id,
     );
+  }
+
+  private injectFarmDialogue(npc: NPCRuntime, pages: DialoguePage[]): void {
+    const appendChoice = (
+      choice: NonNullable<DialoguePage['choices']>[number],
+      fallbackText: string,
+      emote: DialoguePage['emote'] = 'happy',
+    ): void => {
+      const last = pages[pages.length - 1];
+      if (last?.choices?.length) {
+        last.choices = [...last.choices, choice];
+        return;
+      }
+      pages.push({
+        speaker: npc.name,
+        text: fallbackText,
+        emote,
+        choices: [choice, { label: '挥手告别', action: 'CLOSE' }],
+      });
+    };
+
+    const order = this.economy.orderForNpc(npc.id);
+    if (order?.accepted && !order.completed) {
+      const have = this.economy.countItem(order.itemId);
+      if (have >= order.quantity) {
+        appendChoice(
+          {
+            label: `交付农产订单 · ${this.economy.getItemName(order.itemId)} ×${order.quantity}`,
+            action: 'DELIVER_FARM_ORDER',
+            payload: npc.id,
+          },
+          `${NPC_FARM_PROFILES[npc.id].greeting} 这篮农产闻起来像刚晒过太阳。`,
+          'love',
+        );
+      }
+    }
+
+    if (npc.id === 'aoi') {
+      appendChoice(
+        { label: '🌻 逛逛种子与农庄工坊', action: 'OPEN_FARM_SHOP' },
+        '你要看看花海边的种子和小工坊吗？新到的天空星铃花种子，正躺在暖木抽屉里。',
+        'happy',
+      );
+    }
+  }
+
+  private deliverFarmOrder(npcId: NPCRuntime['id']): void {
+    const result = this.economy.deliverOrderForNpc(npcId);
+    if (!result.ok) {
+      this.ui?.hud.showHint(result.message, 4);
+      return;
+    }
+    this.npcs.celebrate(2.4);
+    this.ui?.hud.showHint(result.message, 5);
+    this.syncFarmCargo();
   }
 
   finishDialogue(): void {
@@ -377,6 +579,15 @@ export class GameplayCoordinator {
         break;
       case 'RING_BELL':
         this.world.sceneDetails.ringBell();
+        break;
+      case 'OPEN_FARM_SHOP':
+        this.ui?.openShop();
+        break;
+      case 'DELIVER_FARM_ORDER':
+        if (payload) this.deliverFarmOrder(payload as NPCRuntime['id']);
+        break;
+      case 'SLEEP_TO_MORNING':
+        this.ui?.requestFarmSleep();
         break;
       case 'START_CHALLENGE':
         if (payload) this.ui?.hud.showHint('去起点花环处穿过它，就能开始这段风景挑战', 3.2);

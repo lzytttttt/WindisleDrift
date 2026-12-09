@@ -1,19 +1,28 @@
 import { CHALLENGES, DELIVERY_QUESTS, PAINTS, POSTCARDS } from '../config/v02Config';
 import { QUALITY_PRESETS, WEATHER_DEFS, WEATHER_ORDER } from '../config/v03Config';
 import { NPC_RESIDENTS, portraitUrl, V06_ART } from '../config/v06Config';
+import {
+  CROPS,
+  CROP_IDS,
+  NPC_FARM_PROFILES,
+  itemName,
+  type ArtisanId,
+} from '../config/v07FarmConfig';
 import { TIME_ORDER } from '../config/palettes';
 import type { EventBus } from '../core/EventBus';
 import type { QualityLevel, TimeOfDay, WeatherType } from '../core/types';
-import { TIME_LABEL } from '../core/utils';
+import { TIME_LABEL, WEATHER_LABEL } from '../core/utils';
 import type { SaveManager } from '../utils/SaveManager';
 import type { DeliverySystem } from '../gameplay/DeliverySystem';
+import type { EconomySystem } from '../gameplay/EconomySystem';
+import type { FarmSystem } from '../gameplay/FarmSystem';
 import type { PaintSystem } from '../gameplay/PaintSystem';
 import type { PostcardSystem } from '../gameplay/PostcardSystem';
 import type { RingChallengeSystem } from '../gameplay/RingChallengeSystem';
 import type { StarShardSystem } from '../gameplay/StarShardSystem';
 import { getExplorationSummary } from '../gameplay/exploration';
 
-type Tab = 'quest' | 'paint' | 'postcards' | 'challenges' | 'settings';
+type Tab = 'quest' | 'farm' | 'paint' | 'postcards' | 'challenges' | 'settings';
 
 export interface JournalSettingsAdapter {
   getQuality(): QualityLevel;
@@ -57,6 +66,8 @@ export class TravelJournalUI {
   private shards: StarShardSystem;
   private challenges: RingChallengeSystem;
   private postcards: PostcardSystem;
+  private farm: FarmSystem;
+  private economy: EconomySystem;
   private settings: JournalSettingsAdapter;
   private tab: Tab = 'quest';
   private openState = false;
@@ -73,6 +84,8 @@ export class TravelJournalUI {
     shards: StarShardSystem,
     challenges: RingChallengeSystem,
     postcards: PostcardSystem,
+    farm: FarmSystem,
+    economy: EconomySystem,
     settings: JournalSettingsAdapter,
   ) {
     this.events = events;
@@ -82,6 +95,8 @@ export class TravelJournalUI {
     this.shards = shards;
     this.challenges = challenges;
     this.postcards = postcards;
+    this.farm = farm;
+    this.economy = economy;
     this.settings = settings;
 
     this.root = document.createElement('div');
@@ -93,12 +108,14 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v0.6</p>
+            <p class="journal-sub">风屿晴航 · v0.7 晴风小农庄</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
             <span class="journal-chip">✦ <b class="beacon-count">0</b> / 12 风铃</span>
             <span class="journal-chip">✉ <b class="postcard-count">0</b> / ${POSTCARDS.length} 明信片</span>
+            <span class="journal-chip farm-chip">🍃 <b class="journal-coins">150</b> 晴风币</span>
+            <span class="journal-chip farm-chip">第 <b class="journal-day">1</b> 天</span>
           </div>
           <div class="journal-exploration">
             <div class="explore-copy">
@@ -113,6 +130,7 @@ export class TravelJournalUI {
         </header>
         <nav class="journal-tabs">
           <button type="button" data-tab="quest" class="active">当前委托</button>
+          <button type="button" data-tab="farm">农庄账本</button>
           <button type="button" data-tab="paint">载具涂装</button>
           <button type="button" data-tab="postcards">明信片</button>
           <button type="button" data-tab="challenges">挑战记录</button>
@@ -168,6 +186,16 @@ export class TravelJournalUI {
     this.events.on('time-changed', () => this.openState && this.tab === 'settings' && this.render());
     this.events.on('quality-changed', () => this.openState && this.tab === 'settings' && this.render());
     this.events.on('music-changed', () => this.openState && this.tab === 'settings' && this.render());
+    const farmRefresh = (): void => {
+      if (this.openState && (this.tab === 'farm' || this.tab === 'quest')) this.render();
+    };
+    this.events.on('farm:plot', farmRefresh);
+    this.events.on('farm:coins', farmRefresh);
+    this.events.on('farm:day', farmRefresh);
+    this.events.on('farm:hearts', farmRefresh);
+    this.events.on('farm:order-accepted', farmRefresh);
+    this.events.on('farm:order-completed', farmRefresh);
+    this.events.on('farm:shop-purchased', farmRefresh);
     const uiRoot = document.getElementById('ui-root');
     uiRoot?.appendChild(this.root);
     // The stamp toast must remain visible even when the journal is closed.
@@ -178,6 +206,16 @@ export class TravelJournalUI {
     if (this.openState) this.close();
     else this.open();
     return this.openState;
+  }
+
+  openTab(tab: Tab): void {
+    this.tab = tab;
+    const button = this.tabsEl.querySelector(`button[data-tab="${tab}"]`);
+    for (const tabButton of this.tabsEl.querySelectorAll('button')) {
+      tabButton.classList.toggle('active', tabButton === button);
+    }
+    if (!this.openState) this.open();
+    else this.render();
   }
 
   open(): void {
@@ -219,12 +257,15 @@ export class TravelJournalUI {
     (this.root.querySelector('.shard-count') as HTMLElement).textContent = String(this.shards.totalCollected);
     (this.root.querySelector('.beacon-count') as HTMLElement).textContent = String(this.save.data.activatedBeacons.length);
     (this.root.querySelector('.postcard-count') as HTMLElement).textContent = String(this.postcards.unlockedCount);
+    (this.root.querySelector('.journal-coins') as HTMLElement).textContent = String(this.economy.coins);
+    (this.root.querySelector('.journal-day') as HTMLElement).textContent = String(this.farm.day);
     const exploration = getExplorationSummary(this.save);
     this.explorePercent.textContent = `${exploration.percent}%`;
     this.exploreCount.textContent = `${exploration.collected} / ${exploration.total}`;
     this.exploreBar.style.width = `${exploration.percent}%`;
     this.replayBtn.hidden = !exploration.complete;
     if (this.tab === 'quest') this.renderQuest();
+    else if (this.tab === 'farm') this.renderFarm();
     else if (this.tab === 'paint') this.renderPaint();
     else if (this.tab === 'postcards') this.renderPostcards();
     else if (this.tab === 'challenges') this.renderChallenges();
@@ -256,6 +297,8 @@ export class TravelJournalUI {
       const met = this.save.hasMetNpc(resident.id);
       const done = resident.questId ? this.delivery.isCompleted(resident.questId) : false;
       const active = resident.questId ? this.delivery.isActive(resident.questId) : false;
+      const hearts = this.economy.heartsFor(resident.id);
+      const heartsText = `${'❤️'.repeat(hearts)}${'♡'.repeat(5 - hearts)}`;
       const status = !met
         ? resident.visitHint
         : !resident.questId
@@ -275,7 +318,10 @@ export class TravelJournalUI {
             <span class="resident-region">${met ? resident.region : '??? · 等待一次相遇'}</span>
             <h4>${met ? resident.name : '???'}<small>${met ? resident.role : resident.visitHint}</small></h4>
             <p>${met ? resident.blurb : '在风屿的某个角落，还有一位居民在等风带来你的问候。'}</p>
-            <small>${status}</small>
+            <div class="resident-farm-row">
+              <span class="resident-hearts" title="亲密度">${heartsText}</span>
+              <small>${status}</small>
+            </div>
           </div>
         </article>
       `;
@@ -321,6 +367,130 @@ export class TravelJournalUI {
         () => img.closest('.resident-card')?.classList.add('portrait-missing'),
         { once: true },
       );
+    }
+  }
+
+  private renderFarm(): void {
+    const farm = this.farm;
+    const economy = this.economy;
+    const cropCards = CROP_IDS.map((cropId) => {
+      const crop = CROPS[cropId];
+      const discovered = farm.farm.discoveredCrops.includes(cropId);
+      const color = `#${crop.accentColor.toString(16).padStart(6, '0')}`;
+      const leaf = `#${crop.leafColor.toString(16).padStart(6, '0')}`;
+      return `
+        <article class="farm-crop-card ${discovered ? 'discovered' : 'unknown'}">
+          <div class="farm-crop-icon" style="--crop-accent:${color};--crop-leaf:${leaf}">
+            <i></i><b></b>
+          </div>
+          <div class="farm-crop-info">
+            <h4>${crop.name}<small>${crop.matureDays} 天成熟${crop.regrowDays ? ` · ${crop.regrowDays} 天复采` : ''}</small></h4>
+            <p>${discovered ? crop.trait : '尚未收获过，等第一颗种子在晴风农庄发芽。'}</p>
+            <em>售价 ${crop.sellPrice} 币</em>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    const orderRows = economy.todaysOrders
+      .map((order) => {
+        const profile = NPC_FARM_PROFILES[order.npcId];
+        const status = order.completed ? '已送达' : order.accepted ? '已装车 · 去送货' : '等待接取';
+        const canAccept = !order.accepted && !order.completed && !economy.activeOrder;
+        return `
+          <li class="farm-order-row ${order.completed ? 'done' : order.accepted ? 'active' : ''}">
+            <span class="farm-order-npc">${profile.name}</span>
+            <div class="farm-order-main">
+              <b>${itemName(order.itemId)} × ${order.quantity}</b>
+              <small>${status} · 报酬 ${order.rewardCoins} 晴风币 · ❤️ +1</small>
+            </div>
+            ${
+              canAccept
+                ? `<button type="button" class="farm-order-accept" data-order="${order.id}">接取订单</button>`
+                : `<em>${status}</em>`
+            }
+          </li>
+        `;
+      })
+      .join('') || '<li class="journal-empty">今天还没有农产订单，明天清晨再来看看。</li>';
+
+    const seedRows = CROP_IDS.map((cropId) => {
+      const count = farm.farm.seeds[cropId] ?? 0;
+      return `<li><span>${CROPS[cropId].name}种子</span><b>×${count}</b></li>`;
+    }).join('');
+    const cropRows = CROP_IDS.map((cropId) => {
+      const count = farm.farm.crops[cropId] ?? 0;
+      return `<li><span>${CROPS[cropId].name}</span><b>×${count}</b><em>${CROPS[cropId].sellPrice} 币</em></li>`;
+    }).join('');
+    const artisanIds = Object.keys(this.farm.farm.artisan);
+    const artisanRows = artisanIds.length
+      ? artisanIds
+          .map((id) => `<li><span>${itemName(id as ArtisanId)}</span><b>×${this.farm.farm.artisan[id]}</b></li>`)
+          .join('')
+      : '<li class="journal-empty">手工坊还在等第一份草莓、薄荷或萤火瓜。</li>';
+    const upgrades = farm.farm.upgrades;
+    const hearts = (Object.keys(NPC_FARM_PROFILES) as (keyof typeof NPC_FARM_PROFILES)[])
+      .map((npcId) => {
+        const heartCount = economy.heartsFor(npcId);
+        return `<li><span>${NPC_FARM_PROFILES[npcId].name}</span><em>${'❤️'.repeat(heartCount)}${'♡'.repeat(5 - heartCount)}</em></li>`;
+      })
+      .join('');
+    const forecast = economy.knowsForecast
+      ? WEATHER_LABEL[farm.tomorrowWeather]
+      : '去雪山问白羽，或建起黄铜风向标';
+    const artisanQueue = farm.farm.artisanQueue.length;
+
+    this.bodyEl.innerHTML = `
+      <section class="journal-block farm-overview">
+        <div class="farm-overview-head">
+          <div>
+            <h3>晴风小农庄 · 第 ${farm.day} 天</h3>
+            <p class="journal-note">农庄账本会记录每一次翻土、浇水、收获和送往居民的农产篮。</p>
+          </div>
+          <div class="farm-stat-row">
+            <span>🍃 <b>${economy.coins}</b> 晴风币</span>
+            <span>🌱 成熟 <b>${farm.matureCount}</b> 株</span>
+            <span>🌦 明日 <b>${forecast}</b></span>
+            <span>📦 手工坊排队 <b>${artisanQueue}</b></span>
+          </div>
+        </div>
+        <div class="farm-upgrade-strip">
+          <span class="${upgrades.sprinklerCount > 0 ? 'on' : ''}">💧 洒水器 ${upgrades.sprinklerCount}/2</span>
+          <span class="${upgrades.scarecrow ? 'on' : ''}">🎃 ${upgrades.scarecrow ? '芜菁稻草人已立起' : '还没有稻草人'}</span>
+          <span class="${upgrades.artisanTable ? 'on' : ''}">🫙 ${upgrades.artisanTable ? '花果酱手工坊已开张' : '还没有手工坊'}</span>
+          <span class="${upgrades.expanded24 ? 'on' : ''}">🌾 ${upgrades.expanded24 ? '24 块梯田全部解锁' : '16 / 24 块梯田'}</span>
+        </div>
+      </section>
+      <div class="journal-grid farm-grid">
+        <section class="journal-block">
+          <h3>今日农产订单</h3>
+          <p class="journal-note">每天清晨刷新 2 笔订单。接取后农产篮会真实挂上「海鸥号」车顶，开车送到对应居民手中。</p>
+          <ul class="farm-order-list">${orderRows}</ul>
+        </section>
+        <section class="journal-block">
+          <h3>背包与亲密度</h3>
+          <div class="farm-inventory-columns">
+            <div><h4>种子袋</h4><ul class="farm-inv-list">${seedRows}</ul></div>
+            <div><h4>收获作物</h4><ul class="farm-inv-list">${cropRows}</ul></div>
+            <div><h4>手工特产</h4><ul class="farm-inv-list">${artisanRows}</ul></div>
+          </div>
+          <h4 class="farm-hearts-title">居民亲密度</h4>
+          <ul class="farm-hearts-list">${hearts}</ul>
+        </section>
+      </div>
+      <section class="journal-block farm-collection">
+        <h3>晴风作物图鉴</h3>
+        <p class="journal-note">收获一次作物即可永久点亮图鉴。天空星铃花种子需要探索度 50% 或登上天空浮石后才会在小葵商店上架。</p>
+        <div class="farm-crop-grid">${cropCards}</div>
+      </section>
+    `;
+
+    for (const button of this.bodyEl.querySelectorAll<HTMLButtonElement>('button[data-order]')) {
+      button.addEventListener('click', () => {
+        const result = economy.acceptOrder(button.dataset.order ?? '');
+        this.events.emit('hint', { text: result.message, duration: 4 });
+        if (result.ok) this.render();
+      });
     }
   }
 

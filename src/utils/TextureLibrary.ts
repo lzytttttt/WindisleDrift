@@ -46,11 +46,18 @@ function fallbackTexture(key: TextureKey): THREE.Texture {
   if (cached) return cached;
   const [r, g, b] = FALLBACK_RGB[key];
   const texture = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat);
-  texture.colorSpace = THREE.NoColorSpace;
+  // v0.7: colour fallbacks must decode exactly like the painted WebP maps so
+  // the terrain's linear-space normalisation stays 1:1 in both paths.
+  texture.colorSpace = isColorTexture(key) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.needsUpdate = true;
   texture.name = `ArtTextureFallback:${key}`;
   fallbackMap[key] = texture;
   return texture;
+}
+
+/** The paper fibre mask is data, not colour: it must never be sRGB-decoded. */
+function isColorTexture(key: TextureKey): boolean {
+  return key !== 'paperGrain';
 }
 
 function textureSet(): LoadedArtTextures {
@@ -65,9 +72,13 @@ function textureSet(): LoadedArtTextures {
   return loadedTextures;
 }
 
-function prepareTexture(texture: THREE.Texture, maxAnisotropy: number): THREE.Texture {
+function prepareTexture(
+  texture: THREE.Texture,
+  maxAnisotropy: number,
+  isColorData = true,
+): THREE.Texture {
   const anisotropy = Number.isFinite(maxAnisotropy) ? Math.floor(maxAnisotropy) : 1;
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = isColorData ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -103,7 +114,7 @@ function loadOne(
         (texture) => {
           try {
             texture.name = `Art:${key}`;
-            finish(prepareTexture(texture, maxAnisotropy));
+            finish(prepareTexture(texture, maxAnisotropy, isColorTexture(key)));
           } catch (error) {
             console.warn(`[Windisle Drift] art texture setup failed: ${FILES[key]}`, error);
             finish(fallbackTexture(key));

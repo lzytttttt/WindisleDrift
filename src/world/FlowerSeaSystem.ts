@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DEBUG_TUNING } from '../config/worldConfig';
+import { isInsideFarm } from '../config/v07FarmConfig';
 import type { AtmosphereState } from '../core/Atmosphere';
 import type { VehicleState } from '../core/types';
 import { createRng, smoothstep } from '../core/utils';
@@ -96,6 +97,7 @@ export class FlowerSeaSystem {
       if (y < 1.8 || y > 20.5) continue;
       if (rng() > acceptance) continue;
       if (terrain.getRoadDistance(x, z) < 1.1) continue;
+      if (isInsideFarm(x, z, 0.4)) continue;
 
       const band = fbm2(x * 0.0175 + 3.2, z * 0.0175 - 5.1, 3);
       const v = band * 0.5 + 0.5;

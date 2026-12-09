@@ -1,10 +1,10 @@
 {
   "name": "windisle-drift",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
   "type": "module",
-  "description": "Windisle Drift v0.6 - a Ghibli-inspired land/sea/air open-world micro adventure with painterly watercolour terrain, paper grain, storybook NPC portraits, living campfire and smart scenic cruise",
+  "description": "Windisle Drift v0.7 - a Ghibli-inspired land/sea/air open-world micro adventure with a sunny homestead, six crops, daily NPC farm orders, painterly watercolour terrain and a living campfire",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -1,9 +1,25 @@
 import type { QualityLevel } from '../core/types';
 import { DEFAULT_UNLOCKED_LANDMARKS } from '../config/v04Config';
 import { NPC_RESIDENTS } from '../config/v06Config';
+import {
+  ARTISAN,
+  CROP_IDS,
+  CROPS,
+  FARM_PLOTS,
+  INITIAL_PLOT_INDICES,
+  isArtisanId,
+  isCropId,
+  type ArtisanId,
+  type CropId,
+  type DailyOrder,
+  type FarmPlotState,
+  type FarmSaveData,
+  type FarmUpgrades,
+} from '../config/v07FarmConfig';
+import type { NPCId } from '../npc/NPCTypes';
 
 /**
- * v0.6 local persistence. v0.2 ~ v0.5 keys are migrated automatically and kept
+ * v0.7 local persistence. v0.2 ~ v0.6 keys are migrated automatically and kept
  * in place so an older build can still be opened without losing the journey.
  */
 export interface SaveDataV06 {
@@ -38,6 +54,11 @@ export interface SaveDataV06 {
   metNpcs: string[];
 }
 
+export interface SaveDataV07 extends Omit<SaveDataV06, 'version'> {
+  version: 7;
+  farm: FarmSaveData;
+}
+
 interface LegacySave {
   version?: number;
   activatedBeacons?: unknown;
@@ -60,17 +81,31 @@ interface LegacySave {
   weatherAuto?: boolean;
   paperGrain?: number;
   metNpcs?: unknown;
+  farm?: unknown;
 }
 
-const STORAGE_KEY = 'windisle_drift_save_v06';
+const STORAGE_KEY = 'windisle_drift_save_v07';
+const LEGACY_V06_KEY = 'windisle_drift_save_v06';
 const LEGACY_V05_KEY = 'windisle_drift_save_v05';
 const LEGACY_V04_KEY = 'windisle_drift_save_v04';
 const LEGACY_V03_KEY = 'windisle_drift_save_v03';
 const LEGACY_V02_KEY = 'windisle_drift_save_v02';
 const KNOWN_NPC_IDS: ReadonlySet<string> = new Set(NPC_RESIDENTS.map((resident) => resident.id));
+const KNOWN_NPC_ID_LIST: NPCId[] = ['okusu', 'aoi', 'nami', 'shiro', 'tomo'];
+const KNOWN_WEATHERS = new Set(['CLEAR', 'SUNSHOWER', 'MISTY', 'AURORA']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function unique<T>(list: T[]): T[] {
+  return [...new Set(list)];
+}
+
+function clamp01(value: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1, Math.max(0, value))
+    : fallback;
 }
 
 function defaultQuality(): QualityLevel {
@@ -80,9 +115,58 @@ function defaultQuality(): QualityLevel {
   return Math.min(window.innerWidth, window.innerHeight) < 820 ? 'low' : 'medium';
 }
 
-export function defaultSaveData(): SaveDataV06 {
+function emptyNumberMap(): Record<string, number> {
+  return {};
+}
+
+function defaultUpgrades(): FarmUpgrades {
   return {
-    version: 6,
+    expanded24: false,
+    sprinklerCount: 0,
+    scarecrow: false,
+    artisanTable: false,
+  };
+}
+
+function defaultPlot(index: number): FarmPlotState {
+  const layout = FARM_PLOTS[index];
+  return {
+    index,
+    unlocked: layout ? layout.initial : index < INITIAL_PLOT_INDICES.length,
+    tilled: false,
+    watered: false,
+    cropId: null,
+    growthDays: 0,
+    mature: false,
+    golden: false,
+  };
+}
+
+export function defaultFarmData(): FarmSaveData {
+  return {
+    day: 1,
+    tomorrowWeather: 'CLEAR',
+    coins: 150,
+    plots: FARM_PLOTS.map((plot) => ({
+      ...defaultPlot(plot.index),
+      unlocked: plot.initial,
+    })),
+    seeds: { turnip: 4 },
+    crops: emptyNumberMap(),
+    artisan: emptyNumberMap(),
+    shippingBin: emptyNumberMap(),
+    artisanQueue: [],
+    upgrades: defaultUpgrades(),
+    npcHearts: Object.fromEntries(KNOWN_NPC_ID_LIST.map((id) => [id, 0])),
+    dailyOrders: [],
+    discoveredCrops: [],
+    npcGiftsClaimed: [],
+  };
+}
+
+export function defaultSaveData(): SaveDataV07 {
+  return {
+    version: 7,
     activatedBeacons: [],
     collectedShards: [],
     completedDeliveries: [],
@@ -103,26 +187,176 @@ export function defaultSaveData(): SaveDataV06 {
     hundredPercentCelebrated: false,
     paperGrain: 0.09,
     metNpcs: [],
+    farm: defaultFarmData(),
   };
 }
 
-function unique<T>(list: T[]): T[] {
-  return [...new Set(list)];
+function sanitizeNumberMap(value: unknown): Record<string, number> {
+  if (!isRecord(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, count] of Object.entries(value)) {
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+      out[key] = Math.floor(count);
+    }
+  }
+  return out;
 }
 
-function clamp01(value: number, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(1, Math.max(0, value))
-    : fallback;
+function sanitizeFarm(raw: unknown): FarmSaveData {
+  const base = defaultFarmData();
+  if (!isRecord(raw)) return base;
+
+  const upgradesRaw = isRecord(raw.upgrades) ? raw.upgrades : {};
+  const upgrades: FarmUpgrades = {
+    expanded24: upgradesRaw.expanded24 === true,
+    sprinklerCount: Math.min(2, Math.max(0, Number(upgradesRaw.sprinklerCount) || 0)),
+    scarecrow: upgradesRaw.scarecrow === true,
+    artisanTable: upgradesRaw.artisanTable === true,
+  };
+
+  const plotsRaw = Array.isArray(raw.plots) ? raw.plots : [];
+  const plots: FarmPlotState[] = FARM_PLOTS.map((layout, index) => {
+    const incoming = plotsRaw[index];
+    const p = isRecord(incoming) ? incoming : {};
+    const cropId =
+      typeof p.cropId === 'string' && isCropId(p.cropId) ? (p.cropId as CropId) : null;
+    const growthDays =
+      typeof p.growthDays === 'number' && Number.isFinite(p.growthDays)
+        ? Math.max(0, Math.floor(p.growthDays))
+        : 0;
+    return {
+      index,
+      unlocked: upgrades.expanded24 || layout.initial || p.unlocked === true,
+      tilled: cropId !== null || p.tilled === true,
+      watered: p.watered === true,
+      cropId,
+      growthDays,
+      mature: cropId !== null && (p.mature === true || growthDays >= CROPS[cropId].matureDays),
+      golden: p.golden === true,
+    };
+  });
+  if (upgrades.expanded24) {
+    for (const plot of plots) plot.unlocked = true;
+  }
+
+  const seedsRaw = sanitizeNumberMap(raw.seeds);
+  const seeds: Record<string, number> = {};
+  for (const cropId of CROP_IDS) {
+    if (seedsRaw[cropId] !== undefined) seeds[cropId] = seedsRaw[cropId];
+  }
+
+  const cropsRaw = sanitizeNumberMap(raw.crops);
+  const crops: Record<string, number> = {};
+  for (const cropId of CROP_IDS) {
+    if (cropsRaw[cropId] !== undefined) crops[cropId] = cropsRaw[cropId];
+  }
+
+  const artisanRaw = sanitizeNumberMap(raw.artisan);
+  const artisan: Record<string, number> = {};
+  for (const id of Object.keys(ARTISAN) as ArtisanId[]) {
+    if (artisanRaw[id] !== undefined) artisan[id] = artisanRaw[id];
+  }
+
+  const shippingRaw = sanitizeNumberMap(raw.shippingBin);
+  const shippingBin: Record<string, number> = {};
+  for (const [id, count] of Object.entries(shippingRaw)) {
+    if (isCropId(id) || isArtisanId(id)) shippingBin[id] = count;
+  }
+
+  const queue = Array.isArray(raw.artisanQueue)
+    ? raw.artisanQueue
+        .filter(
+          (item): item is { inputId: string; outputId: string } =>
+            isRecord(item) &&
+            typeof item.inputId === 'string' &&
+            typeof item.outputId === 'string' &&
+            isCropId(item.inputId) &&
+            isArtisanId(item.outputId) &&
+            ARTISAN[item.outputId as ArtisanId].input === item.inputId,
+        )
+        .slice(0, 6)
+        .map((item) => ({ ...item }))
+    : [];
+
+  const heartsRaw = isRecord(raw.npcHearts) ? raw.npcHearts : {};
+  const npcHearts: Record<string, number> = {};
+  for (const id of KNOWN_NPC_ID_LIST) {
+    const value = Number(heartsRaw[id]);
+    npcHearts[id] = Number.isFinite(value) ? Math.min(5, Math.max(0, Math.floor(value))) : 0;
+  }
+
+  const orders = Array.isArray(raw.dailyOrders)
+    ? raw.dailyOrders
+        .filter((order): order is DailyOrder => {
+          if (!isRecord(order)) return false;
+          return (
+            typeof order.id === 'string' &&
+            typeof order.npcId === 'string' &&
+            KNOWN_NPC_IDS.has(order.npcId) &&
+            typeof order.itemId === 'string' &&
+            (isCropId(order.itemId) || isArtisanId(order.itemId)) &&
+            typeof order.quantity === 'number' &&
+            typeof order.rewardCoins === 'number'
+          );
+        })
+        .slice(0, 4)
+        .map((order) => ({
+          id: order.id,
+          npcId: order.npcId,
+          itemId: order.itemId,
+          quantity: Math.max(1, Math.min(3, Math.floor(order.quantity))),
+          rewardCoins: Math.max(1, Math.floor(order.rewardCoins)),
+          accepted: order.accepted === true,
+          completed: order.completed === true,
+        }))
+    : [];
+
+  const discoveredCrops = Array.isArray(raw.discoveredCrops)
+    ? unique(raw.discoveredCrops.filter((id): id is CropId => typeof id === 'string' && isCropId(id)))
+    : [];
+
+  const gifts = Array.isArray(raw.npcGiftsClaimed)
+    ? unique(
+        raw.npcGiftsClaimed.filter(
+          (id): id is NPCId => typeof id === 'string' && KNOWN_NPC_IDS.has(id),
+        ),
+      )
+    : [];
+
+  return {
+    day:
+      typeof raw.day === 'number' && Number.isFinite(raw.day)
+        ? Math.max(1, Math.floor(raw.day))
+        : 1,
+    tomorrowWeather:
+      typeof raw.tomorrowWeather === 'string' && KNOWN_WEATHERS.has(raw.tomorrowWeather)
+        ? (raw.tomorrowWeather as FarmSaveData['tomorrowWeather'])
+        : 'CLEAR',
+    coins:
+      typeof raw.coins === 'number' && Number.isFinite(raw.coins)
+        ? Math.max(0, Math.floor(raw.coins))
+        : 150,
+    plots,
+    seeds,
+    crops,
+    artisan,
+    shippingBin,
+    artisanQueue: queue,
+    upgrades,
+    npcHearts,
+    dailyOrders: orders,
+    discoveredCrops,
+    npcGiftsClaimed: gifts,
+  };
 }
 
 /**
  * Throttled localStorage writer + in-memory progress contract. Every gameplay
  * system writes through this class so a refresh always restores a consistent
- * snapshot. v0.2 ~ v0.5 data is migrated losslessly into v0.6.
+ * snapshot. v0.2 ~ v0.6 data is migrated losslessly into v0.7.
  */
 export class SaveManager {
-  readonly data: SaveDataV06;
+  readonly data: SaveDataV07;
   private timer: number | null = null;
   private dirty = false;
 
@@ -134,9 +368,10 @@ export class SaveManager {
     });
   }
 
-  private normalize(parsed: LegacySave, base: SaveDataV06): SaveDataV06 {
+  private normalize(parsed: LegacySave, base: SaveDataV07): SaveDataV07 {
     return {
       ...base,
+      version: 7,
       activatedBeacons: unique(
         Array.isArray(parsed.activatedBeacons) ? parsed.activatedBeacons.map(String) : [],
       ),
@@ -180,14 +415,15 @@ export class SaveManager {
           (id) => KNOWN_NPC_IDS.has(id),
         ),
       ),
+      farm: sanitizeFarm(parsed.farm),
     };
   }
 
   private applySettings(
     parsed: LegacySave,
-    target: SaveDataV06,
-    base: SaveDataV06,
-  ): SaveDataV06 {
+    target: SaveDataV07,
+    base: SaveDataV07,
+  ): SaveDataV07 {
     target.quality =
       parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
         ? parsed.quality
@@ -208,10 +444,10 @@ export class SaveManager {
     }
   }
 
-  private read(): SaveDataV06 {
+  private read(): SaveDataV07 {
     const base = defaultSaveData();
     const current = this.readJson(STORAGE_KEY);
-    if (isRecord(current) && current.version === 6) {
+    if (isRecord(current) && current.version === 7) {
       try {
         const normalized = this.applySettings(
           current as LegacySave,
@@ -222,11 +458,12 @@ export class SaveManager {
         this.persist(normalized);
         return normalized;
       } catch (error) {
-        console.warn('[Windisle Drift] v0.6 save is malformed, checking legacy keys', error);
+        console.warn('[Windisle Drift] v0.7 save is malformed, checking legacy keys', error);
       }
     }
 
     const legacyKeys: { key: string; version: number; label: string }[] = [
+      { key: LEGACY_V06_KEY, version: 6, label: 'v0.6' },
       { key: LEGACY_V05_KEY, version: 5, label: 'v0.5' },
       { key: LEGACY_V04_KEY, version: 4, label: 'v0.4' },
       { key: LEGACY_V03_KEY, version: 3, label: 'v0.3' },
@@ -242,7 +479,7 @@ export class SaveManager {
           base,
         );
         this.persist(migrated);
-        console.info(`[Windisle Drift] ${entry.label} save migrated to v0.6`);
+        console.info(`[Windisle Drift] ${entry.label} save migrated to v0.7 (farm added)`);
         return migrated;
       } catch (error) {
         console.warn(`[Windisle Drift] ${entry.label} save is malformed, skipping`, error);
@@ -251,7 +488,7 @@ export class SaveManager {
     return base;
   }
 
-  private persist(data: SaveDataV06): void {
+  private persist(data: SaveDataV07): void {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
@@ -263,6 +500,11 @@ export class SaveManager {
     this.dirty = true;
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.flush(), 240);
+  }
+
+  /** Public write-through used by the v0.7 farm / economy systems. */
+  touch(): void {
+    this.schedule();
   }
 
   flush(): void {
@@ -283,7 +525,10 @@ export class SaveManager {
       this.data.unlockedPostcards.length > 0 ||
       this.data.metNpcs.length > 0 ||
       Object.keys(this.data.challengeBestTimes).length > 0 ||
-      this.data.visitedLandmarks.length > DEFAULT_UNLOCKED_LANDMARKS.length
+      this.data.visitedLandmarks.length > DEFAULT_UNLOCKED_LANDMARKS.length ||
+      this.data.farm.day > 1 ||
+      this.data.farm.coins !== 150 ||
+      this.data.farm.plots.some((plot) => plot.cropId !== null)
     );
   }
 
@@ -456,6 +701,7 @@ export class SaveManager {
     this.dirty = false;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_V06_KEY);
       localStorage.removeItem(LEGACY_V05_KEY);
       localStorage.removeItem(LEGACY_V04_KEY);
       localStorage.removeItem(LEGACY_V03_KEY);

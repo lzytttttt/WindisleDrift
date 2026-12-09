@@ -156,6 +156,26 @@ export const PAINTS: PaintConfig[] = [
     description: '复古深绯红配奶油金条纹，带着红猪式的海风与旧飞行梦。',
     unlockHint: '完成委托「跨海回信」',
   },
+  {
+    id: 'sunflower_field',
+    name: '向日葵田园号',
+    body: 0xf7d47a,
+    accent: 0x4f7f3e,
+    trim: 0xfff2d0,
+    flag: 0x8fbf73,
+    description: '暖鹅黄船身与森林绿格纹，车尾挂着刚从农庄编好的小草篮。',
+    unlockHint: '在晴风种子与农庄工坊铺购买',
+  },
+  {
+    id: 'sakura_primrose',
+    name: '星露樱草号',
+    body: 0xffd9e4,
+    accent: 0xfff4e2,
+    trim: 0xd8909f,
+    flag: 0xffc6d9,
+    description: '淡樱粉与奶油白的梦幻涂装，行驶时会零星飘落小花瓣。',
+    unlockHint: '在晴风种子与农庄工坊铺购买',
+  },
 ];
 
 export interface DeliveryQuest {

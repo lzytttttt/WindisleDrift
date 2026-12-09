@@ -14,6 +14,7 @@ attribute float aPhase;
 varying vec3 vWorldPos;
 varying vec3 vTint;
 varying float vH;
+varying float vRootTint;
 varying float vFogDepth;
 varying vec4 vShadowCoord;
 
@@ -40,6 +41,12 @@ void main() {
   vWorldPos = world;
   vH = h;
   vTint = vec3(1.0);
+  // v0.7: low-frequency hand-painted tint shared with the meadow shader keeps
+  // blade roots visually rooted in the watercolour ground.
+  float paintWave =
+    sin(base.x * 0.115 + base.y * 0.09) * 0.55 +
+    sin(base.x * 0.041 - base.y * 0.052 + 2.3) * 0.45;
+  vRootTint = 1.0 + paintWave * 0.06;
   vShadowCoord = uSunShadowMatrix * vec4(world, 1.0);
   #ifdef USE_INSTANCING_COLOR
     vTint = instanceColor;
@@ -67,6 +74,7 @@ uniform float uReceiveShadow;
 varying vec3 vWorldPos;
 varying vec3 vTint;
 varying float vH;
+varying float vRootTint;
 varying float vFogDepth;
 varying vec4 vShadowCoord;
 
@@ -75,6 +83,9 @@ void main() {
   col *= vTint;
   // darker root, luminous tip
   col *= mix(0.58, 1.0, smoothstep(0.0, 0.72, vH));
+  // ±6 % warm-green root modulation, strongest at the soil line.
+  vec3 rootTint = vec3(vRootTint, vRootTint * 1.015, vRootTint * 0.985);
+  col *= mix(vec3(1.0), rootTint, 1.0 - smoothstep(0.0, 0.55, vH));
   float luma = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(luma), col, 1.10) * 0.94;
 

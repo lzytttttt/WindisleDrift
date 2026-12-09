@@ -24,6 +24,9 @@ import { CompanionAnimals } from '../world/CompanionAnimals';
 import { ContactShadowSystem } from '../world/ContactShadowSystem';
 import { ShadowCasterSystem } from '../world/ShadowCasterSystem';
 import { GodRaySystem } from '../world/GodRaySystem';
+import { FarmBuilder } from '../world/FarmBuilder';
+import { CropRenderer } from '../world/CropRenderer';
+import type { FarmSystem } from '../gameplay/FarmSystem';
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { GullVehicleModel } from '../vehicle/GullVehicleModel';
@@ -57,12 +60,15 @@ export class WorldCoordinator {
   contactShadows!: ContactShadowSystem;
   shadowCasters!: ShadowCasterSystem;
   godRays!: GodRaySystem;
-  /** v0.6 shared painted textures; neutral fallbacks until the async load lands. */
+  farmBuilder!: FarmBuilder;
+  cropRenderer!: CropRenderer;
+  /** v0.7 shared painted textures; neutral fallbacks until the async load lands. */
   artTextures: LoadedArtTextures = TextureLibrary.textures;
   /** Set to 12 while the campfire time-lapse capsule is active. */
   timeFlowScale = 1;
 
   private ctx: AppContext;
+  private farmSystem: FarmSystem | null = null;
 
   constructor(ctx: AppContext) {
     this.ctx = ctx;
@@ -129,6 +135,19 @@ export class WorldCoordinator {
     this.beacons.restore(save.data.activatedBeacons.map((id) => Number(id)));
   }
 
+  /** Stage 3b (v0.7): the sunny Windisle homestead beside the red cottage. */
+  buildFarm(physics: AmphibiousPhysics, farm: FarmSystem): void {
+    this.farmSystem = farm;
+    this.farmBuilder = new FarmBuilder(
+      this.ctx.engine.scene,
+      this.terrain,
+      physics,
+      this.artTextures,
+      farm,
+    );
+    this.cropRenderer = new CropRenderer(this.ctx.engine.scene, this.terrain, farm);
+  }
+
   createContactShadows(): void {
     this.contactShadows = new ContactShadowSystem(
       this.ctx.engine.scene,
@@ -184,6 +203,8 @@ export class WorldCoordinator {
     this.thermals.setLowDetail(low);
     this.tram.setLowDetail(low);
     this.godRays.setLowDetail(low);
+    this.farmBuilder?.setLowDetail(low);
+    this.cropRenderer?.setLowDetail(low);
   }
 
   /** First frame atmosphere upload before the title screen paints. */
@@ -219,6 +240,10 @@ export class WorldCoordinator {
     this.thermals.update(dt, time);
     this.tram.update(dt, time, state, atm);
     this.companions.update(dt, time, state);
+    if (this.farmSystem) {
+      this.farmBuilder.update(dt, time, atm, this.farmSystem);
+      this.cropRenderer.update(dt, time, atm, this.farmSystem);
+    }
 
     this.contactShadows.update(state, time);
     this.sky.updateShadowFocus(state.position.x, state.position.y, state.position.z);

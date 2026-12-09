@@ -73,6 +73,18 @@ export class SoundscapeEngine {
     events.on('tram:whistle', () => this.playTramWhistle());
     events.on('vehicle:glider', ({ open }) => this.playGlider(open));
     events.on('sky-chime:rung', () => this.playSkyChime());
+    events.on('farm:till', () => this.playFarmTill());
+    events.on('farm:water', () => this.playFarmWater());
+    events.on('farm:harvest', () => this.playFarmHarvest());
+    events.on('farm:ship', () => this.playFarmShip());
+    events.on('farm:coin', ({ amount }) => this.playFarmCoin(amount));
+    events.on('farm:chime', ({ kind }) => {
+      if (kind === 'moon') this.playSleepChime();
+      else if (kind === 'morning') this.playMorningBirds();
+      else if (kind === 'lotus') this.playLotusChime();
+      else this.playShopChime();
+    });
+    events.on('farm:gift', () => this.playFarmGift());
   }
 
   get isMuted(): boolean {
@@ -716,5 +728,170 @@ export class SoundscapeEngine {
     const ctx = this.ctx;
     const notes = [1046.5, 1318.5, 1567.98, 2093.0];
     notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.18, 0.06));
+  }
+
+  // ---- v0.7 farm micro-sounds -------------------------------------------
+
+  private playFarmTill(): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(900, t);
+    filter.frequency.exponentialRampToValueAtTime(260, t + 0.18);
+    filter.Q.value = 0.7;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.08, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(t, Math.random() * 2, 0.24);
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(120, t);
+    osc.frequency.exponentialRampToValueAtTime(64, t + 0.12);
+    const thump = ctx.createGain();
+    thump.gain.setValueAtTime(0.045, t);
+    thump.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(thump);
+    thump.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.18);
+  }
+
+  private playFarmWater(): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1600, t);
+    filter.frequency.exponentialRampToValueAtTime(3800, t + 0.22);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.045, t + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(t, Math.random() * 2, 0.48);
+    for (let i = 0; i < 4; i++) {
+      const drop = ctx.createOscillator();
+      drop.type = 'sine';
+      const start = t + 0.05 + i * 0.09;
+      drop.frequency.setValueAtTime(900 + i * 90, start);
+      drop.frequency.exponentialRampToValueAtTime(420 + i * 40, start + 0.1);
+      const dropGain = ctx.createGain();
+      dropGain.gain.setValueAtTime(0.0001, start);
+      dropGain.gain.exponentialRampToValueAtTime(0.02, start + 0.01);
+      dropGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+      drop.connect(dropGain);
+      dropGain.connect(this.master);
+      drop.start(start);
+      drop.stop(start + 0.14);
+    }
+  }
+
+  private playFarmHarvest(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const notes = [659.25, 783.99, 987.77, 1318.5];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.055, 0.065));
+  }
+
+  private playFarmShip(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.16);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.06, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.24);
+    this.bell(1046.5, t + 0.08, 0.045);
+  }
+
+  private playFarmCoin(amount: number): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const base = amount > 150 ? 1046.5 : 880.0;
+    this.bell(base, ctx.currentTime, 0.035);
+    this.bell(base * 1.25, ctx.currentTime + 0.05, 0.025);
+  }
+
+  private playShopChime(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    [523.25, 659.25, 783.99].forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.07, 0.05));
+  }
+
+  private playFarmGift(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const notes = [783.99, 1046.5, 1318.5, 1567.98];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + 0.12 + i * 0.12, 0.055));
+  }
+
+  private playSleepChime(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    [523.25, 392.0, 329.63].forEach((freq, i) => this.bell(freq, t + i * 0.42, 0.04));
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 130.81;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.028, t + 1.2);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 3.3);
+  }
+
+  /** Morning birds after the player pushes the door open. */
+  private playMorningBirds(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 5; i++) {
+      const start = t + i * 0.17;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      const base = 2200 + (i % 3) * 280;
+      osc.frequency.setValueAtTime(base, start);
+      osc.frequency.linearRampToValueAtTime(base * 1.22, start + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.9, start + 0.16);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.018, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(start);
+      osc.stop(start + 0.22);
+    }
+    [523.25, 659.25, 783.99].forEach((freq, i) => this.bell(freq, t + 0.2 + i * 0.14, 0.04));
+  }
+
+  private playLotusChime(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const notes = [1046.5, 1174.66, 1318.5, 1567.98, 1760.0];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.24, 0.028));
   }
 }

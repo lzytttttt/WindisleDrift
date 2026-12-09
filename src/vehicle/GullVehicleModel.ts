@@ -42,6 +42,7 @@ export class GullVehicleModel {
   readonly root = new THREE.Group();
   readonly chassis = new THREE.Group();
   readonly cargoMount = new THREE.Group();
+  readonly farmCargoMount = new THREE.Group();
   readonly gliderGroup = new THREE.Group();
   private wheels: WheelRig[] = [];
   private gliderWingPivots: THREE.Group[] = [];
@@ -87,6 +88,11 @@ export class GullVehicleModel {
     this.cargoMount.name = 'CargoMountPoint';
     this.cargoMount.position.set(0, 1.07, -0.52);
     this.chassis.add(this.cargoMount);
+
+    // v0.7 farm basket sits forward of the mail cargo, same roof rack.
+    this.farmCargoMount.name = 'FarmCargoMountPoint';
+    this.farmCargoMount.position.set(0, 1.07, 0.28);
+    this.chassis.add(this.farmCargoMount);
   }
 
   /** Hot-swap the four Ghibli paint presets without rebuilding geometry. */
@@ -109,6 +115,18 @@ export class GullVehicleModel {
     while (this.cargoMount.children.length) {
       const child = this.cargoMount.children[0];
       this.cargoMount.remove(child);
+    }
+  }
+
+  attachFarmCargo(cargo: THREE.Object3D): void {
+    this.clearFarmCargo();
+    this.farmCargoMount.add(cargo);
+  }
+
+  clearFarmCargo(): void {
+    while (this.farmCargoMount.children.length) {
+      const child = this.farmCargoMount.children[0];
+      this.farmCargoMount.remove(child);
     }
   }
 

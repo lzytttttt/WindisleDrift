@@ -19,6 +19,11 @@ import { TouchControlsUI } from '../ui/TouchControlsUI';
 import { WorldMapUI } from '../ui/WorldMapUI';
 import { CampfireUI } from '../ui/CampfireUI';
 import { OnboardingHints } from '../ui/OnboardingHints';
+import { FarmHudUI, type FarmHudViewState } from '../ui/FarmHudUI';
+import { ShopUI } from '../ui/ShopUI';
+import { DailySummaryUI } from '../ui/DailySummaryUI';
+import { FARM_LAYOUT } from '../config/v07FarmConfig';
+import type { FarmTool } from '../gameplay/FarmSystem';
 import { exportPostcard } from '../utils/PostcardExporter';
 import { TextureLibrary, assetUrl } from '../utils/TextureLibrary';
 
@@ -42,6 +47,9 @@ export class UICoordinator {
   readonly worldMap: WorldMapUI;
   readonly campfireUI: CampfireUI;
   readonly onboarding: OnboardingHints;
+  readonly farmHud: FarmHudUI;
+  readonly shop: ShopUI;
+  readonly dailySummary: DailySummaryUI;
 
   private ctx: AppContext;
   private world: WorldCoordinator;
@@ -52,6 +60,20 @@ export class UICoordinator {
   private campfireTimeLapse = false;
   private settings: JournalSettingsAdapter;
   private paperOverlay: HTMLElement | null;
+  private farmMode = false;
+  private selectedPlot = 0;
+  private farmHighlight!: THREE.Mesh;
+  private farmGroundY = 0;
+  private farmHighlightPulse = 0;
+  private farmRaycaster = new THREE.Raycaster();
+  private farmPointer = new THREE.Vector2();
+  private farmPlane = new THREE.Plane();
+  private farmPlaneHit = new THREE.Vector3();
+  private lastFarmRevision = -1;
+  private lastFarmCoins = -1;
+  private lastFarmDay = -1;
+  private pointerBound = false;
+  private forecastKnownFromSleep = false;
 
   constructor(
     ctx: AppContext,
@@ -121,6 +143,8 @@ export class UICoordinator {
       gameplay.shards,
       gameplay.challenges,
       gameplay.postcards,
+      gameplay.farm,
+      gameplay.economy,
       this.settings,
     );
     this.hud = new HudOverlay(ctx.events);
@@ -145,8 +169,64 @@ export class UICoordinator {
     this.campfireUI = new CampfireUI({
       onToggleTimeLapse: () => this.toggleCampfireTimeLapse(),
       onCycleWeather: () => world.weatherSystem.next(),
+      onSleepToMorning: () => {
+        if (this.gameplay.isCamping) this.gameplay.closeCampfire('守火待旦 · 农庄的灯还亮着');
+        this.requestFarmSleep();
+      },
       onClose: () => gameplay.closeCampfire(),
     });
+    this.farmHud = new FarmHudUI({
+      onSelectTool: (tool) => this.selectFarmTool(tool),
+      onSelectSeed: (cropId) => {
+        this.gameplay.farm.setSelectedSeed(cropId);
+        this.refreshFarmHud();
+        this.farmHud.showHint(`种子袋 · 已选中「${gameplay.farm.seedEntries().find((s) => s.cropId === cropId)?.name ?? cropId}」`, 2.2);
+      },
+      onOpenShop: () => this.openShop(),
+      onOpenShipping: () => this.refreshFarmHud(),
+      onCloseShipping: () => undefined,
+      onShip: (itemId) => {
+        const result = gameplay.economy.shipItem(itemId);
+        this.world.farmBuilder.triggerShippingBin();
+        this.farmHud.showHint(result.message, 3.2);
+        this.refreshFarmHud();
+      },
+      onShipAll: () => {
+        const moved = gameplay.economy.shipAll();
+        this.world.farmBuilder.triggerShippingBin();
+        this.farmHud.showHint(
+          moved > 0 ? `全部 ${moved} 份农产都放进了出货木箱` : '背包里还没有可以出货的农产',
+          3.4,
+        );
+        this.refreshFarmHud();
+      },
+      onCraft: (cropId) => {
+        const result = gameplay.economy.queueArtisan(cropId);
+        this.farmHud.showHint(result.message, 4);
+        this.refreshFarmHud();
+      },
+      onSleep: () => this.requestFarmSleep(),
+      onExit: () => this.exitFarmMode(),
+      onOpenJournal: () => {
+        this.journal.openTab('farm');
+      },
+    });
+    this.shop = new ShopUI(gameplay.economy, {
+      onClose: () => {
+        this.ctx.events.emit('farm:shop-open', { open: false });
+        this.refreshFarmHud();
+      },
+      onToast: (message) => {
+        if (this.farmMode) this.farmHud.showHint(message, 3.6);
+        else this.hud.showHint(message, 3.6);
+        this.refreshFarmHud();
+      },
+    });
+    this.dailySummary = new DailySummaryUI({
+      onConfirm: () => this.confirmFarmMorning(),
+    });
+    this.createFarmHighlight();
+    this.bindFarmPointer();
     this.onboarding = new OnboardingHints(ctx.save);
 
     ctx.events.on('campfire:toggle', ({ active }) => {
@@ -164,7 +244,23 @@ export class UICoordinator {
       if (!this.title.isOpen) this.hud.showHint(`天气 · ${WEATHER_LABEL[weather]}`, 2.4);
     });
 
+    const refreshFarm = (): void => {
+      if (this.farmMode) this.refreshFarmHud();
+      this.refreshHudFarmPill();
+    };
+    ctx.events.on('farm:plot', refreshFarm);
+    ctx.events.on('farm:coins', refreshFarm);
+    ctx.events.on('farm:day', refreshFarm);
+    ctx.events.on('farm:shop-purchased', refreshFarm);
+    ctx.events.on('farm:order-accepted', refreshFarm);
+    ctx.events.on('farm:order-completed', refreshFarm);
+    ctx.events.on('farm:hearts', refreshFarm);
+    ctx.events.on('farm:shop-open', ({ open }) => {
+      if (!open && this.farmMode) this.refreshFarmHud();
+    });
+
     this.applyQuality(ctx.save.data.quality, false);
+    this.refreshHudFarmPill();
   }
 
   /** Stage 6: draw the watercolour chart while the loading plate is visible. */
@@ -173,12 +269,18 @@ export class UICoordinator {
   }
 
   get isWorldFrozen(): boolean {
-    return this.photo.isOpen || this.journal.isOpen || this.worldMap.isOpen;
+    return (
+      this.photo.isOpen ||
+      this.journal.isOpen ||
+      this.worldMap.isOpen ||
+      this.shop.isOpen ||
+      this.dailySummary.isOpen
+    );
   }
 
-  /** Menus freeze the world; dialogue / campfire only lock the driving input. */
+  /** Menus freeze the world; dialogue / campfire / farm mode only lock driving. */
   get isDrivingLocked(): boolean {
-    return this.isWorldFrozen || this.dialogue.isOpen || this.gameplay.isCamping;
+    return this.isWorldFrozen || this.dialogue.isOpen || this.gameplay.isCamping || this.farmMode;
   }
 
   get isWorldPaused(): boolean {
@@ -262,6 +364,291 @@ export class UICoordinator {
     }
   }
 
+  // ---- v0.7 farm mode ---------------------------------------------------
+
+  private createFarmHighlight(): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(255, 214, 128, 0.98)';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.roundRect(12, 12, 232, 232, 20);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(120, 72, 42, 0.92)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.roundRect(30, 30, 196, 196, 12);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd66b';
+    for (const [x, y] of [
+      [12, 12],
+      [244, 12],
+      [12, 244],
+      [244, 244],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.PlaneGeometry(2.7, 2.7);
+    geo.rotateX(-Math.PI / 2);
+    this.farmHighlight = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      }),
+    );
+    this.farmHighlight.name = 'FarmPlotHighlight';
+    this.farmHighlight.visible = false;
+    this.farmHighlight.renderOrder = 6;
+    this.ctx.engine.scene.add(this.farmHighlight);
+    this.farmGroundY = this.world.terrain.getHeight(FARM_LAYOUT.centerX, FARM_LAYOUT.centerZ);
+    this.farmPlane.setFromNormalAndCoplanarPoint(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(FARM_LAYOUT.centerX, this.farmGroundY, FARM_LAYOUT.centerZ),
+    );
+  }
+
+  private bindFarmPointer(): void {
+    if (this.pointerBound) return;
+    this.pointerBound = true;
+    const canvas = this.ctx.engine.canvasElement;
+    canvas.addEventListener('pointermove', (event) => {
+      if (!this.farmMode || this.isWorldFrozen || this.dailySummary.isOpen) return;
+      const plot = this.pickPlotFromPointer(event.clientX, event.clientY);
+      if (plot >= 0 && plot !== this.selectedPlot) {
+        this.selectedPlot = plot;
+        this.updateFarmHighlight();
+      }
+    });
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || !this.farmMode || this.isWorldFrozen || this.dailySummary.isOpen) return;
+      const plot = this.pickPlotFromPointer(event.clientX, event.clientY);
+      if (plot < 0) return;
+      this.selectedPlot = plot;
+      this.updateFarmHighlight();
+      this.applyFarmPlotAction(plot);
+    });
+  }
+
+  private pickPlotFromPointer(clientX: number, clientY: number): number {
+    const canvas = this.ctx.engine.canvasElement;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return -1;
+    this.farmPointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.farmRaycaster.setFromCamera(this.farmPointer, this.ctx.engine.camera);
+    const hit = this.farmRaycaster.ray.intersectPlane(this.farmPlane, this.farmPlaneHit);
+    if (!hit) return -1;
+    return this.gameplay.farm.nearestPlot(hit.x, hit.z, 2.3);
+  }
+
+  private updateFarmHighlight(): void {
+    const index = this.selectedPlot;
+    const plot = this.gameplay.farm.plot(index);
+    if (!plot) {
+      this.farmHighlight.visible = false;
+      return;
+    }
+    const center = this.gameplay.farm.plotWorld(index);
+    const y = this.world.terrain.getHeight(center.x, center.z) + 0.1;
+    this.farmHighlight.position.set(center.x, y, center.z);
+    this.farmHighlight.visible = this.farmMode;
+    this.farmHighlightPulse = 0;
+  }
+
+  private pickInitialPlot(): number {
+    const farm = this.gameplay.farm;
+    const mature = farm.plots.find((plot) => plot.unlocked && plot.cropId && plot.mature);
+    if (mature) return mature.index;
+    const needsWater = farm.plots.find(
+      (plot) => plot.unlocked && plot.cropId && !plot.watered && !plot.mature,
+    );
+    if (needsWater) return needsWater.index;
+    const planted = farm.plots.find((plot) => plot.unlocked && plot.cropId);
+    if (planted) return planted.index;
+    const tilled = farm.plots.find((plot) => plot.unlocked && plot.tilled);
+    if (tilled) return tilled.index;
+    return farm.plots.find((plot) => plot.unlocked)?.index ?? 0;
+  }
+
+  enterFarmMode(force = false): boolean {
+    if (this.farmMode) return true;
+    if (
+      this.title.isOpen ||
+      this.photo.isOpen ||
+      this.journal.isOpen ||
+      this.worldMap.isOpen ||
+      this.dialogue.isOpen ||
+      this.shop.isOpen ||
+      this.dailySummary.isOpen
+    ) {
+      return false;
+    }
+    const check = this.gameplay.farm.canEnterFarm(this.gameplay.physics.state);
+    if (!force && !check.ok) {
+      this.hud.showHint(check.reason, 3.4);
+      return false;
+    }
+    if (this.gameplay.isCamping) this.gameplay.closeCampfire('篝火收起 · 去照料晴风农庄');
+    this.gameplay.stopAutopilot(false);
+    this.farmMode = true;
+    this.gameplay.physics.setDialogueBrake(true);
+    this.cameraRig.enterFarmMode(this.world.farmBuilder.focus);
+    this.hud.root.classList.add('farm');
+    this.farmHud.setOpen(true);
+    this.farmHud.closeShipping();
+    this.selectedPlot = this.pickInitialPlot();
+    this.farmHighlight.visible = true;
+    this.updateFarmHighlight();
+    this.refreshFarmHud();
+    this.ctx.events.emit('farm:mode', { active: true });
+    this.farmHud.showHint(
+      '✨ 智能照料模式 · 点击田块或按 Space 自动翻土 / 播种 / 浇水 / 收获',
+      5,
+    );
+    return true;
+  }
+
+  exitFarmMode(): void {
+    if (!this.farmMode) return;
+    this.farmMode = false;
+    this.gameplay.physics.setDialogueBrake(false);
+    this.cameraRig.exitFarmMode();
+    this.farmHud.setOpen(false);
+    this.farmHighlight.visible = false;
+    this.hud.root.classList.remove('farm');
+    this.ctx.events.emit('farm:mode', { active: false });
+    this.hud.showHint('回到驾驶视角 · 海鸥号重新启程', 3);
+  }
+
+  openFarmShipping(): void {
+    if (this.dailySummary.isOpen) return;
+    if (!this.farmMode && !this.enterFarmMode(true)) return;
+    this.farmHud.openShipping();
+    this.refreshFarmHud();
+  }
+
+  private selectFarmTool(tool: FarmTool): void {
+    this.gameplay.farm.setSelectedTool(tool);
+    this.refreshFarmHud();
+    const text =
+      tool === 'smart'
+        ? '✨ 智能照料 · 点击田块自动判断最需要的动作'
+        : tool === 'hoe'
+          ? '⛏ 锄头 · 点击草地翻开松软沃土'
+          : tool === 'seed'
+            ? '🌱 种子袋 · 点击已翻耕的田块播种'
+            : tool === 'can'
+              ? '💧 洒水壶 · 点击作物轻轻浇透'
+              : '🧺 收获篮 · 点击成熟作物一键采摘';
+    this.farmHud.showHint(text, 3.2);
+  }
+
+  private applyFarmPlotAction(index: number): void {
+    const farm = this.gameplay.farm;
+    const result = farm.applyTool(index, farm.selectedTool);
+    this.farmHud.showHint(result.message, result.ok ? 3 : 2.6);
+    this.refreshFarmHud();
+  }
+
+  private moveFarmSelection(dx: number, dy: number): void {
+    const cols = FARM_LAYOUT.cols;
+    const currentCol = this.selectedPlot % cols;
+    const currentRow = Math.floor(this.selectedPlot / cols);
+    const nextCol = Math.max(0, Math.min(cols - 1, currentCol + dx));
+    const nextRow = Math.max(0, Math.min(FARM_LAYOUT.rows - 1, currentRow + dy));
+    const next = nextRow * cols + nextCol;
+    if (next === this.selectedPlot) return;
+    this.selectedPlot = next;
+    this.updateFarmHighlight();
+  }
+
+  requestFarmSleep(): void {
+    if (this.dailySummary.isOpen) return;
+    if (this.shop.isOpen) this.shop.close();
+    this.gameplay.stopAutopilot(false);
+    if (this.farmMode) {
+      this.farmHud.setOpen(false);
+      this.farmHighlight.visible = false;
+    }
+    this.ctx.events.emit('farm:chime', { kind: 'moon' });
+    const summary = this.gameplay.sleepToMorning();
+    this.forecastKnownFromSleep = true;
+    this.dailySummary.open(summary);
+    this.refreshHudFarmPill();
+  }
+
+  private confirmFarmMorning(): void {
+    this.gameplay.confirmMorning();
+    if (this.farmMode) this.exitFarmMode();
+    this.refreshHudFarmPill();
+    this.refreshFarmHud();
+  }
+
+  openShop(): void {
+    if (this.dailySummary.isOpen) return;
+    if (!this.shop.isOpen) {
+      this.farmHud.closeShipping();
+      this.shop.open();
+      this.ctx.events.emit('farm:shop-open', { open: true });
+    }
+  }
+
+  private refreshFarmHud(): void {
+    const farm = this.gameplay.farm;
+    const economy = this.gameplay.economy;    const view: FarmHudViewState = {
+      day: farm.day,
+      coins: farm.coins,
+      forecast: farm.tomorrowWeather,
+      forecastKnown: economy.knowsForecast || this.forecastKnownFromSleep,
+      mature: farm.matureCount,
+      orderCount: economy.todaysOrders.filter((order) => !order.completed).length,
+      seeds: farm.seedEntries(),
+      inventory: farm.inventoryEntries(),
+      artisanInputs: farm.artisanInputs(),
+      selectedSeed: farm.selectedSeed,
+      selectedTool: farm.selectedTool,
+      smartMode: farm.smartMode,
+      scarecrow: farm.farm.upgrades.scarecrow,
+      artisanTable: farm.farm.upgrades.artisanTable,
+      expanded24: farm.farm.upgrades.expanded24,
+      sprinklerCount: farm.farm.upgrades.sprinklerCount,
+    };
+    this.farmHud.setView(view);
+    this.refreshHudFarmPill();
+    this.lastFarmRevision = farm.revision;
+    this.lastFarmCoins = farm.coins;
+    this.lastFarmDay = farm.day;
+  }
+
+  private refreshHudFarmPill(): void {
+    const farm = this.gameplay.farm;
+    const economy = this.gameplay.economy;
+    const forecast =
+      economy.knowsForecast || this.forecastKnownFromSleep
+        ? WEATHER_LABEL[farm.tomorrowWeather]
+        : '';
+    this.hud.setFarmStatus(farm.day, farm.coins, forecast);
+  }
+
+  refreshFarmHudDebug(): void {
+    this.refreshFarmHud();
+  }
+
   beginJourney(): void {
     this.hud.setTitleMode(false);
     this.onboarding.beginJourney();
@@ -328,6 +715,16 @@ export class UICoordinator {
     if (this.title.isOpen) return;
     const input = this.ctx.input;
 
+    if (this.dailySummary.isOpen) {
+      if (input.consume('KeyF') || input.consume('Enter') || input.consume('Space')) {
+        this.dailySummary.confirmNow();
+      }
+      return;
+    }
+    if (this.shop.isOpen) {
+      if (input.consume('Escape') || input.consume('KeyF')) this.shop.close();
+      return;
+    }
     if (this.dialogue.isOpen) {
       if (input.consume('KeyF') || input.consume('Enter') || input.consume('Space')) {
         this.dialogue.advance();
@@ -335,11 +732,11 @@ export class UICoordinator {
       return;
     }
     if (this.journal.isOpen) {
-      if (input.consume('KeyG')) this.journal.close();
+      if (input.consume('KeyG') || input.consume('Escape')) this.journal.close();
       return;
     }
     if (this.worldMap.isOpen) {
-      if (input.consume('Tab')) this.toggleMap();
+      if (input.consume('Tab') || input.consume('Escape')) this.toggleMap();
       return;
     }
     if (this.photo.isOpen) {
@@ -376,6 +773,33 @@ export class UICoordinator {
       if (input.consume('KeyN')) this.toggleMusic(!this.ctx.music.enabled);
       if (input.consume('KeyP')) this.setPhotoMode(true);
       if (input.consume('KeyH')) this.hud.toggleHidden();
+      if (input.consume('KeyM')) this.toggleMute();
+      if (input.consume('Backquote')) this.debug.toggle();
+      return;
+    }
+
+    if (this.farmMode) {
+      if (input.consume('Escape')) {
+        this.exitFarmMode();
+        return;
+      }
+      if (input.consume('KeyG')) {
+        this.journal.openTab('farm');
+        return;
+      }
+      if (input.consume('Digit0')) this.selectFarmTool('smart');
+      if (input.consume('Digit1')) this.selectFarmTool('hoe');
+      if (input.consume('Digit2')) this.selectFarmTool('seed');
+      if (input.consume('Digit3')) this.selectFarmTool('can');
+      if (input.consume('Digit4')) this.selectFarmTool('basket');
+      if (input.consume('KeyW') || input.consume('ArrowUp')) this.moveFarmSelection(0, -1);
+      if (input.consume('KeyS') || input.consume('ArrowDown')) this.moveFarmSelection(0, 1);
+      if (input.consume('KeyA') || input.consume('ArrowLeft')) this.moveFarmSelection(-1, 0);
+      if (input.consume('KeyD') || input.consume('ArrowRight')) this.moveFarmSelection(1, 0);
+      if (input.consume('Space') || input.consume('KeyF')) this.applyFarmPlotAction(this.selectedPlot);
+      if (input.consume('KeyT')) this.world.sky.nextTime();
+      if (input.consume('KeyY')) this.world.weatherSystem.next();
+      if (input.consume('KeyN')) this.toggleMusic(!this.ctx.music.enabled);
       if (input.consume('KeyM')) this.toggleMute();
       if (input.consume('Backquote')) this.debug.toggle();
       return;
@@ -440,6 +864,22 @@ export class UICoordinator {
       this.touch.update(state, npcName !== '', npcName);
     }
     this.dialogue.update(dt);
+    this.farmHud.update(dt);
+    if (this.farmMode) {
+      const farm = this.gameplay.farm;
+      if (
+        farm.revision !== this.lastFarmRevision ||
+        farm.coins !== this.lastFarmCoins ||
+        farm.day !== this.lastFarmDay
+      ) {
+        this.refreshFarmHud();
+      }
+      this.farmHighlightPulse += dt;
+      const pulse = 1 + Math.sin(this.farmHighlightPulse * 2.6) * 0.018;
+      this.farmHighlight.scale.set(pulse, 1, pulse);
+      (this.farmHighlight.material as THREE.MeshBasicMaterial).opacity =
+        0.82 + Math.sin(this.farmHighlightPulse * 2.6) * 0.12;
+    }
     if (this.photo.isOpen) this.photo.setFov(this.cameraRig.currentFov);
     this.debug.update(dt);
     this.beaconTimer -= dt;

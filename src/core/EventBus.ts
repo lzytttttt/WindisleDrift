@@ -1,5 +1,7 @@
 import type * as THREE from 'three';
 import type { QualityLevel, RegionId, TimeOfDay, VehicleMode, WeatherType } from './types';
+import type { CropId, FarmItemId } from '../config/v07FarmConfig';
+import type { NPCId } from '../npc/NPCTypes';
 
 export interface GameEvents {
   'region-changed': { region: RegionId; name: string; poetic: string };
@@ -62,6 +64,37 @@ export interface GameEvents {
 
   // ---- v0.6 ------------------------------------------------------------
   'npc:met': { npcId: string; npcName: string };
+
+  // ---- v0.7 farming ----------------------------------------------------
+  'farm:mode': { active: boolean };
+  'farm:plot': {
+    index: number;
+    action: 'till' | 'plant' | 'water' | 'harvest' | 'grow' | 'reset';
+    cropId?: CropId;
+  };
+  'farm:day': { day: number; source: 'sleep' | 'natural' };
+  'farm:coins': { coins: number; delta: number };
+  'farm:watered': { count: number; source: 'rain' | 'sprinkler' | 'canal' | 'horn' | 'manual' };
+  'farm:shop-open': { open: boolean };
+  'farm:shop-purchased': { itemId: string; name: string };
+  'farm:order-accepted': { orderId: string; npcId: NPCId };
+  'farm:order-completed': {
+    orderId: string;
+    npcId: NPCId;
+    itemId: FarmItemId;
+    coins: number;
+    hearts: number;
+  };
+  'farm:hearts': { npcId: NPCId; hearts: number };
+  'farm:gift': { npcId: NPCId; message: string };
+  'farm:sleep-fade': { active: boolean };
+  'farm:daily-summary': { open: boolean };
+  'farm:till': { x: number; y: number; z: number };
+  'farm:water': { x: number; y: number; z: number };
+  'farm:harvest': { x: number; y: number; z: number; cropId: CropId };
+  'farm:ship': { itemId: FarmItemId; quantity: number };
+  'farm:coin': { amount: number };
+  'farm:chime': { kind: 'shop' | 'ship' | 'moon' | 'morning' | 'lotus' };
 }
 
 type Listener<T> = (payload: T) => void;

@@ -3,7 +3,7 @@ import { App } from './App';
 import { reportBootProgress } from './utils/async';
 import { assetUrl } from './utils/TextureLibrary';
 
-// Paint the v0.6 key art behind the loading plate before the world bakes.
+// Paint the v0.7 key art behind the loading plate before the world bakes.
 // The URL is made absolute because relative URLs inside CSS custom properties
 // resolve against the stylesheet, not the document (breaking GitHub Pages subpaths).
 document.getElementById('loading-screen')?.style.setProperty(

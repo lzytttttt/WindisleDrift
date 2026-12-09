@@ -51,6 +51,9 @@ export class HudOverlay {
   private boostRing: HTMLElement;
   private hintTimer = 0;
   private toastTimer = 0;
+  private farmDayEl: HTMLElement | null = null;
+  private farmCoinsEl: HTMLElement | null = null;
+  private farmForecastEl: HTMLElement | null = null;
   private regionId: RegionId = 'BUS_STOP_MEADOW';
   private hidden = false;
   private mode: VehicleMode = 'LAND';
@@ -95,6 +98,7 @@ export class HudOverlay {
           <span class="weather-text">晴朗</span>
         </div>
         <div class="beacon-pill"><span class="beacon-star">✦</span><span class="beacon-count">0 / 12</span><span class="beacon-label">风铃</span></div>
+        <div class="farm-day-pill" title="晴风历法"><span class="farm-day-label">第 1 天</span><span class="farm-pill-divider"></span><span class="farm-coin-label">🍃 150</span><span class="farm-forecast-label"></span></div>
         <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
       </div>
       <div class="hud-right">
@@ -110,7 +114,8 @@ export class HudOverlay {
           <div><kbd>Shift</kbd><span>顺风加速</span></div>
           <div><kbd>Space</kbd><span>漂移 / 跃浪 / 展翼</span></div>
           <div><kbd>E</kbd><span>汽笛 / 共鸣</span></div>
-          <div><kbd>F</kbd><span>交谈 / 敲钟 / 风铃</span></div>
+          <div><kbd>F</kbd><span>交谈 / 敲钟 / 邮筒 / 农庄</span></div>
+          <div><kbd>1 ~ 4</kbd><span>农艺工具（农庄内）</span></div>
           <div><kbd>G</kbd><span>旅行手账</span></div>
           <div><kbd>C</kbd><span>切换视角</span></div>
           <div><kbd>R</kbd><span>安全复位</span></div>
@@ -169,6 +174,9 @@ export class HudOverlay {
     this.timeIconEl = timeIcon;
     this.weatherIconEl = this.root.querySelector('.weather-icon') as HTMLElement;
     this.weatherTextEl = this.root.querySelector('.weather-text') as HTMLElement;
+    this.farmDayEl = this.root.querySelector('.farm-day-label') as HTMLElement;
+    this.farmCoinsEl = this.root.querySelector('.farm-coin-label') as HTMLElement;
+    this.farmForecastEl = this.root.querySelector('.farm-forecast-label') as HTMLElement;
 
     const toggle = this.root.querySelector('.legend-toggle') as HTMLButtonElement;
     const legend = this.root.querySelector('.legend') as HTMLElement;
@@ -297,6 +305,16 @@ export class HudOverlay {
 
   setBeaconProgress(count: number, total: number): void {
     this.beaconCount.textContent = `${count} / ${total}`;
+  }
+
+  /** v0.7 calendar / wallet pill: day, wind coins and (optional) tomorrow's forecast. */
+  setFarmStatus(day: number, coins: number, forecast: string): void {
+    if (this.farmDayEl) this.farmDayEl.textContent = `第 ${day} 天`;
+    if (this.farmCoinsEl) this.farmCoinsEl.textContent = `🍃 ${coins}`;
+    if (this.farmForecastEl) {
+      this.farmForecastEl.textContent = forecast ? `· 明日 ${forecast}` : '';
+      this.farmForecastEl.classList.toggle('hidden', !forecast);
+    }
   }
 
   update(dt: number, state: VehicleState): void {

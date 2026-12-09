@@ -3,6 +3,8 @@ import { DELIVERY_QUESTS, POSTCARDS } from '../config/v02Config';
 import { SKY_ISLAND } from '../config/v03Config';
 import { WEATHER_DEFS } from '../config/v03Config';
 import { VEHICLE } from '../config/vehicleConfig';
+import { FARM_LAYOUT } from '../config/v07FarmConfig';
+import type { NPCId } from '../npc/NPCTypes';
 import type { TimeOfDay, WeatherType } from '../core/types';
 import type { Engine } from '../core/Engine';
 import type { CameraRig } from '../core/CameraRig';
@@ -170,6 +172,132 @@ export class DebugApi {
 
   startCelebrationDebug = (): void => this.deps.gameplay.startHundredPercentCelebration();
 
+  // ---- v0.7 farm acceptance helpers ------------------------------------
+  teleportFarmDebug = (): string => {
+    const x = FARM_LAYOUT.entrance.x + 1.4;
+    const z = FARM_LAYOUT.entrance.z;
+    const h = this.deps.terrain.getHeight(x, z);
+    this.deps.gameplay.physics.teleport(x, h + VEHICLE.rideHeight, z, 'LAND');
+    this.deps.cameraRig.snap(this.deps.gameplay.physics.state);
+    return 'farm';
+  };
+
+  enterFarmModeDebug = (): string => {
+    this.teleportFarmDebug();
+    return this.deps.ui.enterFarmMode(true) ? 'farm-mode' : 'blocked';
+  };
+
+  exitFarmModeDebug = (): string => {
+    this.deps.ui.exitFarmMode();
+    return 'driving';
+  };
+
+  farmSleepDebug = (): string => {
+    this.deps.ui.requestFarmSleep();
+    return 'summary';
+  };
+
+  farmShopDebug = (entryId: string): string => {
+    const result = this.deps.gameplay.economy.buy(entryId);
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  farmWaterAllDebug = (): number => {
+    return this.deps.gameplay.farm.applyWeatherWatering('SUNSHOWER');
+  };
+
+  farmHarvestDebug = (): string => {
+    const farm = this.deps.gameplay.farm;
+    let harvested = 0;
+    for (const plot of farm.plots) {
+      if (plot.unlocked && plot.mature) {
+        const result = farm.harvest(plot.index);
+        if (result.ok) harvested++;
+      }
+    }
+    return `harvested:${harvested}`;
+  };
+
+  farmCoinsDebug = (coins: number): number => {
+    const economy = this.deps.gameplay.economy;
+    const delta = Math.max(0, Math.floor(coins)) - economy.coins;
+    if (delta > 0) economy.earnCoins(delta);
+    return economy.coins;
+  };
+
+  farmPlotActionDebug = (index: number, tool?: string): string => {
+    const farm = this.deps.gameplay.farm;
+    const result = farm.applyTool(
+      index,
+      (tool as Parameters<typeof farm.applyTool>[1]) ?? farm.selectedTool,
+    );
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  farmSetSeedDebug = (cropId: string): string => {
+    this.deps.gameplay.farm.setSelectedSeed(cropId as Parameters<typeof this.deps.gameplay.farm.setSelectedSeed>[0]);
+    this.deps.ui.refreshFarmHudDebug();
+    return cropId;
+  };
+
+  farmPlantDebug = (index: number, cropId: string): string => {
+    const farm = this.deps.gameplay.farm;
+    farm.setSelectedSeed(cropId as Parameters<typeof farm.setSelectedSeed>[0]);
+    const out: string[] = [];
+    if (!farm.plot(index)?.tilled) out.push(farm.till(index).message);
+    out.push(farm.plant(index).message);
+    out.push(farm.water(index).message);
+    this.deps.ui.refreshFarmHudDebug();
+    return out.join(' | ');
+  };
+
+  farmAdvanceDayDebug = (weather: WeatherType = 'CLEAR', days = 1): string => {
+    let last = this.deps.gameplay.farm.day;
+    for (let i = 0; i < Math.max(1, days); i++) {
+      const summary = this.deps.gameplay.farm.processNewDay(weather, 'natural');
+      last = summary.day;
+    }
+    this.deps.gameplay.syncFarmCargo();
+    this.deps.ui.refreshFarmHudDebug();
+    return `day:${last}`;
+  };
+
+  farmOpenShopDebug = (): string => {
+    this.deps.ui.openShop();
+    return 'shop';
+  };
+
+  farmRefreshHudDebug = (): string => {
+    this.deps.ui.refreshFarmHudDebug();
+    return 'refreshed';
+  };
+
+  farmOrderAcceptDebug = (orderId?: string): string => {
+    const economy = this.deps.gameplay.economy;
+    const result = orderId ? economy.acceptOrder(orderId) : economy.acceptFirstOrder();
+    this.deps.gameplay.syncFarmCargo();
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  farmHeartsDebug = (npcId: NPCId, hearts: number): Record<string, unknown> => {
+    const economy = this.deps.gameplay.economy;
+    economy.farm.npcHearts[npcId] = Math.max(0, Math.min(5, Math.floor(hearts)));
+    economy.grantHeartGift(npcId);
+    this.deps.ctx.save.touch();
+    return {
+      hearts: economy.heartsFor(npcId),
+      discount: economy.hasFriendDiscount,
+      vane: economy.hasWeatherVane,
+      canal: economy.hasCreekCanal,
+      spray: economy.hasRainbowSpray,
+      seeds: { ...economy.farm.seeds },
+    };
+  };
+
+  get farmMode(): boolean {
+    return this.deps.ui.farmHud.isOpen;
+  }
+
   get debugSurface(): string {
     return this.deps.gameplay.surfaceDebug;
   }
@@ -221,6 +349,33 @@ export class DebugApi {
       celebration: gameplay.celebration.getDebugSnapshot(),
       onboarding: this.deps.ui.onboarding.debugSnapshot,
       campfireTimelapse: this.deps.world.timeFlowScale > 1,
+      farm: {
+        mode: this.deps.ui.farmHud.isOpen,
+        day: gameplay.farm.day,
+        coins: gameplay.economy.coins,
+        tomorrowWeather: gameplay.farm.tomorrowWeather,
+        mature: gameplay.farm.matureCount,
+        planted: gameplay.farm.plantedCount,
+        unlocked: gameplay.farm.unlockedCount,
+        seeds: gameplay.farm.farm.seeds,
+        crops: gameplay.farm.farm.crops,
+        artisan: gameplay.farm.farm.artisan,
+        shippingBin: gameplay.farm.farm.shippingBin,
+        artisanQueue: gameplay.farm.farm.artisanQueue,
+        upgrades: gameplay.farm.farm.upgrades,
+        hearts: gameplay.farm.farm.npcHearts,
+        orders: gameplay.farm.farm.dailyOrders,
+        discoveredCrops: gameplay.farm.farm.discoveredCrops,
+        activeOrder: gameplay.economy.activeOrder,
+        hasFarmCargo: gameplay.delivery.hasFarmCargo,
+        forecastKnown: gameplay.economy.knowsForecast,
+        hasRainbowSpray: gameplay.economy.hasRainbowSpray,
+        hasCreekCanal: gameplay.economy.hasCreekCanal,
+        hasWeatherVane: gameplay.economy.hasWeatherVane,
+        discount: gameplay.economy.hasFriendDiscount,
+        shopOpen: this.deps.ui.shop.isOpen,
+        summaryOpen: this.deps.ui.dailySummary.isOpen,
+      },
       shadows: {
         quality: this.deps.ctx.save.data.quality,
         enabled: world.shadowQualityActive,
@@ -263,5 +418,22 @@ export function installDebugSurface(target: object, api: DebugApi): void {
     toggleAutopilotDebug: { value: api.toggleAutopilotDebug, configurable: true },
     cycleAutopilotRouteDebug: { value: api.cycleAutopilotRouteDebug, configurable: true },
     startCelebrationDebug: { value: api.startCelebrationDebug, configurable: true },
+    teleportFarmDebug: { value: api.teleportFarmDebug, configurable: true },
+    enterFarmModeDebug: { value: api.enterFarmModeDebug, configurable: true },
+    exitFarmModeDebug: { value: api.exitFarmModeDebug, configurable: true },
+    farmSleepDebug: { value: api.farmSleepDebug, configurable: true },
+    farmShopDebug: { value: api.farmShopDebug, configurable: true },
+    farmWaterAllDebug: { value: api.farmWaterAllDebug, configurable: true },
+    farmHarvestDebug: { value: api.farmHarvestDebug, configurable: true },
+    farmCoinsDebug: { value: api.farmCoinsDebug, configurable: true },
+    farmPlotActionDebug: { value: api.farmPlotActionDebug, configurable: true },
+    farmSetSeedDebug: { value: api.farmSetSeedDebug, configurable: true },
+    farmPlantDebug: { value: api.farmPlantDebug, configurable: true },
+    farmAdvanceDayDebug: { value: api.farmAdvanceDayDebug, configurable: true },
+    farmOpenShopDebug: { value: api.farmOpenShopDebug, configurable: true },
+    farmRefreshHudDebug: { value: api.farmRefreshHudDebug, configurable: true },
+    farmOrderAcceptDebug: { value: api.farmOrderAcceptDebug, configurable: true },
+    farmHeartsDebug: { value: api.farmHeartsDebug, configurable: true },
+    farmMode: { get: () => api.farmMode, configurable: true },
   });
 }

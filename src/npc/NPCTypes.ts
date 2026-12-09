@@ -11,6 +11,9 @@ export type DialogueAction =
   | 'CYCLE_TIME'
   | 'CYCLE_WEATHER'
   | 'RING_BELL'
+  | 'OPEN_FARM_SHOP'
+  | 'DELIVER_FARM_ORDER'
+  | 'SLEEP_TO_MORNING'
   | 'CLOSE';
 
 export interface DialogueChoice {

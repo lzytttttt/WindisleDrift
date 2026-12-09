@@ -156,6 +156,7 @@ export class SkyAndWeather {
   private weatherLampBoost = 0;
   private shadowEnabled = false;
   private shadowFocus = new THREE.Vector3();
+  private naturalDawnFlag = false;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -289,6 +290,13 @@ export class SkyAndWeather {
     return next;
   }
 
+  /** v0.7: true once per naturally-cycled sunrise (manual T presses do not count). */
+  consumeNaturalDawn(): boolean {
+    if (!this.naturalDawnFlag) return false;
+    this.naturalDawnFlag = false;
+    return true;
+  }
+
   setTime(time: TimeOfDay): void {
     if (time === this.timeOfDay) return;
     this.beginTransition(time);
@@ -309,6 +317,9 @@ export class SkyAndWeather {
       this.autoTimer += dt;
       if (this.autoTimer > PHASE_SECONDS) {
         this.autoTimer = 0;
+        const index = TIME_ORDER.indexOf(this.timeOfDay);
+        const next = TIME_ORDER[(index + 1) % TIME_ORDER.length];
+        if (next === 'DAWN') this.naturalDawnFlag = true;
         this.nextTime();
       }
     }

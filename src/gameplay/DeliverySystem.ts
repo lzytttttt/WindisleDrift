@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DELIVERY_QUESTS, type DeliveryQuest } from '../config/v02Config';
+import { CROPS, type FarmItemId } from '../config/v07FarmConfig';
 import type { EventBus } from '../core/EventBus';
 import type { VehicleState } from '../core/types';
 import { clamp } from '../core/utils';
@@ -94,6 +95,41 @@ function buildMailbag(): THREE.Group {
   return group;
 }
 
+function farmItemColor(itemId: FarmItemId): number {
+  if (itemId in CROPS) return CROPS[itemId as keyof typeof CROPS].accentColor;
+  return itemId === 'berry_jam' ? 0xd94b55 : itemId === 'mint_tea' ? 0x9fe0d2 : 0xffc451;
+}
+
+/** Roof-top farm order crate: real produce stuffed into a woven basket. */
+function buildFarmBasket(items: { itemId: FarmItemId; quantity: number }[]): THREE.Group {
+  const group = new THREE.Group();
+  const builder = new ColoredMeshBuilder();
+  builder.add(new THREE.CylinderGeometry(0.34, 0.24, 0.22, 9, 1, true), 0xb8864e, 0, 0.16, 0);
+  builder.add(new THREE.TorusGeometry(0.34, 0.028, 5, 12), 0x8c5f31, 0, 0.27, 0, Math.PI / 2, 0, 0);
+  builder.add(new THREE.TorusGeometry(0.24, 0.028, 5, 12), 0x8c5f31, 0, 0.05, 0, Math.PI / 2, 0, 0);
+  for (const item of items) {
+    const color = farmItemColor(item.itemId);
+    for (let i = 0; i < Math.min(5, item.quantity + 1); i++) {
+      const a = (i / 5) * Math.PI * 2 + item.itemId.length;
+      const r = 0.07 + (i % 3) * 0.09;
+      builder.add(
+        new THREE.SphereGeometry(0.09, 7, 5),
+        color,
+        Math.cos(a) * r,
+        0.3 + (i % 2) * 0.06,
+        Math.sin(a) * r,
+      );
+    }
+  }
+  builder.add(new THREE.BoxGeometry(0.16, 0.12, 0.02), 0xfff2d9, 0, 0.25, 0.31, 0.1, 0, 0);
+  const mesh = builder.build(material());
+  if (mesh) {
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  }
+  return group;
+}
+
 /**
  * Three-stage Wind Post chain. The cargo is a real mesh attached to the roof
  * rack; accepting and completing a quest only changes save state + visuals.
@@ -104,6 +140,7 @@ export class DeliverySystem {
   private events: EventBus;
   private save: SaveManager;
   private cargoGroup: THREE.Group | null = null;
+  private farmCargoGroup: THREE.Group | null = null;
   private petalTimer = 0;
 
   constructor(vehicle: GullVehicleModel, vfx: VehicleVFX, events: EventBus, save: SaveManager) {
@@ -185,6 +222,21 @@ export class DeliverySystem {
       this.vehicle.clearCargo();
       this.cargoGroup = null;
     }
+  }
+
+  /** v0.7: one accepted daily farm order rides in its own roof basket. */
+  setFarmCargo(items: { itemId: FarmItemId; quantity: number }[]): void {
+    this.vehicle.clearFarmCargo();
+    this.farmCargoGroup = null;
+    if (items.length === 0) return;
+    const group = buildFarmBasket(items);
+    group.name = 'FarmOrderBasket';
+    this.vehicle.attachFarmCargo(group);
+    this.farmCargoGroup = group;
+  }
+
+  get hasFarmCargo(): boolean {
+    return this.farmCargoGroup !== null;
   }
 
   update(dt: number, state: VehicleState, time: number): void {

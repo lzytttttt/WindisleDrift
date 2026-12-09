@@ -1,6 +1,7 @@
 export interface CampfireActions {
   onToggleTimeLapse: () => void;
   onCycleWeather: () => void;
+  onSleepToMorning: () => void;
   onClose: () => void;
 }
 
@@ -30,6 +31,11 @@ export class CampfireUI {
           <span class="cf-icon">🌦</span>
           <b>切换天气</b>
         </button>
+        <button type="button" class="campfire-btn" data-action="sleep">
+          <span class="cf-icon">🌙</span>
+          <b>守火待旦</b>
+          <em>跳至清晨</em>
+        </button>
         <button type="button" class="campfire-btn" data-action="close">
           <span class="cf-icon">🚗</span>
           <b>收营启程</b>
@@ -45,6 +51,10 @@ export class CampfireUI {
     (this.root.querySelector('button[data-action="weather"]') as HTMLButtonElement).addEventListener(
       'click',
       () => this.actions.onCycleWeather(),
+    );
+    (this.root.querySelector('button[data-action="sleep"]') as HTMLButtonElement).addEventListener(
+      'click',
+      () => this.actions.onSleepToMorning(),
     );
     (this.root.querySelector('button[data-action="close"]') as HTMLButtonElement).addEventListener(
       'click',
