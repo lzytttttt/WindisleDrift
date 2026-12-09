@@ -1,5 +1,6 @@
 import { CHALLENGES, DELIVERY_QUESTS, PAINTS, POSTCARDS } from '../config/v02Config';
 import { QUALITY_PRESETS, WEATHER_DEFS, WEATHER_ORDER } from '../config/v03Config';
+import { NPC_RESIDENTS, portraitUrl, V06_ART } from '../config/v06Config';
 import { TIME_ORDER } from '../config/palettes';
 import type { EventBus } from '../core/EventBus';
 import type { QualityLevel, TimeOfDay, WeatherType } from '../core/types';
@@ -31,6 +32,8 @@ export interface JournalSettingsAdapter {
   setTime(time: TimeOfDay): void;
   getWeatherAuto(): boolean;
   setWeatherAuto(enabled: boolean): void;
+  getPaperGrain(): number;
+  setPaperGrain(value: number): void;
   onReplayCelebration?: () => void;
 }
 
@@ -90,7 +93,7 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v0.5</p>
+            <p class="journal-sub">风屿晴航 · v0.6</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
@@ -160,6 +163,7 @@ export class TravelJournalUI {
     this.events.on('paint:changed', () => this.openState && this.render());
     this.events.on('shard:collected', () => this.openState && this.render());
     this.events.on('challenge:finished', () => this.openState && this.render());
+    this.events.on('npc:met', () => this.openState && this.render());
     this.events.on('weather-changed', () => this.openState && this.tab === 'settings' && this.render());
     this.events.on('time-changed', () => this.openState && this.tab === 'settings' && this.render());
     this.events.on('quality-changed', () => this.openState && this.tab === 'settings' && this.render());
@@ -248,6 +252,34 @@ export class TravelJournalUI {
       { count: 20, text: '漂移蓄力缩短至 0.9 秒', done: this.shards.totalCollected >= 20 },
       { count: 30, text: '解锁星屑光尾', done: this.shards.totalCollected >= 30 },
     ];
+    const residents = NPC_RESIDENTS.map((resident) => {
+      const met = this.save.hasMetNpc(resident.id);
+      const done = resident.questId ? this.delivery.isCompleted(resident.questId) : false;
+      const active = resident.questId ? this.delivery.isActive(resident.questId) : false;
+      const status = !met
+        ? resident.visitHint
+        : !resident.questId
+          ? '已结识 · 溪谷与浅海铁轨的旧故事'
+          : done
+            ? `委托已完成 · ${resident.questTitle}`
+            : active
+              ? `委托进行中 · ${resident.questTitle}`
+              : `已结识 · ${resident.questTitle}`;
+      return `
+        <article class="resident-card ${met ? 'met' : 'unmet'}">
+          <div class="resident-portrait">
+            <img src="${portraitUrl(resident.id)}" alt="${met ? `${resident.name} 水彩绘本立绘` : '尚未结识的岛屿居民'}" loading="lazy" decoding="async" />
+            <span class="resident-stamp">${met ? '已结识' : '???'}</span>
+          </div>
+          <div class="resident-info">
+            <span class="resident-region">${met ? resident.region : '??? · 等待一次相遇'}</span>
+            <h4>${met ? resident.name : '???'}<small>${met ? resident.role : resident.visitHint}</small></h4>
+            <p>${met ? resident.blurb : '在风屿的某个角落，还有一位居民在等风带来你的问候。'}</p>
+            <small>${status}</small>
+          </div>
+        </article>
+      `;
+    }).join('');
     this.bodyEl.innerHTML = `
       <div class="journal-grid">
         <section class="journal-block">
@@ -274,7 +306,22 @@ export class TravelJournalUI {
           <div class="journal-note">星屑散落在乡间小路的弯道、浅海铁轨尽头、雪山捷径与海峡波峰上。</div>
         </section>
       </div>
+      <section class="journal-block residents-block">
+        <div class="residents-head">
+          <h3>岛屿居民 · 晴风人物志</h3>
+          <span class="residents-count">${Math.min(this.save.data.metNpcs.length, NPC_RESIDENTS.length)} / ${NPC_RESIDENTS.length} 位已结识</span>
+        </div>
+        <p class="journal-note">按 F 与居民交谈后，水彩绘本立绘会在这里永久点亮；未拜访的居民只留下柔和剪影。</p>
+        <div class="resident-grid">${residents}</div>
+      </section>
     `;
+    for (const img of this.bodyEl.querySelectorAll<HTMLImageElement>('.resident-portrait img')) {
+      img.addEventListener(
+        'error',
+        () => img.closest('.resident-card')?.classList.add('portrait-missing'),
+        { once: true },
+      );
+    }
   }
 
   private renderPaint(): void {
@@ -369,6 +416,8 @@ export class TravelJournalUI {
     }).join('');
     const musicPct = Math.round(this.settings.getMusicVolume() * 100);
     const sfxPct = Math.round(this.settings.getSfxVolume() * 100);
+    const paperPct = Math.round(this.settings.getPaperGrain() * 100);
+    const paperMaxPct = Math.round(V06_ART.maxPaperGrain * 100);
 
     this.bodyEl.innerHTML = `
       <div class="settings-grid">
@@ -376,6 +425,14 @@ export class TravelJournalUI {
           <h3>画质预设</h3>
           <div class="quality-row">${qualityButtons}</div>
           <div class="journal-note">实时调节 pixelRatio、草地 / 花海实例数与 Bloom，无需刷新。桌面默认电影，触屏设备默认流畅或均衡。</div>
+        </section>
+        <section class="journal-block">
+          <h3>手绘水彩纸纹</h3>
+          <label class="settings-slider"><span>纸纹强度 <b class="paper-value">${paperPct}%</b></span><input type="range" min="0" max="${paperMaxPct}" step="1" value="${paperPct}" data-effect="paper" /></label>
+          <div class="settings-button-row">
+            <button type="button" class="settings-toggle ${paperPct > 0 ? 'active' : ''}" data-toggle="paper">${paperPct > 0 ? '手绘水彩纸纹 · 开' : '手绘水彩纸纹 · 关'}</button>
+          </div>
+          <div class="journal-note">全屏冷压水彩纸纹默认 9%，0% 即关闭；导出明信片时也会同步叠上一层淡雅纸肌理。</div>
         </section>
         <section class="journal-block">
           <h3>声音</h3>
@@ -431,6 +488,23 @@ export class TravelJournalUI {
     autoWeatherToggle?.addEventListener('click', () => {
       this.settings.setWeatherAuto(!this.settings.getWeatherAuto());
       this.render();
+    });
+    const paperToggle = this.bodyEl.querySelector('button[data-toggle="paper"]') as HTMLButtonElement | null;
+    paperToggle?.addEventListener('click', () => {
+      this.settings.setPaperGrain(this.settings.getPaperGrain() > 0 ? 0 : V06_ART.defaultPaperGrain);
+      this.render();
+    });
+    const paperSlider = this.bodyEl.querySelector('input[data-effect="paper"]') as HTMLInputElement | null;
+    paperSlider?.addEventListener('input', () => {
+      const value = Number(paperSlider.value) / 100;
+      this.settings.setPaperGrain(value);
+      const valueEl = this.bodyEl.querySelector('.paper-value') as HTMLElement | null;
+      if (valueEl) valueEl.textContent = `${paperSlider.value}%`;
+      const toggle = this.bodyEl.querySelector('button[data-toggle="paper"]') as HTMLButtonElement | null;
+      if (toggle) {
+        toggle.classList.toggle('active', value > 0);
+        toggle.textContent = value > 0 ? '手绘水彩纸纹 · 开' : '手绘水彩纸纹 · 关';
+      }
     });
     const musicSlider = this.bodyEl.querySelector('input[data-audio="music"]') as HTMLInputElement | null;
     musicSlider?.addEventListener('input', () => {

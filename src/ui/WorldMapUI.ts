@@ -1,11 +1,13 @@
 import { NPC_DEFS, RAILWAY_POINTS } from '../config/v02Config';
 import { THERMAL_DEFS } from '../config/v03Config';
 import { FAST_TRAVEL_SPOTS } from '../config/v04Config';
+import { portraitUrl } from '../config/v06Config';
 import { BEACONS, CREEK, ROADS, WORLD } from '../config/worldConfig';
 import type { BiomeWeights } from '../core/types';
 import { REGION_POETIC } from '../core/utils';
 import type { SaveManager } from '../utils/SaveManager';
 import { yieldFrame } from '../utils/async';
+import type { NPCId } from '../npc/NPCTypes';
 import type { TerrainSampler } from '../world/TerrainSampler';
 
 type RGB = [number, number, number];
@@ -64,6 +66,7 @@ export class WorldMapUI {
   private statusWeather: HTMLElement;
   private statusTime: HTMLElement;
   private poetic: HTMLElement;
+  private npcPreview: HTMLElement;
   private openState = false;
   private live: MapLiveState | null = null;
   private liveTimer = 0;
@@ -117,6 +120,10 @@ export class WorldMapUI {
       <div class="map-fade"></div>
     `;
     this.displayCanvas = this.root.querySelector('.worldmap-canvas') as HTMLCanvasElement;
+    this.npcPreview = document.createElement('div');
+    this.npcPreview.className = 'map-npc-preview';
+    this.npcPreview.innerHTML = '<div class="map-npc-preview-frame"><img alt="" decoding="async" /></div><b></b><span></span>';
+    (this.root.querySelector('.worldmap-stage') as HTMLElement).appendChild(this.npcPreview);
     this.playerMarker = document.createElement('div');
     this.playerMarker.className = 'map-player';
     this.playerMarker.innerHTML = '<i></i>';
@@ -151,6 +158,8 @@ export class WorldMapUI {
       el.className = 'map-npc';
       el.textContent = def.name.slice(0, 1);
       el.title = `${def.name} · ${def.subtitle}`;
+      el.addEventListener('mouseenter', () => this.showNpcPreview(def.id, def.name, def.subtitle, el));
+      el.addEventListener('mouseleave', () => this.hideNpcPreview());
       this.place(el, def.x, def.z);
       layer.appendChild(el);
     }
@@ -188,6 +197,29 @@ export class WorldMapUI {
       layer.appendChild(button);
       this.spotButtons.set(spot.id, button);
     }
+  }
+
+  /** v0.6: hovering a resident shows their watercolour portrait if met. */
+  private showNpcPreview(id: NPCId, name: string, subtitle: string, marker: HTMLElement): void {
+    const met = this.save.hasMetNpc(id);
+    const img = this.npcPreview.querySelector('img') as HTMLImageElement;
+    const url = portraitUrl(id);
+    if (img.getAttribute('src') !== url) img.src = url;
+    img.alt = met ? `${name} 水彩立绘` : '尚未结识的居民';
+    img.onerror = () => this.npcPreview.classList.add('image-missing');
+    this.npcPreview.classList.toggle('image-missing', img.complete && img.naturalWidth === 0);
+    (this.npcPreview.querySelector('b') as HTMLElement).textContent = met ? name : '???';
+    (this.npcPreview.querySelector('span') as HTMLElement).textContent = met
+      ? subtitle
+      : '在风屿的某个角落等待相遇';
+    this.npcPreview.classList.toggle('unmet', !met);
+    this.npcPreview.style.left = `${marker.offsetLeft}px`;
+    this.npcPreview.style.top = `${marker.offsetTop - 8}px`;
+    this.npcPreview.classList.add('show');
+  }
+
+  private hideNpcPreview(): void {
+    this.npcPreview.classList.remove('show');
   }
 
   private place(el: HTMLElement, x: number, z: number): void {
@@ -236,6 +268,7 @@ export class WorldMapUI {
   close(): void {
     if (!this.openState) return;
     this.openState = false;
+    this.hideNpcPreview();
     this.root.classList.remove('open');
   }
 

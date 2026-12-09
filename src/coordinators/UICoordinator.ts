@@ -20,6 +20,7 @@ import { WorldMapUI } from '../ui/WorldMapUI';
 import { CampfireUI } from '../ui/CampfireUI';
 import { OnboardingHints } from '../ui/OnboardingHints';
 import { exportPostcard } from '../utils/PostcardExporter';
+import { TextureLibrary, assetUrl } from '../utils/TextureLibrary';
 
 interface UICallbacks {
   onStartJourney: () => void;
@@ -50,6 +51,7 @@ export class UICoordinator {
   private firstFrame = true;
   private campfireTimeLapse = false;
   private settings: JournalSettingsAdapter;
+  private paperOverlay: HTMLElement | null;
 
   constructor(
     ctx: AppContext,
@@ -96,8 +98,20 @@ export class UICoordinator {
         world.weatherSystem.autoCycle = enabled;
         ctx.save.setWeatherAuto(enabled);
       },
+      getPaperGrain: () => ctx.save.data.paperGrain,
+      setPaperGrain: (value: number) => {
+        ctx.save.setPaperGrain(value);
+        this.applyPaperGrain(value);
+      },
       onReplayCelebration: () => this.gameplay.startHundredPercentCelebration(),
     };
+
+    this.paperOverlay = document.getElementById('paper-overlay');
+    if (this.paperOverlay) {
+      this.paperOverlay.style.backgroundImage =
+        `url("${assetUrl('assets/textures/watercolor_paper_grain.webp')}")`;
+    }
+    this.applyPaperGrain(ctx.save.data.paperGrain);
 
     this.journal = new TravelJournalUI(
       ctx.events,
@@ -189,6 +203,14 @@ export class UICoordinator {
     if (announce) this.hud.showHint(`画质 · ${preset.name} · ${preset.description}`, 2.8);
   }
 
+  /** v0.6: 0 % hides the paper completely, 18 % is the storybook maximum. */
+  applyPaperGrain(value: number): void {
+    const safe = Number.isFinite(value) ? value : 0.09;
+    const strength = Math.min(0.18, Math.max(0, safe));
+    this.paperOverlay?.style.setProperty('opacity', strength.toFixed(3));
+    this.paperOverlay?.classList.toggle('off', strength <= 0.001);
+  }
+
   private toggleMusic(enabled: boolean): void {
     this.ctx.music.setEnabled(enabled);
     this.ctx.save.setMusicEnabled(enabled);
@@ -268,22 +290,29 @@ export class UICoordinator {
   }
 
   private exportPostcard(): void {
-    this.ctx.engine.render();
-    const s = this.gameplay.physics.state;
-    const dataUrl = exportPostcard({
-      source: this.ctx.engine.canvasElement,
-      filter: this.photo.currentFilter,
-      region: REGION_LABEL[s.currentRegion],
-      regionPoetic: REGION_POETIC[s.currentRegion],
-      weather: WEATHER_DEFS[this.world.weatherSystem.weather].name,
-      time: TIME_LABEL[this.world.sky.timeOfDay],
-    });
-    if (!dataUrl) {
+    try {
+      this.ctx.engine.render();
+      const s = this.gameplay.physics.state;
+      const dataUrl = exportPostcard({
+        source: this.ctx.engine.canvasElement,
+        filter: this.photo.currentFilter,
+        region: REGION_LABEL[s.currentRegion],
+        regionPoetic: REGION_POETIC[s.currentRegion],
+        weather: WEATHER_DEFS[this.world.weatherSystem.weather].name,
+        time: TIME_LABEL[this.world.sky.timeOfDay],
+        paperGrain: this.ctx.save.data.paperGrain,
+        paperImage: TextureLibrary.paperImage,
+      });
+      if (!dataUrl) {
+        this.hud.showHint('明信片暂时没有印出来，请再试一次', 2.4);
+        return;
+      }
+      this.download(dataUrl, 'windisle-postcard');
+      this.hud.showHint('纪念明信片已导出 · 带着朱红邮戳寄给夏天', 3.2);
+    } catch (error) {
+      console.warn('[Windisle Drift] postcard export failed', error);
       this.hud.showHint('明信片暂时没有印出来，请再试一次', 2.4);
-      return;
     }
-    this.download(dataUrl, 'windisle-postcard');
-    this.hud.showHint('纪念明信片已导出 · 带着朱红邮戳寄给夏天', 3.2);
   }
 
   private download(dataUrl: string, prefix: string): void {

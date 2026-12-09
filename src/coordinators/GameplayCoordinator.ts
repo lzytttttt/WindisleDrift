@@ -342,8 +342,15 @@ export class GameplayCoordinator {
     };
     const pages = buildDialogue(npc.id, context);
     this.npcs.startDialogue(npc);
-    this.ui.dialogue.open(npc.name, npc.subtitle, pages, (action, payload) =>
-      this.handleDialogueAction(action, payload),
+    if (this.ctx.save.markNpcMet(npc.id)) {
+      this.ctx.events.emit('npc:met', { npcId: npc.id, npcName: npc.name });
+    }
+    this.ui.dialogue.open(
+      npc.name,
+      npc.subtitle,
+      pages,
+      (action, payload) => this.handleDialogueAction(action, payload),
+      npc.id,
     );
   }
 

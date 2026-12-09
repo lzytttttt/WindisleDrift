@@ -53,6 +53,10 @@ uniform float uSunIntensity;
 uniform float uHemiIntensity;
 uniform float uTime;
 
+uniform sampler2D uGrassTex;
+uniform sampler2D uCliffTex;
+uniform sampler2D uPaperTex;
+
 varying vec4 vBiome0;
 varying vec2 vBiome1;
 varying vec3 vWorldPos;
@@ -102,6 +106,24 @@ void main() {
   vec3 ground = mix(grass, flowerGround, smoothstep(0.18, 0.78, flowerW));
   ground = mix(ground, ground * vec3(0.82, 0.92, 0.86), valleyW * 0.35);
 
+  // v0.6 painted meadow strokes: two scales at different offsets hide tiling
+  // while the 30% modulation keeps the original four-time-of-day palette alive.
+  vec2 grassUvA = vWorldPos.xz * 0.065;
+  vec2 grassUvB = vWorldPos.xz * 0.023 + vec2(0.37, 0.71);
+  vec3 grassSample = mix(
+    texture2D(uGrassTex, grassUvA).rgb,
+    texture2D(uGrassTex, grassUvB).rgb,
+    0.42
+  );
+  vec3 grassMod = mix(
+    vec3(1.0),
+    grassSample / max(vec3(0.48, 0.62, 0.34), vec3(0.01)),
+    0.30
+  );
+  grassMod = clamp(grassMod, vec3(0.78), vec3(1.24));
+  float grassMask = clamp(meadowW + flowerW * 0.8, 0.0, 1.0) * (1.0 - snowW);
+  ground *= mix(vec3(1.0), grassMod, grassMask);
+
   vec3 sand = mix(uSandWet, uSandColor, smoothstep(-0.2, 1.7, y));
   sand *= 0.94 + edgeB * 0.11;
   ground = mix(ground, sand, sandW);
@@ -119,10 +141,25 @@ void main() {
   vec3 roadThroughSnow = mix(road, snowGround, clamp(snowW * 0.3, 0.0, 0.35));
   ground = mix(ground, roadThroughSnow, clamp(roadW * 0.94, 0.0, 1.0));
 
+  // v0.6 cold-press paper fibre on the big bright sand / snow fields
+  vec3 paperSample = texture2D(uPaperTex, vWorldPos.xz * 0.12).rgb;
+  float paperLuma = dot(paperSample, vec3(0.299, 0.587, 0.114));
+  float paperMask = clamp(sandW + snowW * 0.9, 0.0, 1.0);
+  ground *= mix(1.0, 0.90 + paperLuma * 0.20, paperMask * 0.08);
+
   // --- rock on steep faces -------------------------------------------------
   float rockW = (1.0 - smoothstep(0.56, 0.79, N.y)) * (1.0 - snowW * 0.45);
   vec3 rock = mix(uRockColor, uRockSnow, step(0.12, snowW));
   rock *= 0.88 + edgeB * 0.18;
+  // triplanar hand-painted cliff strokes (no vertical stretching on steep walls)
+  vec3 blendW = pow(abs(N), vec3(4.0));
+  blendW /= (blendW.x + blendW.y + blendW.z + 0.0001);
+  float cliffScale = 0.09;
+  vec3 cliffSample =
+    texture2D(uCliffTex, vWorldPos.yz * cliffScale).rgb * blendW.x +
+    texture2D(uCliffTex, vWorldPos.xz * cliffScale).rgb * blendW.y +
+    texture2D(uCliffTex, vWorldPos.xy * cliffScale).rgb * blendW.z;
+  rock = mix(rock, cliffSample, 0.55);
   ground = mix(ground, rock, rockW * 0.88);
 
   // wet sand / silt at the waterline

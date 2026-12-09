@@ -24,6 +24,7 @@ import { CompanionAnimals } from '../world/CompanionAnimals';
 import { ContactShadowSystem } from '../world/ContactShadowSystem';
 import { ShadowCasterSystem } from '../world/ShadowCasterSystem';
 import { GodRaySystem } from '../world/GodRaySystem';
+import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { GullVehicleModel } from '../vehicle/GullVehicleModel';
 import type { VehicleVFX } from '../vehicle/VehicleVFX';
@@ -56,6 +57,8 @@ export class WorldCoordinator {
   contactShadows!: ContactShadowSystem;
   shadowCasters!: ShadowCasterSystem;
   godRays!: GodRaySystem;
+  /** v0.6 shared painted textures; neutral fallbacks until the async load lands. */
+  artTextures: LoadedArtTextures = TextureLibrary.textures;
   /** Set to 12 while the campfire time-lapse capsule is active. */
   timeFlowScale = 1;
 
@@ -65,12 +68,17 @@ export class WorldCoordinator {
     this.ctx = ctx;
   }
 
+  /** v0.6: hand the four shared WebP maps to terrain and architecture. */
+  setArtTextures(textures: LoadedArtTextures | null | undefined): void {
+    if (textures) this.artTextures = textures;
+  }
+
   /** Stage 1: the single analytic terrain truth + sky and ocean. */
   async buildBase(onProgress: (t: number) => void): Promise<void> {
     const { engine } = this.ctx;
     this.terrain = await TerrainSampler.create(engine.renderer, (t) => onProgress(t * 0.9));
     this.sky = new SkyAndWeather(engine.scene);
-    this.terrainMesh = new TerrainMeshBuilder(engine.scene, this.terrain);
+    this.terrainMesh = new TerrainMeshBuilder(engine.scene, this.terrain, this.artTextures);
     this.ocean = new OceanAndCreekSystem(engine.scene, this.terrain, this.water);
     onProgress(1);
   }
@@ -89,13 +97,20 @@ export class WorldCoordinator {
   /** Stage 3: the built world — landmarks, story props and the sea tram. */
   buildArchitecture(physics: AmphibiousPhysics): void {
     const { engine, events } = this.ctx;
-    this.landmarks = new LandmarksBuilder(engine.scene, this.terrain, this.water, physics);
+    this.landmarks = new LandmarksBuilder(
+      engine.scene,
+      this.terrain,
+      this.water,
+      physics,
+      this.artTextures,
+    );
     this.sceneDetails = new SceneDetailsBuilder(
       engine.scene,
       this.terrain,
       this.water,
       physics,
       events,
+      this.artTextures,
     );
     this.tram = new SeaTramSystem(engine.scene, events, physics);
     this.godRays = new GodRaySystem(engine.scene, this.terrain);

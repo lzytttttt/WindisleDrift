@@ -27,7 +27,7 @@ export class TitleScreen {
         ${hasSave ? '<button type="button" class="title-restart">重新开始旅程</button>' : ''}
       </div>
       <div class="title-foot">
-        <span>海陆空三栖漫游 · 手绘海图 · 篝火露营 · 明信片胶片</span>
+        <span>海陆空三栖漫游 · 手绘水粉 · 绘本居民 · 篝火露营 · 明信片</span>
         <span class="title-keys">WASD 驾驶 / Tab 地图 / B 露营 / U 巡游</span>
       </div>
     `;

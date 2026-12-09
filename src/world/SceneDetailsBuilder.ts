@@ -28,6 +28,7 @@ import {
   makeSignpostTexture,
   makeStationTimetableTexture,
 } from '../utils/ProceduralSignTexture';
+import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { TerrainSampler } from './TerrainSampler';
 import type { WaterSampler } from './WaterSampler';
@@ -50,7 +51,6 @@ function softTexture(): THREE.Texture {
 
 const WOOD = 0x8b5e3c;
 const WOOD_DARK = 0x62432c;
-const PLANK = 0xc49a68;
 const RED = 0xd9534f;
 const STONE = 0x909a99;
 const STONE_DARK = 0x697575;
@@ -59,6 +59,14 @@ const SNOW = 0xfbfdff;
 const BRASS = 0xd9a74a;
 const HAY = 0xd8ab4e;
 const METAL = 0x3a4348;
+
+// v0.6 near-white vertex tints: the painted WebP supplies the grain, the tint
+// only keeps the original warm/cool grouping of each prop.
+const PAINT_WOOD = 0xead6b6;
+const PAINT_WOOD_DARK = 0xc9ab86;
+const PAINT_WOOD_LIGHT = 0xf7ead2;
+const PAINT_STONE = 0xdad5c9;
+const PAINT_STONE_DARK = 0xb9b3a7;
 
 interface LilyData {
   baseX: number;
@@ -89,6 +97,10 @@ export class SceneDetailsBuilder {
   private staticBuilder = new ColoredMeshBuilder();
   private glowBuilder = new ColoredMeshBuilder();
   private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 });
+  private woodMat: THREE.MeshToonMaterial;
+  private stoneMat: THREE.MeshToonMaterial;
+  private woodBuilder = new ColoredMeshBuilder();
+  private stoneBuilder = new ColoredMeshBuilder();
 
   private waterfallUniforms!: Record<string, THREE.IUniform>;
   private waterfallMesh: THREE.Mesh | null = null;
@@ -128,11 +140,16 @@ export class SceneDetailsBuilder {
     water: WaterSampler,
     physics: AmphibiousPhysics,
     events: EventBus,
+    art: LoadedArtTextures = TextureLibrary.textures,
   ) {
     this.terrain = terrain;
     this.water = water;
     this.physics = physics;
     this.events = events;
+    this.woodMat = makeToonVertexMaterial(this.gradient);
+    this.woodMat.map = art.paintedWood;
+    this.stoneMat = makeToonVertexMaterial(this.gradient);
+    this.stoneMat.map = art.paintedCliff;
 
     this.buildStationDetails();
     this.buildFences();
@@ -154,6 +171,18 @@ export class SceneDetailsBuilder {
       glowMesh.frustumCulled = false;
       this.group.add(glowMesh);
     }
+    const woodMesh = this.woodBuilder.build(this.woodMat);
+    if (woodMesh) {
+      woodMesh.name = 'SceneDetailsPaintedWood';
+      woodMesh.frustumCulled = false;
+      this.group.add(woodMesh);
+    }
+    const stoneMesh = this.stoneBuilder.build(this.stoneMat);
+    if (stoneMesh) {
+      stoneMesh.name = 'SceneDetailsPaintedStone';
+      stoneMesh.frustumCulled = false;
+      this.group.add(stoneMesh);
+    }
 
     scene.add(this.group);
   }
@@ -172,6 +201,52 @@ export class SceneDetailsBuilder {
     rz = 0,
   ): void {
     this.staticBuilder.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
+  }
+
+  private woodBox(
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    color = PAINT_WOOD,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ): void {
+    this.woodBuilder.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
+  }
+
+  private woodCyl(
+    rt: number,
+    rb: number,
+    h: number,
+    seg: number,
+    x: number,
+    y: number,
+    z: number,
+    color = PAINT_WOOD_DARK,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ): void {
+    this.woodBuilder.add(new THREE.CylinderGeometry(rt, rb, h, seg), color, x, y, z, rx, ry, rz);
+  }
+
+  private stoneBox(
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    color = PAINT_STONE,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ): void {
+    this.stoneBuilder.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
   }
 
   private cyl(
@@ -296,7 +371,7 @@ export class SceneDetailsBuilder {
 
     // small stone steps down to the meadow
     for (let i = 0; i < 3; i++) {
-      this.box(STONE, 1.7, 0.16, 0.52, 0.8 + i * 0.12, stationY - 0.05 - i * 0.1, 8.2 + i * 0.55);
+      this.stoneBox(1.7, 0.16, 0.52, 0.8 + i * 0.12, stationY - 0.05 - i * 0.1, 8.2 + i * 0.55);
     }
 
     // luminous envelope above the postbox (shown during the sea-reply chain)
@@ -328,7 +403,7 @@ export class SceneDetailsBuilder {
       const z = p.z + nz * 2.7;
       const y = this.terrain.getHeight(x, z);
       spaced.push({ x, z, y });
-      this.box(WOOD_DARK, 0.11, 0.92, 0.11, x, y + 0.44, z);
+      this.woodBox(0.11, 0.92, 0.11, x, y + 0.44, z, PAINT_WOOD_DARK);
     }
     for (let i = 0; i < spaced.length - 1; i++) {
       const a = spaced[i];
@@ -340,7 +415,7 @@ export class SceneDetailsBuilder {
       const y1 = (a.y + b.y) * 0.5 + 0.36;
       const y2 = (a.y + b.y) * 0.5 + 0.68;
       for (const y of [y1, y2]) {
-        this.box(WOOD, 0.055, 0.055, len, (a.x + b.x) * 0.5, y, (a.z + b.z) * 0.5, 0, yaw, 0);
+        this.woodBox(0.055, 0.055, len, (a.x + b.x) * 0.5, y, (a.z + b.z) * 0.5, PAINT_WOOD, 0, yaw, 0);
       }
     }
     // second shorter run on the west side of the station
@@ -348,14 +423,14 @@ export class SceneDetailsBuilder {
       const x = -7.5 - i * 1.35;
       const z = 9.5 + Math.sin(i * 0.6) * 1.2;
       const y = this.terrain.getHeight(x, z);
-      this.box(WOOD_DARK, 0.1, 0.78, 0.1, x, y + 0.38, z);
+      this.woodBox(0.1, 0.78, 0.1, x, y + 0.38, z, PAINT_WOOD_DARK);
       if (i > 0) {
         const prevX = -7.5 - (i - 1) * 1.35;
         const prevZ = 9.5 + Math.sin((i - 1) * 0.6) * 1.2;
         const prevY = this.terrain.getHeight(prevX, prevZ);
         const dx = x - prevX;
         const dz = z - prevZ;
-        this.box(WOOD, 0.05, 0.05, Math.hypot(dx, dz), (x + prevX) * 0.5, (y + prevY) * 0.5 + 0.56, (z + prevZ) * 0.5, 0, Math.atan2(dx, dz), 0);
+        this.woodBox(0.05, 0.05, Math.hypot(dx, dz), (x + prevX) * 0.5, (y + prevY) * 0.5 + 0.56, (z + prevZ) * 0.5, PAINT_WOOD, 0, Math.atan2(dx, dz), 0);
       }
     }
   }
@@ -383,8 +458,8 @@ export class SceneDetailsBuilder {
       if (ground < 0.15) continue;
       const tiltX = (this.rng() - 0.5) * 0.105;
       const tiltZ = (this.rng() - 0.5) * 0.105;
-      this.cyl(WOOD_DARK, 0.11, 0.15, 7.4, 7, x, ground + 3.55, z, tiltX, 0, tiltZ);
-      this.box(WOOD_DARK, 1.55, 0.12, 0.12, x, ground + 6.55, z, 0, Math.atan2(-p.tx, -p.tz), 0);
+      this.woodCyl(0.11, 0.15, 7.4, 7, x, ground + 3.55, z, PAINT_WOOD_DARK, tiltX, 0, tiltZ);
+      this.woodBox(1.55, 0.12, 0.12, x, ground + 6.55, z, PAINT_WOOD_DARK, 0, Math.atan2(-p.tx, -p.tz), 0);
       this.cyl(0xd8d3c4, 0.055, 0.07, 0.2, 6, x + p.tz * 0.62, ground + 6.72, z - p.tx * 0.62);
       this.cyl(0xd8d3c4, 0.055, 0.07, 0.2, 6, x - p.tz * 0.62, ground + 6.72, z + p.tx * 0.62);
       this.physics.addObstacle(x, z, 0.28);
@@ -678,17 +753,17 @@ export class SceneDetailsBuilder {
     const wheelGround = this.terrain.getHeight(wheelX, wheelZ);
     const wheelWater = this.water.getSurface(wheelX, wheelZ, 0);
     const wheelY = Math.max(wheelGround, wheelWater) + 1.55;
-    this.cyl(WOOD_DARK, 0.12, 0.16, 2.1, 6, wheelX - 0.75, wheelGround + 0.9, wheelZ - 0.65);
-    this.cyl(WOOD_DARK, 0.12, 0.16, 2.1, 6, wheelX + 0.75, wheelGround + 0.9, wheelZ - 0.65);
-    this.box(WOOD_DARK, 1.8, 0.14, 0.14, wheelX, wheelY, wheelZ - 0.65);
+    this.woodCyl(0.12, 0.16, 2.1, 6, wheelX - 0.75, wheelGround + 0.9, wheelZ - 0.65, PAINT_WOOD_DARK);
+    this.woodCyl(0.12, 0.16, 2.1, 6, wheelX + 0.75, wheelGround + 0.9, wheelZ - 0.65, PAINT_WOOD_DARK);
+    this.woodBox(1.8, 0.14, 0.14, wheelX, wheelY, wheelZ - 0.65, PAINT_WOOD_DARK);
     const wheelBuilder = new ColoredMeshBuilder();
-    wheelBuilder.add(new THREE.TorusGeometry(1.45, 0.1, 6, 24), WOOD, 0, 0, 0);
-    wheelBuilder.add(new THREE.TorusGeometry(1.45, 0.1, 6, 24), WOOD_DARK, 0, 0, 0, 0, 0, 0, 0.55, 0.55, 1);
+    wheelBuilder.add(new THREE.TorusGeometry(1.45, 0.1, 6, 24), PAINT_WOOD, 0, 0, 0);
+    wheelBuilder.add(new THREE.TorusGeometry(1.45, 0.1, 6, 24), PAINT_WOOD_DARK, 0, 0, 0, 0, 0, 0, 0.55, 0.55, 1);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       wheelBuilder.add(
         new THREE.BoxGeometry(0.09, 2.8, 0.09),
-        PLANK,
+        PAINT_WOOD_LIGHT,
         0,
         0,
         0,
@@ -698,7 +773,7 @@ export class SceneDetailsBuilder {
       );
       wheelBuilder.add(
         new THREE.BoxGeometry(0.62, 0.24, 0.08),
-        WOOD_DARK,
+        PAINT_WOOD_DARK,
         Math.sin(a) * 1.45,
         Math.cos(a) * 1.45,
         0,
@@ -709,7 +784,7 @@ export class SceneDetailsBuilder {
     }
     const wheelGeo = wheelBuilder.buildGeometry();
     if (wheelGeo) {
-      const wheelMesh = new THREE.Mesh(wheelGeo, this.vertexMat);
+      const wheelMesh = new THREE.Mesh(wheelGeo, this.woodMat);
       wheelMesh.frustumCulled = false;
       const outer = new THREE.Group();
       outer.position.set(wheelX, wheelY, wheelZ - 0.62);
@@ -779,10 +854,10 @@ export class SceneDetailsBuilder {
 
     // mossy stone lanterns along the ruined arch
     const lanternBuilder = new ColoredMeshBuilder();
-    lanternBuilder.add(new THREE.CylinderGeometry(0.22, 0.3, 0.16, 6), STONE_DARK, 0, 0.08, 0);
-    lanternBuilder.add(new THREE.CylinderGeometry(0.09, 0.11, 0.55, 6), STONE, 0, 0.43, 0);
-    lanternBuilder.add(new THREE.BoxGeometry(0.36, 0.32, 0.36), STONE_DARK, 0, 0.82, 0);
-    lanternBuilder.add(new THREE.ConeGeometry(0.33, 0.22, 4), STONE, 0, 1.06, 0);
+    lanternBuilder.add(new THREE.CylinderGeometry(0.22, 0.3, 0.16, 6), PAINT_STONE_DARK, 0, 0.08, 0);
+    lanternBuilder.add(new THREE.CylinderGeometry(0.09, 0.11, 0.55, 6), PAINT_STONE, 0, 0.43, 0);
+    lanternBuilder.add(new THREE.BoxGeometry(0.36, 0.32, 0.36), PAINT_STONE_DARK, 0, 0.82, 0);
+    lanternBuilder.add(new THREE.ConeGeometry(0.33, 0.22, 4), PAINT_STONE, 0, 1.06, 0);
     lanternBuilder.add(new THREE.SphereGeometry(0.12, 6, 4), MOSS, 0.15, 0.65, 0.13, 1, 0.6, 1);
     const lanternGeo = lanternBuilder.buildGeometry();
     const lanternSpots = [
@@ -794,7 +869,7 @@ export class SceneDetailsBuilder {
       [-85.4, 9.0],
     ];
     if (lanternGeo) {
-      const lanterns = new THREE.InstancedMesh(lanternGeo, this.vertexMat, lanternSpots.length);
+      const lanterns = new THREE.InstancedMesh(lanternGeo, this.stoneMat, lanternSpots.length);
       lanterns.frustumCulled = false;
       lanternSpots.forEach(([x, z], i) => {
         const y = this.terrain.getHeight(x, z);
@@ -851,15 +926,15 @@ export class SceneDetailsBuilder {
       groundMax = Math.max(groundMax, this.terrain.getHeight(hx + ox, hz + oz));
     }
     const hy = groundMax + 0.3;
-    this.box(STONE, 4.9, 4.0, 3.8, hx, hy - 1.75, hz);
-    this.box(STONE, 4.8, 0.55, 3.6, hx, hy + 0.15, hz);
-    this.box(WOOD_DARK, 4.2, 2.4, 3.1, hx, hy + 1.55, hz);
+    this.stoneBox(4.9, 4.0, 3.8, hx, hy - 1.75, hz);
+    this.stoneBox(4.8, 0.55, 3.6, hx, hy + 0.15, hz);
+    this.woodBox(4.2, 2.4, 3.1, hx, hy + 1.55, hz, PAINT_WOOD_DARK);
     this.box(SNOW, 5.0, 0.24, 2.0, hx, hy + 3.05, hz - 0.85, 0.52, 0, 0);
     this.box(SNOW, 5.0, 0.24, 2.0, hx, hy + 3.05, hz + 0.85, -0.52, 0, 0);
-    this.box(WOOD_DARK, 0.95, 1.6, 0.1, hx - 0.7, hy + 1.15, hz + 1.58);
+    this.woodBox(0.95, 1.6, 0.1, hx - 0.7, hy + 1.15, hz + 1.58, PAINT_WOOD_DARK);
     this.glowBox(0.9, 0.66, 0.06, hx + 0.9, hy + 1.95, hz + 1.58);
-    this.box(WOOD_DARK, 0.94, 0.7, 0.05, hx + 0.9, hy + 1.95, hz + 1.55);
-    this.box(STONE_DARK, 0.62, 1.25, 0.62, hx + 1.55, hy + 3.0, hz - 0.45);
+    this.woodBox(0.94, 0.7, 0.05, hx + 0.9, hy + 1.95, hz + 1.55, PAINT_WOOD_DARK);
+    this.stoneBox(0.62, 1.25, 0.62, hx + 1.55, hy + 3.0, hz - 0.45, PAINT_STONE_DARK);
     // icicles along the eaves
     for (let i = 0; i < 7; i++) {
       const ix = hx - 2.2 + i * 0.72;
@@ -954,7 +1029,7 @@ export class SceneDetailsBuilder {
       const p = curve.getPointAt(t);
       const tangent = curve.getTangentAt(t);
       const yaw = Math.atan2(tangent.x, tangent.z);
-      this.box(0x6a4d39, 0.36, 0.12, 2.35, p.x, -0.15, p.z, 0, yaw, 0);
+      this.woodBox(0.36, 0.12, 2.35, p.x, -0.15, p.z, PAINT_WOOD, 0, yaw, 0);
     }
 
     for (const side of [-1, 1]) {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD } from '../config/worldConfig';
 import type { AtmosphereState } from '../core/Atmosphere';
 import { terrainFragmentShader, terrainVertexShader } from '../shaders/terrainBiomeShader';
+import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import type { TerrainSampler } from './TerrainSampler';
 import type { BiomeWeights } from '../core/types';
 
@@ -14,7 +15,7 @@ export class TerrainMeshBuilder {
   readonly uniforms: Record<string, THREE.IUniform>;
   private tmpBiome: BiomeWeights = { sand: 0, meadow: 0, flowerSea: 0, valley: 0, snow: 0, road: 0 };
 
-  constructor(scene: THREE.Scene, terrain: TerrainSampler) {
+  constructor(scene: THREE.Scene, terrain: TerrainSampler, art: LoadedArtTextures = TextureLibrary.textures) {
     const size = WORLD.radius * 2;
     const geometry = new THREE.PlaneGeometry(size, size, WORLD.segments, WORLD.segments);
     geometry.rotateX(-Math.PI / 2);
@@ -63,11 +64,19 @@ export class TerrainMeshBuilder {
       uSunIntensity: { value: 3.0 },
       uHemiIntensity: { value: 1.55 },
       uTime: { value: 0 },
+      uGrassTex: { value: art.paintedGrass },
+      uCliffTex: { value: art.paintedCliff },
+      uPaperTex: { value: art.paperGrain },
     };
     this.uniforms = THREE.UniformsUtils.merge([
       THREE.UniformsLib.lights,
       customUniforms,
     ]) as Record<string, THREE.IUniform>;
+    // UniformsUtils.merge() clones Three objects; restore the shared singleton
+    // texture references so the four WebP sources are uploaded exactly once.
+    this.uniforms.uGrassTex = { value: art.paintedGrass };
+    this.uniforms.uCliffTex = { value: art.paintedCliff };
+    this.uniforms.uPaperTex = { value: art.paperGrain };
 
     const material = new THREE.ShaderMaterial({
       vertexShader: terrainVertexShader,

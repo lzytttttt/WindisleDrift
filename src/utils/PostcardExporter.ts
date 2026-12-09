@@ -7,6 +7,9 @@ export interface PostcardExportOptions {
   regionPoetic: string;
   weather: string;
   time: string;
+  /** v0.6: 0..0.18 cold-press paper strength, mirrored from the journal setting. */
+  paperGrain?: number;
+  paperImage?: HTMLImageElement | null;
 }
 
 function roundRect(
@@ -40,6 +43,37 @@ function fitCover(
   const dw = sw * scale;
   const dh = sh * scale;
   ctx.drawImage(source, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+function paintPaperGrain(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  strength: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  if (!image.complete || image.naturalWidth === 0 || !Number.isFinite(strength) || strength <= 0) {
+    return;
+  }
+  try {
+    const pattern = ctx.createPattern(image, 'repeat');
+    if (!pattern) return;
+    if (typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
+      const tile = 512 / image.naturalWidth;
+      pattern.setTransform(new DOMMatrix([tile, 0, 0, tile, 0, 0]));
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = Math.min(0.18, strength);
+    ctx.fillStyle = pattern;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+  } catch (error) {
+    // Paper grain is decorative: never let it break the postcard export.
+    console.warn('[Windisle Drift] paper grain overlay skipped', error);
+  }
 }
 
 /**
@@ -230,6 +264,11 @@ export function exportPostcard(options: PostcardExportOptions): string {
   ctx.lineWidth = 2;
   roundRect(ctx, 38, 38, width - 76, height - 76, 10);
   ctx.stroke();
+
+  // v0.6: a whisper of cold-press watercolour paper over the whole print
+  if (options.paperImage && (options.paperGrain ?? 0) > 0) {
+    paintPaperGrain(ctx, options.paperImage, (options.paperGrain ?? 0) * 0.72, 0, 0, width, height);
+  }
 
   return canvas.toDataURL('image/png');
 }

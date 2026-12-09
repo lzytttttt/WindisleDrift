@@ -7,6 +7,7 @@ import { InputManager } from './core/InputManager';
 import { SoundscapeEngine } from './audio/SoundscapeEngine';
 import { MusicGenerator } from './audio/MusicGenerator';
 import { SaveManager } from './utils/SaveManager';
+import { TextureLibrary } from './utils/TextureLibrary';
 import { yieldFrame, reportBootProgress } from './utils/async';
 import { WorldCoordinator } from './coordinators/WorldCoordinator';
 import { GameplayCoordinator } from './coordinators/GameplayCoordinator';
@@ -78,6 +79,13 @@ export class App {
     reportBootProgress(6, '正在铺开风屿的晨雾…');
     this.world = new WorldCoordinator(ctx);
     await yieldFrame();
+    reportBootProgress(9, '展开手绘草地、岩壁与冷压纸纹理…');
+    try {
+      this.world.setArtTextures(await TextureLibrary.load(ctx.engine.renderer));
+    } catch (error) {
+      // Textures are cosmetic: the world must still boot on the neutral fallbacks.
+      console.warn('[Windisle Drift] painted textures unavailable, using fallbacks', error);
+    }
     reportBootProgress(12, '勾勒晴风列岛与雪山轮廓…');
     await this.world.buildBase((t) => reportBootProgress(12 + t * 14, '勾勒晴风列岛与雪山轮廓…'));
 
@@ -142,7 +150,7 @@ export class App {
     );
     (window as unknown as { __bootMs: number }).__bootMs = bootMs;
     console.info(
-      `[boot] v0.5 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
+      `[boot] v0.6 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
     );
   }
 

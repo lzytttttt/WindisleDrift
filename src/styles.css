@@ -732,7 +732,25 @@ body {
     radial-gradient(ellipse at 50% 78%, rgba(255, 243, 214, 0.7), transparent 58%),
     linear-gradient(180deg, #9ed8f2 0%, #cdeef1 46%, #ffe4c8 100%);
   color: #3c524b;
+  overflow: hidden;
   transition: opacity 1s ease, visibility 1s ease;
+}
+
+#loading-screen > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* v0.6 key art: soft blurred panorama under a warm paper scrim. */
+#loading-screen::after {
+  content: '';
+  position: absolute;
+  inset: -28px;
+  background: var(--key-art, linear-gradient(180deg, #9ed8f2, #ffe4c8)) center / cover no-repeat;
+  filter: blur(3px) saturate(1.06);
+  transform: scale(1.05);
+  opacity: 0.94;
+  z-index: 0;
 }
 
 #loading-screen::before {
@@ -740,9 +758,10 @@ body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse at 18% 30%, rgba(255, 255, 255, 0.4), transparent 30%),
-    radial-gradient(ellipse at 82% 22%, rgba(255, 255, 255, 0.3), transparent 26%);
+    radial-gradient(ellipse at 50% 74%, rgba(255, 248, 230, 0.72), transparent 62%),
+    linear-gradient(180deg, rgba(137, 199, 228, 0.42), rgba(205, 238, 241, 0.34) 46%, rgba(255, 228, 200, 0.58));
   pointer-events: none;
+  z-index: 1;
 }
 
 #loading-screen.hide {
@@ -790,13 +809,17 @@ body {
   letter-spacing: 0.34em;
   margin-left: 0.34em;
   color: #3a5049;
-  text-shadow: 0 2px 20px rgba(255, 255, 255, 0.55);
+  text-shadow:
+    0 2px 26px rgba(255, 255, 255, 0.82),
+    0 1px 3px rgba(255, 255, 255, 0.9);
 }
 
 .loading-sub {
   font-size: 10px;
   letter-spacing: 0.3em;
-  opacity: 0.58;
+  color: #365049;
+  opacity: 0.72;
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.85);
 }
 
 .loading-track {
@@ -821,16 +844,20 @@ body {
   font-family: var(--serif);
   font-size: 10px;
   letter-spacing: 0.2em;
-  opacity: 0.5;
+  color: #3f544d;
+  opacity: 0.7;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
 }
 
 .loading-version {
   position: absolute;
   bottom: 28px;
   font-family: var(--serif);
-  font-size: 8px;
-  letter-spacing: 0.32em;
-  opacity: 0.36;
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  color: #3f544d;
+  opacity: 0.62;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, 0.85);
 }
 
 /* ------------------------------------------------------------ lil-gui */
@@ -3196,5 +3223,342 @@ body.touch-device .hud-right {
   }
   .replay-celebration {
     margin-left: auto;
+  }
+}
+
+/* ------------------------------------------------------------------ v0.6 */
+.watercolor-paper-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background-size: 512px 512px;
+  background-repeat: repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.09;
+  transition: opacity 0.4s ease;
+}
+
+.watercolor-paper-overlay.off {
+  opacity: 0 !important;
+}
+
+/* Painted storybook portrait tucked into the dialogue card */
+.storybook-card.has-portrait {
+  padding-left: 154px;
+}
+
+.storybook-portrait {
+  position: absolute;
+  left: 18px;
+  top: -18px;
+  width: 108px;
+  height: 108px;
+  border-radius: 14px;
+  border: 3px solid #e5d4b3;
+  box-shadow: 0 4px 12px rgba(60, 45, 30, 0.16);
+  overflow: hidden;
+  background: #f3e8d4;
+  transform: rotate(-1.6deg);
+  transform-origin: 50% 92%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.storybook-card.has-portrait .storybook-portrait {
+  opacity: 1;
+}
+
+.storybook-card.portrait-missing {
+  padding-left: 30px;
+}
+
+.storybook-card.portrait-missing .storybook-portrait {
+  display: none;
+}
+
+.storybook-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.storybook-portrait::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 248, 230, 0.62);
+  box-shadow: inset 0 0 18px rgba(255, 244, 220, 0.24);
+}
+
+.storybook-portrait.emote-bounce {
+  animation: portraitBounce 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes portraitBounce {
+  0% { transform: translateY(0) rotate(-1.6deg) scale(1); }
+  35% { transform: translateY(-7px) rotate(0.6deg) scale(1.07); }
+  68% { transform: translateY(2px) rotate(-2.2deg) scale(0.985); }
+  100% { transform: translateY(0) rotate(-1.6deg) scale(1); }
+}
+
+/* Journal residents */
+.residents-block {
+  margin-top: 14px;
+}
+
+.residents-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.residents-head h3 {
+  margin: 0;
+}
+
+.residents-count {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #a38562;
+}
+
+.resident-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+  gap: 11px;
+  margin-top: 12px;
+}
+
+.resident-card {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(123, 94, 60, 0.18);
+  background: linear-gradient(160deg, rgba(255, 252, 244, 0.88), rgba(249, 239, 218, 0.68));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.42);
+}
+
+.resident-portrait {
+  position: relative;
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
+  border-radius: 12px;
+  border: 2px solid #e5d4b3;
+  box-shadow: 0 4px 10px rgba(60, 45, 30, 0.14);
+  overflow: hidden;
+  background: rgba(238, 226, 205, 0.7);
+}
+
+.resident-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: filter 0.45s ease, opacity 0.45s ease, transform 0.45s ease;
+}
+
+.resident-card.unmet .resident-portrait img {
+  filter: grayscale(1) contrast(0.8) brightness(1.12);
+  opacity: 0.5;
+  transform: scale(1.02);
+}
+
+.resident-card.portrait-missing .resident-portrait {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, rgba(239, 226, 203, 0.9), rgba(226, 209, 181, 0.75));
+}
+
+.resident-card.portrait-missing .resident-portrait img {
+  display: none;
+}
+
+.resident-card.portrait-missing .resident-portrait::before {
+  content: '✦';
+  font-family: var(--serif);
+  font-size: 22px;
+  color: #c2a276;
+  opacity: 0.8;
+}
+
+.resident-stamp {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 2px 5px;
+  border-radius: 7px;
+  background: rgba(255, 248, 230, 0.88);
+  color: #a05a3f;
+  font-size: 7px;
+  letter-spacing: 0.08em;
+}
+
+.resident-card.unmet .resident-stamp {
+  background: rgba(245, 238, 224, 0.72);
+  color: #9a8368;
+}
+
+.resident-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.resident-region {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: #a38562;
+}
+
+.resident-info h4 {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: #6b4a31;
+}
+
+.resident-info h4 small {
+  font-family: var(--sans);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: #a38562;
+}
+
+.resident-info p {
+  margin: 2px 0;
+  font-size: 9px;
+  line-height: 1.7;
+  letter-spacing: 0.03em;
+  color: #74604a;
+}
+
+.resident-info > small {
+  margin-top: auto;
+  font-size: 8px;
+  letter-spacing: 0.07em;
+  color: #8c6c4c;
+}
+
+/* Hovering resident marker on the painted chart */
+.map-npc {
+  pointer-events: auto;
+  cursor: help;
+}
+
+.map-npc-preview {
+  position: absolute;
+  z-index: 20;
+  transform: translate(-50%, -100%) scale(0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px 7px;
+  border-radius: 13px;
+  border: 1px solid rgba(160, 124, 78, 0.38);
+  background: linear-gradient(170deg, rgba(255, 251, 240, 0.97), rgba(247, 235, 212, 0.96));
+  box-shadow: 0 8px 22px rgba(54, 38, 22, 0.24);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+
+.map-npc-preview.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -100%) scale(1);
+}
+
+.map-npc-preview-frame {
+  width: 62px;
+  height: 62px;
+  border-radius: 10px;
+  border: 2px solid #e5d4b3;
+  overflow: hidden;
+  background: #efe2ca;
+}
+
+.map-npc-preview-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.map-npc-preview.unmet .map-npc-preview-frame img {
+  filter: grayscale(1) contrast(0.82) brightness(1.1);
+  opacity: 0.55;
+}
+
+.map-npc-preview.image-missing .map-npc-preview-frame {
+  display: grid;
+  place-items: center;
+}
+
+.map-npc-preview.image-missing .map-npc-preview-frame img {
+  display: none;
+}
+
+.map-npc-preview.image-missing .map-npc-preview-frame::before {
+  content: '✦';
+  font-family: var(--serif);
+  font-size: 20px;
+  color: #c2a276;
+  opacity: 0.8;
+}
+
+.map-npc-preview b {
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: #6b4a31;
+}
+
+.map-npc-preview span {
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  color: #a38562;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .storybook-card.has-portrait {
+    padding-left: 112px;
+  }
+  .storybook-portrait {
+    width: 76px;
+    height: 76px;
+    left: 14px;
+    top: -12px;
+    border-width: 2px;
+    border-radius: 12px;
+  }
+  .storybook-card.portrait-missing {
+    padding-left: 30px;
+  }
+  .resident-grid {
+    grid-template-columns: 1fr;
+  }
+  .resident-portrait {
+    flex-basis: 68px;
+    width: 68px;
+    height: 68px;
   }
 }

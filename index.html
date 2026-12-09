@@ -4,13 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#b8e6ff" />
-    <meta name="description" content="《风屿晴航》Windisle Drift v0.5 · 一段海陆空三栖的吉卜力风开放世界漫游：活态篝火延时日落、跨海智能巡游、晴风探索度庆典、浅海焦散、手绘海图、明信片滤镜与生成式配乐。" />
+    <meta name="description" content="《风屿晴航》Windisle Drift v0.6 · 一段海陆空三栖的吉卜力风开放世界漫游：男鹿和雄手绘水粉地形、全屏冷压水彩纸纹、五位居民绘本立绘、活态篝火延时日落、跨海智能巡游与生成式配乐。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="风屿晴航 · Windisle Drift" />
+    <meta property="og:title" content="风屿晴航 · Windisle Drift" />
+    <meta property="og:description" content="Three.js 吉卜力风格海陆空三栖梦幻开放世界：驾驶海鸥号漫游龙猫车站、花海、雪山与浅海铁轨。" />
+    <meta property="og:image" content="https://lzytttttt.github.io/WindisleDrift/assets/promo/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content="https://lzytttttt.github.io/WindisleDrift/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="风屿晴航 · Windisle Drift" />
+    <meta name="twitter:description" content="驾驶海鸥号漫游龙猫车站、花海、雪山与浅海铁轨的吉卜力风开放世界。" />
+    <meta name="twitter:image" content="https://lzytttttt.github.io/WindisleDrift/assets/promo/og-image.jpg" />
     <title>风屿晴航 · Windisle Drift</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23b8e6ff'/%3E%3Cpath d='M8 38c8-10 18-12 26-8 8 4 12 10 22 8-8 8-22 12-32 8-8-3-12-5-16-8z' fill='%23fff6e5'/%3E%3Cpath d='M20 26c4-6 12-8 18-5' stroke='%23e05a47' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
   </head>
   <body>
     <div id="app">
       <canvas id="game-canvas"></canvas>
+      <div id="paper-overlay" class="watercolor-paper-overlay" aria-hidden="true"></div>
       <div id="ui-root"></div>
       <div id="loading-screen">
         <div class="loading-mark">
@@ -21,7 +34,7 @@
         <div class="loading-sub">正在让海风鼓起…</div>
         <div class="loading-track"><i></i></div>
         <div class="loading-step">0%</div>
-        <div class="loading-version">WINDISLE DRIFT · v0.5 大师级打磨</div>
+        <div class="loading-version">WINDISLE DRIFT · v0.6 手绘美术升级</div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

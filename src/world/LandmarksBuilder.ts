@@ -6,11 +6,13 @@ import { createRng, distanceToPolyline } from '../core/utils';
 import type { TerrainSampler } from './TerrainSampler';
 import type { WaterSampler } from './WaterSampler';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
+import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 
 type MaterialKey =
   | 'wood'
   | 'woodDark'
   | 'plank'
+  | 'bark'
   | 'cream'
   | 'red'
   | 'roof'
@@ -47,6 +49,7 @@ export class LandmarksBuilder {
   private mats: Record<MaterialKey, THREE.Material> = {} as Record<MaterialKey, THREE.Material>;
   private staticBuckets = new Map<MaterialKey, THREE.BufferGeometry[]>();
   private gradient: THREE.Texture;
+  private art: LoadedArtTextures;
   private windowMat = new THREE.MeshBasicMaterial({ color: 0x9fb0ad });
   private glowMat = new THREE.MeshBasicMaterial({ color: 0xffefb0 });
   private lampLights: LampLight[] = [];
@@ -61,10 +64,12 @@ export class LandmarksBuilder {
     terrain: TerrainSampler,
     water: WaterSampler,
     physics: AmphibiousPhysics,
+    art: LoadedArtTextures = TextureLibrary.textures,
   ) {
     this.terrain = terrain;
     this.water = water;
     this.physics = physics;
+    this.art = art;
     this.gradient = this.makeGradientMap();
     this.createMaterials();
 
@@ -98,17 +103,24 @@ export class LandmarksBuilder {
     return new THREE.MeshToonMaterial({ color, gradientMap: this.gradient });
   }
 
+  private toonPainted(color: number, map: THREE.Texture): THREE.MeshToonMaterial {
+    return new THREE.MeshToonMaterial({ color, gradientMap: this.gradient, map });
+  }
+
   private createMaterials(): void {
     this.mats = {
-      wood: this.toon(0x8b5e3c),
-      woodDark: this.toon(0x62432c),
-      plank: this.toon(0xc49a68),
+      // v0.6 warm near-white tints let the hand-painted grain read without
+      // darkening the original Ghibli palette.
+      wood: this.toonPainted(0xf5e9d6, this.art.paintedWood),
+      woodDark: this.toonPainted(0xd8c2a4, this.art.paintedWood),
+      plank: this.toonPainted(0xfff2dc, this.art.paintedWood),
+      bark: this.toon(0x5a4030),
       cream: this.toon(0xfff2d9),
       red: this.toon(0xd9534f),
       roof: this.toon(0xb64a3e),
       brass: this.toon(0xd9a74a),
-      stone: this.toon(0x9aa2a2),
-      stoneDark: this.toon(0x798385),
+      stone: this.toonPainted(0xe9e5dc, this.art.paintedCliff),
+      stoneDark: this.toonPainted(0xc7c2b7, this.art.paintedCliff),
       moss: this.toon(0x6f9457),
       white: this.toon(0xf8f5e9),
       leaf: this.toon(0x4e8c4b),
@@ -261,11 +273,11 @@ export class LandmarksBuilder {
     const { x, z } = LANDMARKS.camphor;
     const y = this.terrain.getHeight(x, z);
     this.box('stone', 3.4, 0.25, 3.4, x, y + 0.08, z);
-    this.cyl('woodDark', 0.62, 1.05, 5.4, 9, x, y + 2.7, z);
+    this.cyl('bark', 0.62, 1.05, 5.4, 9, x, y + 2.7, z);
     // large parting branches
-    this.cyl('woodDark', 0.2, 0.42, 3.8, 7, x - 0.8, y + 5.2, z + 0.3, 0.3, 0, 0.6);
-    this.cyl('woodDark', 0.18, 0.36, 3.6, 7, x + 0.9, y + 5.0, z - 0.2, -0.2, 0, -0.55);
-    this.cyl('woodDark', 0.13, 0.26, 2.6, 6, x + 0.1, y + 5.6, z + 0.9, -0.5, 0, 0.1);
+    this.cyl('bark', 0.2, 0.42, 3.8, 7, x - 0.8, y + 5.2, z + 0.3, 0.3, 0, 0.6);
+    this.cyl('bark', 0.18, 0.36, 3.6, 7, x + 0.9, y + 5.0, z - 0.2, -0.2, 0, -0.55);
+    this.cyl('bark', 0.13, 0.26, 2.6, 6, x + 0.1, y + 5.6, z + 0.9, -0.5, 0, 0.1);
 
     const crownY = y + 7.15;
     this.crown(x, crownY + 0.8, z, 3.3, 2.6, 3.0, 'leaf');
@@ -550,7 +562,7 @@ export class LandmarksBuilder {
     if (!foliageGeo || !capGeo) return;
 
     const foliageMat = this.mats.pine;
-    const trunkMat = this.mats.woodDark;
+    const trunkMat = this.mats.bark;
     const capMat = this.mats.snow;
     const maxTrees = 130;
     const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, maxTrees);

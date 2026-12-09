@@ -59,6 +59,9 @@ export interface GameEvents {
   'autopilot:route': { route: 'mainland' | 'island'; name: string };
   'campfire:timelapse': { active: boolean };
   'celebration:started': { seconds: number };
+
+  // ---- v0.6 ------------------------------------------------------------
+  'npc:met': { npcId: string; npcName: string };
 }
 
 type Listener<T> = (payload: T) => void;

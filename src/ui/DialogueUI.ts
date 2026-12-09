@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { BubbleEntry, DialogueChoice, DialoguePage } from '../npc/NPCTypes';
+import { portraitUrl } from '../config/v06Config';
+import type { BubbleEntry, DialogueChoice, DialoguePage, NPCId } from '../npc/NPCTypes';
 
 type ChoiceHandler = (action: string | undefined, payload: string | undefined) => void;
 
@@ -11,6 +12,8 @@ export class DialogueUI {
   readonly root: HTMLElement;
   private bubbleLayer: HTMLElement;
   private card: HTMLElement;
+  private portrait: HTMLElement;
+  private portraitImg: HTMLImageElement;
   private nameEl: HTMLElement;
   private textEl: HTMLElement;
   private choicesEl: HTMLElement;
@@ -26,6 +29,7 @@ export class DialogueUI {
   private bubbles = new Map<string, HTMLElement>();
   private tmp = new THREE.Vector3();
   private activeIds = new Set<string>();
+  private portraitToken = 0;
 
   constructor() {
     this.root = document.createElement('div');
@@ -33,6 +37,9 @@ export class DialogueUI {
     this.root.innerHTML = `
       <div class="world-bubble-layer"></div>
       <div class="storybook-card">
+        <div class="storybook-portrait" aria-hidden="true">
+          <img class="portrait-img" alt="" decoding="async" loading="eager" />
+        </div>
         <div class="storybook-line"></div>
         <div class="storybook-name"><span class="npc-name">小葵</span><span class="npc-role">花海磨坊姑娘</span></div>
         <p class="storybook-text"></p>
@@ -42,6 +49,8 @@ export class DialogueUI {
     `;
     this.bubbleLayer = this.root.querySelector('.world-bubble-layer') as HTMLElement;
     this.card = this.root.querySelector('.storybook-card') as HTMLElement;
+    this.portrait = this.root.querySelector('.storybook-portrait') as HTMLElement;
+    this.portraitImg = this.root.querySelector('.portrait-img') as HTMLImageElement;
     this.nameEl = this.root.querySelector('.npc-name') as HTMLElement;
     this.textEl = this.root.querySelector('.storybook-text') as HTMLElement;
     this.choicesEl = this.root.querySelector('.storybook-choices') as HTMLElement;
@@ -61,7 +70,13 @@ export class DialogueUI {
     this.closeHandler = callback;
   }
 
-  open(name: string, role: string, pages: DialoguePage[], handler: ChoiceHandler): void {
+  open(
+    name: string,
+    role: string,
+    pages: DialoguePage[],
+    handler: ChoiceHandler,
+    npcId?: NPCId,
+  ): void {
     this.pages = pages;
     this.pageIndex = 0;
     this.choiceHandler = handler;
@@ -69,8 +84,38 @@ export class DialogueUI {
     this.nameEl.textContent = name;
     const roleEl = this.root.querySelector('.npc-role') as HTMLElement;
     roleEl.textContent = role;
+    this.setPortrait(npcId, name);
     this.root.classList.add('open');
     this.renderPage();
+  }
+
+  private setPortrait(npcId: NPCId | undefined, name: string): void {
+    const token = ++this.portraitToken;
+    this.card.classList.remove('has-portrait', 'portrait-missing');
+    this.portrait.classList.remove('emote-bounce');
+    if (!npcId) {
+      this.portraitImg.onload = null;
+      this.portraitImg.onerror = null;
+      this.portraitImg.removeAttribute('src');
+      return;
+    }
+    this.portraitImg.alt = `${name} · 水彩绘本立绘`;
+    this.portraitImg.onerror = () => {
+      if (token === this.portraitToken) this.card.classList.add('portrait-missing');
+    };
+    this.portraitImg.onload = () => {
+      if (token === this.portraitToken) this.card.classList.remove('portrait-missing');
+    };
+    this.portraitImg.src = portraitUrl(npcId);
+    this.card.classList.add('has-portrait');
+  }
+
+  private pulsePortrait(emote: string): void {
+    if (!['happy', 'wave', 'surprise'].includes(emote)) return;
+    this.portrait.dataset.mood = emote;
+    this.portrait.classList.remove('emote-bounce');
+    void this.portrait.offsetWidth;
+    this.portrait.classList.add('emote-bounce');
   }
 
   close(): void {
@@ -98,6 +143,7 @@ export class DialogueUI {
     this.choicesEl.innerHTML = '';
     this.choicesEl.classList.remove('show');
     this.typeHint.classList.remove('hide');
+    if (page.emote) this.pulsePortrait(page.emote);
   }
 
   private finishTyping(): void {
