@@ -3,25 +3,39 @@ import {
   SAVE_V02_KEY,
   SAVE_V07_KEY,
   SAVE_V08_KEY,
+  SAVE_V09_KEY,
   installMemoryStorage,
 } from './testUtils';
 import { SaveManager } from '../src/utils/SaveManager';
 
-describe('SaveManager v0.8', () => {
+describe('SaveManager v0.9', () => {
   beforeEach(() => {
     installMemoryStorage();
   });
 
-  it('creates a fresh v8 journey with 150 coins, 16 plots and 4 turnip seeds', () => {
+  it('creates a fresh v9 journey with 150 coins, 16 plots and all v0.9 blocks', () => {
     const save = new SaveManager();
-    expect(save.data.version).toBe(8);
+    expect(save.data.version).toBe(9);
     expect(save.data.farm.coins).toBe(150);
     expect(save.data.farm.seeds.turnip).toBe(4);
     expect(save.data.farm.plots.filter((plot) => plot.unlocked)).toHaveLength(16);
     expect(save.data.fishing.totalCaught).toBe(0);
+    expect(save.data.fishing.castCount).toBe(0);
     expect(save.data.fishing.readBottles).toEqual([]);
     expect(save.data.decor.placedSlots).toHaveLength(8);
     expect(save.data.decor.placedSlots.every((slot) => slot === null)).toBe(true);
+    expect(save.data.decor.unlockedIds).not.toContain('drift_windchime');
+    expect(save.data.cooking.dishes).toEqual({});
+    expect(save.data.buff.activeRecipeId).toBeNull();
+    expect(save.data.homestead.plan).toBeNull();
+    expect(Object.values(save.data.bottleQuests.status)).toEqual([
+      'unread',
+      'unread',
+      'unread',
+      'unread',
+      'unread',
+    ]);
+    expect(save.data.market.orders).toEqual([]);
   });
 
   it('migrates v0.2 beacons, shards, paints, postcards and met NPCs losslessly', () => {
@@ -43,7 +57,7 @@ describe('SaveManager v0.8', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(8);
+    expect(save.data.version).toBe(9);
     expect(save.data.activatedBeacons).toEqual(['0', '4']);
     expect(save.data.collectedShards).toEqual([1, 2, 7]);
     expect(save.data.completedDeliveries).toEqual(['sea_reply']);
@@ -56,10 +70,10 @@ describe('SaveManager v0.8', () => {
     expect(save.data.farm.plots).toHaveLength(24);
     expect(save.data.fishing.fishInventory).toEqual({});
     expect(save.data.decor.ownedCounts).toEqual({});
-    expect(storage.getItem(SAVE_V08_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V09_KEY)).toBeTruthy();
   });
 
-  it('migrates a v0.7 farm save and fills fishing/decor defaults', () => {
+  it('migrates a v0.7 farm save and fills fishing/decor/cooking defaults', () => {
     const storage = installMemoryStorage();
     storage.setItem(
       SAVE_V07_KEY,
@@ -83,7 +97,7 @@ describe('SaveManager v0.8', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(8);
+    expect(save.data.version).toBe(9);
     expect(save.data.farm.day).toBe(7);
     expect(save.data.farm.coins).toBe(640);
     expect(save.data.farm.tomorrowWeather).toBe('MISTY');
@@ -91,14 +105,17 @@ describe('SaveManager v0.8', () => {
     expect(save.data.farm.npcHearts.nami).toBe(4);
     expect(save.data.farm.plots.every((plot) => plot.unlocked)).toBe(true);
     expect(save.data.fishing.totalCaught).toBe(0);
+    expect(save.data.fishing.castCount).toBe(0);
     expect(save.data.decor.placedSlots).toHaveLength(8);
+    expect(save.data.cooking.unlockedRecipes).toEqual([]);
+    expect(storage.getItem(SAVE_V09_KEY)).toBeTruthy();
   });
 
-  it('survives broken JSON and clamps dirty fields instead of throwing', () => {
+  it('survives broken JSON and clamps dirty v0.8 fields instead of throwing', () => {
     const storage = installMemoryStorage();
     storage.setItem(SAVE_V08_KEY, '{ definitely not json');
     const broken = new SaveManager();
-    expect(broken.data.version).toBe(8);
+    expect(broken.data.version).toBe(9);
     expect(broken.data.farm.coins).toBe(150);
 
     storage.setItem(
@@ -134,11 +151,135 @@ describe('SaveManager v0.8', () => {
     expect(dirty.data.farm.npcHearts.nami).toBe(5);
     expect(dirty.data.fishing.caughtSpecies).toEqual(['sweetfish']);
     expect(dirty.data.fishing.totalCaught).toBe(1);
+    expect(dirty.data.fishing.castCount).toBe(1);
     expect(dirty.data.fishing.readBottles).toEqual([0]);
     expect(dirty.data.fishing.fishInventory).toEqual({ sweetfish: 2 });
     expect(dirty.data.decor.ownedCounts).toEqual({ stone_lantern: 2 });
     expect(dirty.data.decor.placedSlots[0]).toBe('stone_lantern');
     expect(dirty.data.decor.placedSlots[1]).toBeNull();
     expect(dirty.data.decor.placedSlots).toHaveLength(8);
+    expect(dirty.data.bottleQuests.status.bottle_01).toBe('active');
+  });
+
+  it('migrates a full v0.8 save losslessly and maps readBottles to active clues', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V08_KEY,
+      JSON.stringify({
+        version: 8,
+        activatedBeacons: ['1'],
+        collectedShards: [2, 4],
+        farm: {
+          day: 12,
+          coins: 987,
+          tomorrowWeather: 'SUNSHOWER',
+          seeds: { turnip: 3 },
+          crops: { dewberry: 4 },
+          artisan: { berry_jam: 2 },
+          shippingBin: { turnip: 1 },
+          upgrades: { expanded24: true, sprinklerCount: 1, scarecrow: true, artisanTable: true },
+          npcHearts: { aoi: 4, nami: 2 },
+          discoveredCrops: ['turnip', 'dewberry'],
+        },
+        fishing: {
+          caughtSpecies: ['sweetfish', 'moon_jelly'],
+          totalCaught: 17,
+          readBottles: [0, 3],
+          fishInventory: { sweetfish: 5, moon_jelly: 1 },
+        },
+        decor: {
+          ownedCounts: { stone_lantern: 2, drift_windchime: 1 },
+          placedSlots: ['stone_lantern', null, null, 'stone_lantern'],
+        },
+        quality: 'medium',
+        paperGrain: 0.12,
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.version).toBe(9);
+    expect(save.data.farm.day).toBe(12);
+    expect(save.data.farm.coins).toBe(987);
+    expect(save.data.farm.artisan.berry_jam).toBe(2);
+    expect(save.data.farm.npcHearts.aoi).toBe(4);
+    expect(save.data.fishing.totalCaught).toBe(17);
+    expect(save.data.fishing.castCount).toBe(17);
+    expect(save.data.fishing.caughtSpecies).toEqual(['sweetfish', 'moon_jelly']);
+    expect(save.data.fishing.fishInventory).toEqual({ sweetfish: 5, moon_jelly: 1 });
+    expect(save.data.decor.ownedCounts.stone_lantern).toBe(2);
+    expect(save.data.decor.placedSlots[0]).toBe('stone_lantern');
+    expect(save.data.decor.unlockedIds).toContain('drift_windchime');
+    expect(save.data.bottleQuests.status.bottle_01).toBe('active');
+    expect(save.data.bottleQuests.status.bottle_04).toBe('active');
+    expect(save.data.bottleQuests.status.bottle_02).toBe('unread');
+    expect(save.data.quality).toBe('medium');
+    expect(save.data.paperGrain).toBe(0.12);
+    expect(storage.getItem(SAVE_V09_KEY)).toBeTruthy();
+  });
+
+  it('round-trips v0.9 cooking, buff, homestead, bottle and market blocks', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V09_KEY,
+      JSON.stringify({
+        version: 9,
+        farm: { day: 10, coins: 432, tomorrowWeather: 'CLEAR' },
+        cooking: {
+          dishes: { smoked_creek_fish: 3, starlight_fish_soup: 1 },
+          unlockedRecipes: ['smoked_creek_fish', 'starlight_fish_soup'],
+        },
+        buff: { activeRecipeId: 'smoked_creek_fish', expiresOnDay: 11 },
+        homestead: {
+          lastVisitDay: 9,
+          visitedNpcId: 'aoi',
+          visitGiftClaimed: true,
+          plan: {
+            npcId: 'aoi',
+            targetAnchorId: 'north_west',
+            targetX: 24,
+            targetZ: 5,
+            targetHeading: 1,
+            themeId: 'seabreeze_picnic',
+            dialogueKey: 'test',
+            dialogue: 'test dialogue',
+            giftItem: 'seed:sky_lotus',
+            giftLabel: '1 颗天空星铃花种子',
+            day: 10,
+          },
+        },
+        bottleQuests: {
+          status: {
+            bottle_01: 'completed',
+            bottle_02: 'active',
+            bottle_03: 'unread',
+            bottle_04: 'unread',
+            bottle_05: 'unread',
+          },
+          stamps: ['橘色站台'],
+          completedDay: { bottle_01: 6 },
+        },
+        market: {
+          day: 10,
+          orders: [
+            {
+              id: 'mkt_10_0_smoked_creek_fish',
+              recipeId: 'smoked_creek_fish',
+              basePrice: 48,
+              marketMultiplier: 1.6,
+              fulfilled: false,
+            },
+          ],
+        },
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.cooking.dishes.smoked_creek_fish).toBe(3);
+    expect(save.data.buff.activeRecipeId).toBe('smoked_creek_fish');
+    expect(save.data.buff.expiresOnDay).toBe(11);
+    expect(save.data.homestead.visitedNpcId).toBe('aoi');
+    expect(save.data.homestead.plan?.themeId).toBe('seabreeze_picnic');
+    expect(save.data.bottleQuests.stamps).toEqual(['橘色站台']);
+    expect(save.data.bottleQuests.completedDay.bottle_01).toBe(6);
+    expect(save.data.market.orders).toHaveLength(1);
+    expect(save.data.market.orders[0].recipeId).toBe('smoked_creek_fish');
   });
 });

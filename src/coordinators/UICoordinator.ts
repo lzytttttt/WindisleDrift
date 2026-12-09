@@ -26,6 +26,7 @@ import { assetUrl } from '../utils/TextureLibrary';
 import { FarmModeController } from './FarmModeController';
 import { createJournalSettings } from './JournalSettings';
 import { CaptureActions } from './CaptureActions';
+import { CampfireActions } from './CampfireActions';
 
 interface UICallbacks {
   onStartJourney: () => void;
@@ -63,6 +64,7 @@ export class UICoordinator {
   private paperOverlay: HTMLElement | null;
   private farmController!: FarmModeController;
   private capture!: CaptureActions;
+  private campfireActions!: CampfireActions;
 
   constructor(
     ctx: AppContext,
@@ -105,6 +107,7 @@ export class UICoordinator {
       gameplay.farm,
       gameplay.economy,
       this.settings,
+      gameplay.bottles,
     );
     this.hud = new HudOverlay(ctx.events);
     this.hud.setBeaconProgress(world.beacons.progress, world.beacons.total);
@@ -132,6 +135,7 @@ export class UICoordinator {
         if (this.gameplay.isCamping) this.gameplay.closeCampfire('守火待旦 · 农庄的灯还亮着');
         this.requestFarmSleep();
       },
+      onCook: () => this.campfireActions.openCampfireMenu(),
       onClose: () => gameplay.closeCampfire(),
     });
     this.farmHud = new FarmHudUI({
@@ -190,6 +194,15 @@ export class UICoordinator {
       onPrimary: () => this.handleFishingPrimary(),
       onDismiss: () => this.gameplay.finishFishing(),
       onHold: (holding) => this.gameplay.fishing.setHolding(holding),
+    });
+    this.campfireActions = new CampfireActions({
+      save: ctx.save,
+      events: ctx.events,
+      hud: this.hud,
+      cooking: gameplay.cooking,
+      buff: gameplay.buff,
+      economy: gameplay.economy,
+      market: gameplay.marketOrders,
     });
     this.capture = new CaptureActions(
       ctx.engine,
@@ -269,7 +282,8 @@ export class UICoordinator {
       this.journal.isOpen ||
       this.worldMap.isOpen ||
       this.shop.isOpen ||
-      this.dailySummary.isOpen
+      this.dailySummary.isOpen ||
+      this.campfireActions.isOpen
     );
   }
 
@@ -394,6 +408,10 @@ export class UICoordinator {
     this.farmController.openShop();
   }
 
+  openWorkshopCooking(): void {
+    this.campfireActions.openWorkshopMenu();
+  }
+
   refreshFarmHudDebug(): void {
     this.farmController.refresh();
   }
@@ -414,6 +432,12 @@ export class UICoordinator {
     if (this.title.isOpen) return;
     const input = this.ctx.input;
 
+    if (this.campfireActions.isOpen) {
+      if (input.consume('Escape') || input.consume('KeyE') || input.consume('KeyF')) {
+        this.campfireActions.close();
+      }
+      return;
+    }
     if (this.dailySummary.isOpen) {
       if (input.consume('KeyF') || input.consume('Enter') || input.consume('Space')) {
         this.dailySummary.confirmNow();
@@ -497,6 +521,7 @@ export class UICoordinator {
       if (input.consume('KeyY')) this.world.weatherSystem.next();
       if (input.consume('KeyN')) this.toggleMusic(!this.ctx.music.enabled);
       if (input.consume('KeyP')) this.setPhotoMode(true);
+      if (input.consume('KeyE')) this.campfireActions.openCampfireMenu();
       if (input.consume('KeyH')) this.hud.toggleHidden();
       if (input.consume('KeyM')) this.toggleMute();
       if (input.consume('Backquote')) this.debug.toggle();
@@ -508,7 +533,9 @@ export class UICoordinator {
       return;
     }
 
-    if (input.consume('KeyE')) this.gameplay.handleHorn();
+    if (input.consume('KeyE')) {
+      if (!this.gameplay.tryOpenCookingAtWorkshop()) this.gameplay.handleHorn();
+    }
     if (input.consume('KeyF')) this.gameplay.tryInteract();
     if (input.consume('KeyG')) this.journal.toggle();
     if (input.consume('KeyT')) this.world.sky.nextTime();

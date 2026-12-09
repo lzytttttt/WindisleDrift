@@ -13,6 +13,7 @@ import {
   WINDMILL_HOUSE_POS,
 } from '../config/v02Config';
 import { LANDMARKS, MOUNTAIN_ROAD, SOUTH_ROAD } from '../config/worldConfig';
+import { SNOW_BUOY_ZONE } from '../config/v09Config';
 import type { AtmosphereState } from '../core/Atmosphere';
 import type { EventBus } from '../core/EventBus';
 import type { VehicleState } from '../core/types';
@@ -995,6 +996,16 @@ export class SceneDetailsBuilder {
     this.group.add(this.bellPivot);
     // small wooden striker beam beside the bell
     this.box(WOOD_DARK, 0.1, 0.1, 1.2, BELL_POS.x + 0.9, bellY + 0.4, BELL_POS.z + 0.2, 0.4, 0, 0);
+
+    // v0.9 snow-coast buoy: the quiet marker from drift bottle #3.
+    const buoyX = SNOW_BUOY_ZONE.x;
+    const buoyZ = SNOW_BUOY_ZONE.z;
+    const buoyY = this.water.getSurface(buoyX, buoyZ, 0);
+    this.cyl(0xe05a47, 0.32, 0.38, 0.16, 10, buoyX, buoyY - 0.02, buoyZ);
+    this.cyl(0xf7f0e2, 0.12, 0.16, 0.72, 8, buoyX, buoyY + 0.36, buoyZ);
+    this.box(0xe05a47, 0.58, 0.12, 0.12, buoyX, buoyY + 0.52, buoyZ);
+    this.cone(0xe05a47, 0.2, 0.32, 8, buoyX, buoyY + 0.86, buoyZ);
+    this.glowBox(0.13, 0.13, 0.13, buoyX, buoyY + 1.06, buoyZ);
   }
 
   private addBellGeometry(parent: THREE.Group): void {

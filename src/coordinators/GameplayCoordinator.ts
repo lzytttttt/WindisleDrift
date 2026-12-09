@@ -3,9 +3,9 @@ import { DELIVERY_QUESTS } from '../config/v02Config';
 import { FAST_TRAVEL_SPOTS } from '../config/v04Config';
 import { VEHICLE } from '../config/vehicleConfig';
 import { DEBUG_TUNING } from '../config/worldConfig';
-import { FARM_LAYOUT, NPC_FARM_PROFILES, type DailySummaryData } from '../config/v07FarmConfig';
+import { FARM_LAYOUT, NPC_FARM_PROFILES, type CropId, type DailySummaryData } from '../config/v07FarmConfig';
 import { DECOR_IDS, DECOR_ITEMS } from '../config/v08Config';
-import { REGION_LABEL, REGION_POETIC } from '../core/utils';
+import { REGION_LABEL, REGION_POETIC, WEATHER_LABEL } from '../core/utils';
 import type { VehicleState, WeatherType } from '../core/types';
 import type { AppContext } from './AppContext';
 import type { WorldCoordinator } from './WorldCoordinator';
@@ -28,6 +28,12 @@ import { EconomySystem } from '../gameplay/EconomySystem';
 import { FarmSystem } from '../gameplay/FarmSystem';
 import { DecorSystem } from '../gameplay/DecorSystem';
 import { FishingSystem, type FishingWaterProbe } from '../gameplay/FishingSystem';
+import { CookingSystem } from '../gameplay/CookingSystem';
+import { BuffSystem } from '../gameplay/BuffSystem';
+import { HomesteadSynergySystem } from '../gameplay/HomesteadSynergySystem';
+import { MarketSpecialOrderSystem } from '../gameplay/MarketSpecialOrderSystem';
+import { BottleQuestSystem } from '../gameplay/BottleQuestSystem';
+import { recipeById, type ActiveBuff, type NpcVisitPlan } from '../config/v09Config';
 import { FishingRodRenderer } from '../world/FishingRodRenderer';
 import { getExplorationSummary, type ExplorationSummary } from '../gameplay/exploration';
 import { CelebrationSystem } from '../world/CelebrationSystem';
@@ -56,6 +62,11 @@ export class GameplayCoordinator {
   economy!: EconomySystem;
   farm!: FarmSystem;
   decor!: DecorSystem;
+  cooking!: CookingSystem;
+  buff!: BuffSystem;
+  homestead!: HomesteadSynergySystem;
+  marketOrders!: MarketSpecialOrderSystem;
+  bottles!: BottleQuestSystem;
   fishing!: FishingSystem;
   fishingRod!: FishingRodRenderer;
 
@@ -74,6 +85,8 @@ export class GameplayCoordinator {
   private bubbles: BubbleEntry[] = [];
   private tmpVehiclePos = new THREE.Vector3();
   private fishingProbe!: FishingWaterProbe;
+  private visitVisualActive = false;
+  private visitVisualNpcId: string | null = null;
   private tmpBiome = { sand: 0, meadow: 0, flowerSea: 0, valley: 0, snow: 0, road: 0 };
 
   constructor(ctx: AppContext, world: WorldCoordinator) {
@@ -96,7 +109,38 @@ export class GameplayCoordinator {
     this.economy = new EconomySystem(save, events, this.paint);
     this.farm = new FarmSystem(save, events, this.economy);
     this.decor = new DecorSystem(save, events);
-    this.fishing = new FishingSystem(save, events, this.economy);
+    this.cooking = new CookingSystem(save, events, this.economy);
+    this.buff = new BuffSystem(save, events, this.cooking);
+    this.homestead = new HomesteadSynergySystem(save, events, this.decor, () =>
+      this.world.weatherSystem.weather,
+    );
+    this.marketOrders = new MarketSpecialOrderSystem(
+      save,
+      events,
+      this.economy,
+      this.cooking,
+      this.homestead,
+    );
+    this.bottles = new BottleQuestSystem(save, events, this.economy, {
+      timeOfDay: () => this.world.sky.timeOfDay,
+      weather: () => this.world.weatherSystem.weather,
+      isCampfireActive: () => this.campfire.isActive,
+    });
+    this.fishing = new FishingSystem(save, events, this.economy, {
+      modifiers: {
+        safeZoneBonus: () => this.buff.getModifier('fishingSafeZoneBonus'),
+        rareWeightBonus: () =>
+          this.buff.getModifier('rareFishWeightBonus') + this.homestead.getState().rareFishBonus,
+        hiddenFishUnlocked: () => this.bottles.hiddenFishUnlocked,
+      },
+    });
+    this.economy.setForecastProvider(() => this.homestead.canForecastWeather);
+    this.farm.setModifiers({
+      extraSeedDropChance: () => this.buff.getModifier('extraSeedDropChance'),
+      interactRadiusBonus: () => this.buff.getModifier('walkInteractBonus'),
+    });
+    // A stale meal buff that outlived its day is cleared before the first frame.
+    this.buff.onNewDay(save.data.farm.day);
     this.fishingProbe = {
       waterSurface: (x, z, time) => this.world.water.getSurface(x, z, time),
       depthAt: (x, z, time) =>
@@ -120,6 +164,10 @@ export class GameplayCoordinator {
     this.world.createContactShadows();
     this.world.createShadowCasters(this.vehicle, this.npcs);
     this.bindEvents();
+    this.marketOrders.ensureForDay();
+    this.homestead.refresh();
+    this.restoreVisitForToday();
+    this.applyBuffEffects(this.buff.activeBuff);
     this.emitRegion();
   }
 
@@ -179,6 +227,7 @@ export class GameplayCoordinator {
     // ---- v0.7 farm loop -------------------------------------------------
     events.on('weather-changed', ({ weather }) => {
       this.farm.setWeather(weather);
+      this.homestead.setWeather(weather);
       if (weather === 'SUNSHOWER') {
         const count = this.farm.applyWeatherWatering(weather);
         if (count > 0) {
@@ -217,6 +266,54 @@ export class GameplayCoordinator {
     });
     events.on('decor:placed', () => {
       this.farm.revision++;
+      this.homestead.refresh();
+      const state = this.homestead.getState();
+      if (state.canForecastWeather) {
+        this.ui?.hud.showHint(
+          `迷你风向标 · 明日天气「${WEATHER_LABEL[this.farm.tomorrowWeather]}」`,
+          4.2,
+        );
+      }
+    });
+    events.on('buff:changed', ({ activeBuff }) => {
+      this.applyBuffEffects(activeBuff);
+      if (activeBuff) {
+        const s = this.physics.state;
+        this.vfx.goldenBurst(s.position.x, s.position.y + 1.4, s.position.z);
+        this.ui?.hud.showHint(`篝火料理 · ${activeBuff.label} · 持续到下一次入睡`, 4.6);
+      }
+    });
+    events.on('cooking:crafted', ({ recipeId, firstTime }) => {
+      const recipe = recipeById(recipeId);
+      if (recipe && firstTime) {
+        this.ui?.hud.showHint(`料理手账 · 第一次做成了「${recipe.name}」`, 3.8);
+      }
+    });
+    events.on('homestead:visit_gift', ({ giftLabel, npcId }) => {
+      const name = NPC_FARM_PROFILES[npcId].name;
+      this.ui?.hud.showHint(`🏡 ${name} 的串门小礼物 · ${giftLabel}`, 5.2);
+    });
+    events.on('npc:visit_scheduled', (plan) => this.applyVisitPlan(plan));
+    events.on('bottle:quest_completed', ({ stampName, totalStamps, rewards }) => {
+      const unlock = rewards.recipeId
+        ? ` · 解锁食谱「${recipeById(rewards.recipeId)?.name ?? rewards.recipeId}」`
+        : rewards.decorId
+          ? ` · 解锁隐藏摆件「${DECOR_ITEMS[rewards.decorId].name}」`
+          : rewards.fishId
+            ? ' · 隐藏鱼「霜羽游鱼」进入雪山近海鱼池'
+            : '';
+      this.ui?.hud.showHint(
+        `🍾 漂流瓶线索完成 · 手账盖章「${stampName}」· ${totalStamps} / 5 枚纪念邮票${unlock}`,
+        6.8,
+      );
+      const s = this.physics.state;
+      this.vfx.goldenBurst(s.position.x, s.position.y + 1.2, s.position.z);
+      this.ctx.events.emit('farm:chime', { kind: 'lotus' });
+    });
+    events.on('market:special_order_fulfilled', ({ rewardGold }) => {
+      const s = this.physics.state;
+      this.vfx.goldenBurst(s.position.x, s.position.y + 1.2, s.position.z);
+      this.ui?.hud.showHint(`🎪 星风海鲜特单交付 · +${rewardGold} 晴风币`, 5.2);
     });
     events.on('fishing:escaped', () => {
       this.physics.setDialogueBrake(false);
@@ -243,6 +340,7 @@ export class GameplayCoordinator {
     this.fishing.update(dt);
     this.fishingRod.update(dt, time, s, this.fishing);
     this.updateFarmCalendar();
+    this.updateVisitVisuals();
     this.updateLotusChime(dt, s.position.x, s.position.z);
     this.updateBubbles();
     this.updateLandmarks(dt);
@@ -270,6 +368,7 @@ export class GameplayCoordinator {
     const summary = this.farm.processNewDay(this.world.weatherSystem.weather, 'natural');
     this.world.weatherSystem.setWeather(summary.todayWeather, false);
     this.farm.setWeather(summary.todayWeather);
+    this.handleNewDay(summary.todayWeather);
     this.syncFarmCargo();
     this.ui?.hud.showHint('新的一天开始了 · 农庄里的作物又长高了一些', 5.2);
   }
@@ -280,12 +379,130 @@ export class GameplayCoordinator {
     this.lotusTimer = 13 + Math.random() * 8;
     if (Math.hypot(x - FARM_LAYOUT.centerX, z - FARM_LAYOUT.centerZ) > 28) return;
     const hasLotus = this.farm.plots.some((plot) => plot.cropId === 'sky_lotus' && plot.mature);
-    if (hasLotus) this.ctx.events.emit('farm:chime', { kind: 'lotus' });
+    const hasWindchime = this.homestead.hasPlaced('drift_windchime');
+    if (hasLotus || hasWindchime) this.ctx.events.emit('farm:chime', { kind: 'lotus' });
   }
 
   /** Used by the UI shop / journal to keep the roof basket truthful. */
   syncFarmCargo(): void {
     this.delivery?.setFarmCargo(this.economy?.ordersForActiveCargo ?? []);
+  }
+
+  /** v0.9 new-day chain: buff expiry, daily specials, visit plan, windchime. */
+  private handleNewDay(weather: WeatherType): void {
+    const day = this.farm.day;
+    this.buff.onNewDay(day);
+    this.homestead.setWeather(weather);
+    this.homestead.scheduleVisit(day, weather);
+    this.marketOrders.ensureForDay(day);
+    this.applyBuffEffects(this.buff.activeBuff);
+    const synergy = this.homestead.getState();
+    if (synergy.autoWaterCount > 0) {
+      const watered = this.farm.waterFromWindchime(synergy.autoWaterCount, day);
+      if (watered > 0) {
+        this.ui?.hud.showHint(
+          `🎐 漂流风铃轻声响过 · 清晨替 ${watered} 块田浇好了水`,
+          4.6,
+        );
+      }
+    }
+    if (synergy.canForecastWeather) {
+      this.ui?.hud.showHint(
+        `迷你风向标 · 今日「${WEATHER_LABEL[weather]}」 · 明日「${WEATHER_LABEL[this.farm.tomorrowWeather]}」`,
+        4.8,
+      );
+    }
+  }
+
+  private applyBuffEffects(activeBuff: ActiveBuff | null): void {
+    const sailing = activeBuff?.modifiers.sailingSpeedBonus ?? 0;
+    const walking = activeBuff?.modifiers.walkInteractBonus ?? 0;
+    this.physics.setSailingSpeedScale(1 + sailing);
+    this.physics.setWalkSpeedScale(1 + walking);
+  }
+
+  private applyVisitPlan(plan: NpcVisitPlan | null): void {
+    if (this.visitVisualNpcId && this.visitVisualNpcId !== plan?.npcId) {
+      this.npcs.clearVisit(this.visitVisualNpcId);
+      this.visitVisualActive = false;
+      this.visitVisualNpcId = null;
+    }
+    if (!plan) {
+      this.npcs.clearAllVisits();
+      this.visitVisualActive = false;
+      this.visitVisualNpcId = null;
+      return;
+    }
+    if (plan.day !== this.farm.day) return;
+    if (this.world.sky.timeOfDay === 'NIGHT') return;
+    this.npcs.setVisit(plan.npcId, plan.targetX, plan.targetZ, plan.targetHeading);
+    this.visitVisualActive = true;
+    this.visitVisualNpcId = plan.npcId;
+    const name = NPC_FARM_PROFILES[plan.npcId].name;
+    this.ui?.hud.showHint(
+      `🏡 ${name} 来庭院串门了 · ${plan.dialogue}`,
+      6.2,
+    );
+  }
+
+  private restoreVisitForToday(): void {
+    const plan = this.ctx.save.data.homestead.plan;
+    if (!plan || plan.day !== this.farm.day) {
+      this.npcs.clearAllVisits();
+      return;
+    }
+    this.applyVisitPlan(plan);
+  }
+
+  private updateVisitVisuals(): void {
+    const plan = this.ctx.save.data.homestead.plan;
+    const evening = this.world.sky.timeOfDay === 'NIGHT';
+    if (!plan || plan.day !== this.farm.day || evening) {
+      if (this.visitVisualActive && this.visitVisualNpcId) {
+        this.npcs.clearVisit(this.visitVisualNpcId);
+      }
+      this.visitVisualActive = false;
+      this.visitVisualNpcId = null;
+      return;
+    }
+    if (!this.visitVisualActive || this.visitVisualNpcId !== plan.npcId) {
+      this.applyVisitPlan(plan);
+    }
+  }
+
+  claimVisitGift(npcId: NPCRuntime['id']): string {
+    const plan = this.ctx.save.data.homestead.plan;
+    if (!plan || plan.day !== this.farm.day || plan.npcId !== npcId) {
+      return '今天的庭院里没有等待收礼的客人';
+    }
+    if (this.homestead.visitGiftClaimed) {
+      return '礼物已经收过了 · 今天只聊聊海风吧';
+    }
+    const claimed = this.homestead.claimGift(this.farm.day);
+    if (!claimed) return '这份小礼物已经放进木箱了';
+    const [kind, rawId] = claimed.giftItem.split(':');
+    if (kind === 'seed' && rawId) {
+      this.economy.addSeed(rawId as CropId, 1);
+    } else if (kind === 'crop' && rawId) {
+      this.economy.addItem(rawId as CropId, 1);
+    }
+    return `${NPC_FARM_PROFILES[npcId].name} 送给你 ${claimed.giftLabel}`;
+  }
+
+  /** v0.9 photo hook: nearest landmark + current time for bottle clue 1. */
+  recordPhotoCapture(): void {
+    const s = this.physics.state;
+    let nearest: { id: string; distance: number } | null = null;
+    for (const spot of FAST_TRAVEL_SPOTS) {
+      const distance = Math.hypot(spot.x - s.position.x, spot.z - s.position.z);
+      if (!nearest || distance < nearest.distance) nearest = { id: spot.id, distance };
+    }
+    this.ctx.events.emit('photo:captured', {
+      landmarkId: nearest && nearest.distance <= 58 ? nearest.id : '',
+      timeOfDay: this.world.sky.timeOfDay,
+      x: s.position.x,
+      z: s.position.z,
+    });
   }
 
   decorInventoryEntries(): {
@@ -307,6 +524,7 @@ export class GameplayCoordinator {
     const summary = this.farm.processNewDay(this.world.weatherSystem.weather, 'sleep');
     this.pendingMorningWeather = summary.todayWeather;
     this.farm.setWeather(summary.todayWeather);
+    this.handleNewDay(summary.todayWeather);
     this.syncFarmCargo();
     return summary;
   }
@@ -445,22 +663,32 @@ export class GameplayCoordinator {
   tryInteract(): void {
     const s = this.physics.state;
     const slow = Math.abs(s.speed) < 3;
+    const radiusBonus = this.farm.interactRadiusBonus;
     if (this.farm.isNearFarm(s.position.x, s.position.z) && slow) {
-      if (this.farm.isNearRestSign(s.position.x, s.position.z)) {
+      if (this.farm.isNearRestSign(s.position.x, s.position.z, radiusBonus)) {
         this.ui?.requestFarmSleep();
         return;
       }
-      if (this.farm.isNearShippingBin(s.position.x, s.position.z)) {
+      if (this.farm.isNearShippingBin(s.position.x, s.position.z, radiusBonus)) {
         this.ui?.openFarmShipping();
         return;
       }
-      if (this.farm.isNearWell(s.position.x, s.position.z)) {
+      if (this.farm.isNearWell(s.position.x, s.position.z, radiusBonus)) {
         this.ctx.events.emit('farm:water', {
           x: FARM_LAYOUT.well.x,
           y: 0,
           z: FARM_LAYOUT.well.z,
         });
         this.ui?.hud.showHint('青石水井 · 洒水壶已经蓄满清泉，随时可以去照料农田', 4);
+        return;
+      }
+      if (
+        Math.hypot(
+          s.position.x - FARM_LAYOUT.artisanTable.x,
+          s.position.z - FARM_LAYOUT.artisanTable.z,
+        ) < 4.4 * (1 + radiusBonus)
+      ) {
+        this.ui?.openWorkshopCooking();
         return;
       }
       const entry = this.farm.canEnterFarm(s);
@@ -472,6 +700,14 @@ export class GameplayCoordinator {
     const npc = this.npcs.nearestInteractable(s.position.x, s.position.z);
     if (npc) {
       this.openDialogue(npc);
+      return;
+    }
+    const vane = this.homestead.anchorFor('mini_windmill');
+    if (vane && Math.hypot(vane.x - s.position.x, vane.z - s.position.z) < 4.2) {
+      this.ui?.hud.showHint(
+        `迷你风向标 · 今日「${WEATHER_LABEL[this.world.weatherSystem.weather]}」 · 明日「${WEATHER_LABEL[this.farm.tomorrowWeather]}」`,
+        4.6,
+      );
       return;
     }
     if (this.fishing.promptFor(s)) {
@@ -543,6 +779,19 @@ export class GameplayCoordinator {
     this.physics.setDialogueBrake(false);
     this.cameraRig.exitFishingMode();
     this.ui?.hud.showHint('收竿 · 海风把鱼线轻轻吹回来了', 3);
+  }
+
+  /** v0.9 E-key convenience: the workshop smoking rack opens the full recipe panel. */
+  tryOpenCookingAtWorkshop(): boolean {
+    const s = this.physics.state;
+    if (s.mode !== 'LAND' || Math.abs(s.speed) > 3) return false;
+    const distance = Math.hypot(
+      s.position.x - FARM_LAYOUT.artisanTable.x,
+      s.position.z - FARM_LAYOUT.artisanTable.z,
+    );
+    if (distance > 4.4 * (1 + this.farm.interactRadiusBonus)) return false;
+    this.ui?.openWorkshopCooking();
+    return true;
   }
 
   private tryMailbox(): void {
@@ -634,6 +883,33 @@ export class GameplayCoordinator {
       }
     }
 
+    // v0.9: a themed homestead corner invites one resident over for tea.
+    const plan = this.ctx.save.data.homestead.plan;
+    const visiting =
+      plan &&
+      plan.day === this.farm.day &&
+      plan.npcId === npc.id &&
+      this.world.sky.timeOfDay !== 'NIGHT';
+    if (visiting) {
+      if (this.homestead.visitGiftClaimed) {
+        pages.push({
+          speaker: npc.name,
+          text: `${plan.dialogue} 野餐垫上的茶还温着，今天已经收过你的回礼了。`,
+          emote: 'happy',
+        });
+      } else {
+        appendChoice(
+          {
+            label: `🏡 收下串门小礼物 · ${plan.giftLabel}`,
+            action: 'CLAIM_VISIT_GIFT',
+            payload: npc.id,
+          },
+          plan.dialogue,
+          'love',
+        );
+      }
+    }
+
     if (npc.id === 'aoi') {
       appendChoice(
         { label: '🌻 逛逛种子与农庄工坊', action: 'OPEN_FARM_SHOP' },
@@ -683,6 +959,12 @@ export class GameplayCoordinator {
         break;
       case 'DELIVER_FARM_ORDER':
         if (payload) this.deliverFarmOrder(payload as NPCRuntime['id']);
+        break;
+      case 'CLAIM_VISIT_GIFT':
+        if (payload) {
+          const message = this.claimVisitGift(payload as NPCRuntime['id']);
+          this.ui?.hud.showHint(message, 5.2);
+        }
         break;
       case 'SLEEP_TO_MORNING':
         this.ui?.requestFarmSleep();

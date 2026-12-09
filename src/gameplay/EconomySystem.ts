@@ -43,11 +43,17 @@ export class EconomySystem {
   private save: SaveManager;
   private events: EventBus;
   private paint: PaintSystem;
+  private forecastProvider: (() => boolean) | null = null;
 
   constructor(save: SaveManager, events: EventBus, paint: PaintSystem) {
     this.save = save;
     this.events = events;
     this.paint = paint;
+  }
+
+  /** v0.9: a placed mini wind vane reveals tomorrow's weather. */
+  setForecastProvider(provider: (() => boolean) | null): void {
+    this.forecastProvider = provider;
   }
 
   get farm() {
@@ -89,7 +95,7 @@ export class EconomySystem {
 
   /** Shiro's first conversation or the 3-heart brass weather vane reveals tomorrow. */
   get knowsForecast(): boolean {
-    return this.hasWeatherVane || this.save.hasMetNpc('shiro');
+    return this.hasWeatherVane || this.save.hasMetNpc('shiro') || (this.forecastProvider?.() ?? false);
   }
 
   get hasCreekCanal(): boolean {
@@ -188,6 +194,9 @@ export class EconomySystem {
     if (entry.kind === 'decor' && entry.needsMoonJelly) {
       return this.save.data.fishing.caughtSpecies.includes('moon_jelly');
     }
+    if (entry.kind === 'decor' && entry.unlockOnly) {
+      return this.save.data.decor.unlockedIds.includes(entry.decorId);
+    }
     if (entry.kind !== 'seed') return true;
     if (entry.cropId === 'sky_lotus' && this.isMarketDay) return true;
     if (!entry.needsSkyDiscovery) return true;
@@ -228,6 +237,9 @@ export class EconomySystem {
   }
 
   canBuy(entry: ShopEntry): PurchaseResult {
+    if (entry.kind === 'decor' && entry.unlockOnly) {
+      return { ok: false, message: '这是寻宝纪念摆件，只能在漂流瓶线索中解锁' };
+    }
     if (!this.isShopItemVisible(entry)) {
       if (entry.kind === 'decor' && entry.needsMoonJelly) {
         return { ok: false, message: '先在金昏或星夜钓起浅海月光水母' };

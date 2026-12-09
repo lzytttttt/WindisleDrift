@@ -16,11 +16,14 @@ import {
   FISH_SPECIES,
   MARKET,
 } from '../config/v08Config';
+import { KEEPER_LETTER } from '../config/v09Config';
+import { makePostcardStampDataUrl } from '../utils/ProceduralSignTexture';
 import { TIME_ORDER } from '../config/palettes';
 import type { EventBus } from '../core/EventBus';
 import type { QualityLevel, TimeOfDay, WeatherType } from '../core/types';
 import { TIME_LABEL, WEATHER_LABEL } from '../core/utils';
 import type { SaveManager } from '../utils/SaveManager';
+import type { BottleQuestSystem } from '../gameplay/BottleQuestSystem';
 import type { DeliverySystem } from '../gameplay/DeliverySystem';
 import type { EconomySystem } from '../gameplay/EconomySystem';
 import type { FarmSystem } from '../gameplay/FarmSystem';
@@ -30,7 +33,7 @@ import type { RingChallengeSystem } from '../gameplay/RingChallengeSystem';
 import type { StarShardSystem } from '../gameplay/StarShardSystem';
 import { getExplorationSummary } from '../gameplay/exploration';
 
-type Tab = 'quest' | 'farm' | 'paint' | 'postcards' | 'challenges' | 'settings';
+type Tab = 'quest' | 'farm' | 'bottles' | 'paint' | 'postcards' | 'challenges' | 'settings';
 
 export interface JournalSettingsAdapter {
   getQuality(): QualityLevel;
@@ -76,6 +79,7 @@ export class TravelJournalUI {
   private postcards: PostcardSystem;
   private farm: FarmSystem;
   private economy: EconomySystem;
+  private bottles: BottleQuestSystem | null;
   private settings: JournalSettingsAdapter;
   private tab: Tab = 'quest';
   private openState = false;
@@ -95,6 +99,7 @@ export class TravelJournalUI {
     farm: FarmSystem,
     economy: EconomySystem,
     settings: JournalSettingsAdapter,
+    bottles?: BottleQuestSystem,
   ) {
     this.events = events;
     this.save = save;
@@ -106,6 +111,7 @@ export class TravelJournalUI {
     this.farm = farm;
     this.economy = economy;
     this.settings = settings;
+    this.bottles = bottles ?? null;
 
     this.root = document.createElement('div');
     this.root.className = 'journal-root';
@@ -116,7 +122,7 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v0.8 溪海垂钓 × 晴风市集</p>
+            <p class="journal-sub">风屿晴航 · v0.9 互联共生 × 烟火风屿</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
@@ -139,6 +145,7 @@ export class TravelJournalUI {
         <nav class="journal-tabs">
           <button type="button" data-tab="quest" class="active">当前委托</button>
           <button type="button" data-tab="farm">农庄账本</button>
+          <button type="button" data-tab="bottles">漂流瓶</button>
           <button type="button" data-tab="paint">载具涂装</button>
           <button type="button" data-tab="postcards">明信片</button>
           <button type="button" data-tab="challenges">挑战记录</button>
@@ -183,6 +190,12 @@ export class TravelJournalUI {
       this.showStamp(title, this.postcards.stampFor(postcardId), card?.subtitle ?? '');
       if (this.openState) this.render();
     });
+    this.events.on('bottle:quest_completed', ({ bottleId, stampName }) => {
+      const stamp = makePostcardStampDataUrl(stampName);
+      this.showStamp(stampName, stamp, '漂流瓶纪念邮票');
+      if (this.openState) this.render();
+      void bottleId;
+    });
     this.events.on('delivery:completed', () => this.openState && this.render());
     this.events.on('delivery:accepted', () => this.openState && this.render());
     this.events.on('beacon-collected', () => this.openState && this.render());
@@ -195,7 +208,8 @@ export class TravelJournalUI {
     this.events.on('quality-changed', () => this.openState && this.tab === 'settings' && this.render());
     this.events.on('music-changed', () => this.openState && this.tab === 'settings' && this.render());
     const farmRefresh = (): void => {
-      if (this.openState && (this.tab === 'farm' || this.tab === 'quest')) this.render();
+      if (this.openState && (this.tab === 'farm' || this.tab === 'quest' || this.tab === 'bottles'))
+        this.render();
     };
     this.events.on('farm:plot', farmRefresh);
     this.events.on('farm:coins', farmRefresh);
@@ -208,6 +222,7 @@ export class TravelJournalUI {
     this.events.on('decor:placed', farmRefresh);
     this.events.on('decor:purchased', farmRefresh);
     this.events.on('market:dayStarted', farmRefresh);
+    this.events.on('bottle:quest_completed', farmRefresh);
     const uiRoot = document.getElementById('ui-root');
     uiRoot?.appendChild(this.root);
     // The stamp toast must remain visible even when the journal is closed.
@@ -278,6 +293,7 @@ export class TravelJournalUI {
     this.replayBtn.hidden = !exploration.complete;
     if (this.tab === 'quest') this.renderQuest();
     else if (this.tab === 'farm') this.renderFarm();
+    else if (this.tab === 'bottles') this.renderBottles();
     else if (this.tab === 'paint') this.renderPaint();
     else if (this.tab === 'postcards') this.renderPostcards();
     else if (this.tab === 'challenges') this.renderChallenges();
@@ -455,7 +471,9 @@ export class TravelJournalUI {
     const marketDay = farm.day % MARKET.interval === 0;
     const fishCards = FISH_IDS.map((fishId) => {
       const fish = FISH_SPECIES[fishId];
-      const discovered = fishing.caughtSpecies.includes(fishId);
+      const questUnlocked =
+        fishId === 'frost_plume' && (this.bottles?.hiddenFishUnlocked ?? false);
+      const discovered = fishing.caughtSpecies.includes(fishId) || questUnlocked;
       const count = fishing.fishInventory[fishId] ?? 0;
       const icon =
         fishId === 'moon_jelly'
@@ -466,14 +484,16 @@ export class TravelJournalUI {
               ? '🐚'
               : fishId === 'lore_bottle'
                 ? '🍾'
-                : '🐟';
+                : fishId === 'frost_plume'
+                  ? '🪶'
+                  : '🐟';
       return `
         <article class="farm-crop-card fish-card ${discovered ? 'discovered' : 'unknown'}">
           <div class="fish-icon">${discovered ? icon : '?'}</div>
           <div class="farm-crop-info">
             <h4>${discovered ? fish.name : '未钓到的水域传说'}<small>${fishId === 'lore_bottle' ? '漂流瓶' : `${fish.lengthMinCm}–${fish.lengthMaxCm} cm`}</small></h4>
             <p>${discovered ? fish.trait : '去溪谷、浅海栈道、孤岛码头或开船出海试试运气。'}</p>
-            <em>${discovered ? `售价 ${fish.sellPrice} 币 · 持有 ×${count}` : '图鉴尚未点亮'}</em>
+            <em>${discovered ? `${questUnlocked && !fishing.caughtSpecies.includes(fishId) ? '已解锁鱼池 · 去雪山近海浮标区 · ' : ''}售价 ${fish.sellPrice} 币 · 持有 ×${count}` : '图鉴尚未点亮'}</em>
           </div>
         </article>
       `;
@@ -562,6 +582,80 @@ export class TravelJournalUI {
         if (result.ok) this.render();
       });
     }
+  }
+
+  private renderBottles(): void {
+    if (!this.bottles) {
+      this.bodyEl.innerHTML = '<p class="journal-empty">漂流瓶手账还在海风里晾干。</p>';
+      return;
+    }
+    const snapshots = this.bottles.snapshot();
+    const stampRow = snapshots
+      .map(
+        (entry, index) => `
+          <div class="bottle-stamp ${entry.stamp ? 'lit' : ''}" title="${entry.stamp ? entry.config.stampName : '尚未盖章'}">
+            <span>${entry.stamp ? '✦' : index + 1}</span>
+            <b>${entry.stamp ? entry.config.stampName : '？？？'}</b>
+          </div>
+        `,
+      )
+      .join('');
+    const cards = snapshots
+      .map((entry) => {
+        const read = entry.status !== 'unread';
+        const letter = BOTTLE_LETTERS.find((item) => item.index === entry.config.letterIndex);
+        const stateText =
+          entry.status === 'completed'
+            ? `已盖章 · 第 ${entry.completedDay ?? 1} 天`
+            : entry.status === 'active'
+              ? '线索已激活 · 等待完成'
+              : '尚未读到这封信';
+        return `
+          <article class="bottle-quest-card ${entry.status}">
+            <div class="bottle-quest-head">
+              <span class="bottle-quest-index">${entry.config.letterIndex + 1}</span>
+              <div>
+                <h4>${read ? entry.config.title : '海风卷紧了信纸'}</h4>
+                <small>${stateText}</small>
+              </div>
+              ${entry.stamp ? `<span class="bottle-quest-stamp">${entry.config.stampName}</span>` : ''}
+            </div>
+            <p class="bottle-quest-hint">${read ? entry.config.poeticHint : '钓起对应的旧时代漂流瓶，线索会在这里慢慢显影。'}</p>
+            ${
+              read && letter
+                ? `<details class="bottle-letter-body"><summary>展开信纸 · ${letter.title}</summary><p>${letter.body}</p></details>`
+                : ''
+            }
+            ${
+              entry.status === 'completed'
+                ? `<div class="bottle-keeper-line">“${entry.config.keeperLine}”</div>`
+                : ''
+            }
+          </article>
+        `;
+      })
+      .join('');
+    const keeper =
+      this.bottles.keeperLetterUnlocked
+        ? `<section class="journal-block keeper-letter">
+            <span class="keeper-kicker">A LETTER FROM THE PREVIOUS KEEPER</span>
+            <h3>${KEEPER_LETTER.title}</h3>
+            <p>${KEEPER_LETTER.body}</p>
+            <small>5 / 5 枚纪念邮票 · 风屿晴航完整收束</small>
+          </section>`
+        : `<div class="journal-note">集齐 5 枚纪念邮票后，手账首页会解锁「上一位守岛人的回信」。</div>`;
+    this.bodyEl.innerHTML = `
+      <section class="journal-block bottle-chain-head">
+        <div class="bottle-chain-title">
+          <h3>漂流瓶 · 守岛人的五段回响</h3>
+          <span>${this.bottles.completedCount} / ${snapshots.length} 已盖章</span>
+        </div>
+        <p class="journal-note">线索不靠箭头：读信、看天气、摆好庭院、出海钓鱼、在篝火边做饭，风会把该遇见的事带到你面前。五封可以任意顺序完成。</p>
+        <div class="bottle-stamp-row">${stampRow}</div>
+      </section>
+      <div class="bottle-quest-list">${cards}</div>
+      ${keeper}
+    `;
   }
 
   private renderPaint(): void {

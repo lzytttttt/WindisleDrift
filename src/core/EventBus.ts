@@ -2,6 +2,13 @@ import type * as THREE from 'three';
 import type { QualityLevel, RegionId, TimeOfDay, VehicleMode, WeatherType } from './types';
 import type { CropId, FarmItemId } from '../config/v07FarmConfig';
 import type { DecorId, FishId, FishingZone } from '../config/v08Config';
+import type {
+  ActiveBuff,
+  BottleQuestReward,
+  CookingStation,
+  HomesteadSynergyState,
+  NpcVisitPlan,
+} from '../config/v09Config';
 import type { NPCId } from '../npc/NPCTypes';
 
 export interface GameEvents {
@@ -99,13 +106,40 @@ export interface GameEvents {
 
   // ---- v0.8 fishing + homestead decor / market day ---------------------
   'fishing:cast': { x: number; y: number; z: number };
-  'fishing:bite': { waterZone: FishingZone };
+  'fishing:bite': { waterZone: FishingZone; speciesId?: FishId; shadowTier?: string };
   'fishing:hooked': { waterZone: FishingZone };
-  'fishing:caught': { fishId: FishId; lengthCm: number; isBottle: boolean; letterIndex?: number };
+  'fishing:caught': {
+    fishId: FishId;
+    lengthCm: number;
+    isBottle: boolean;
+    letterIndex?: number;
+    zone?: FishingZone;
+    x?: number;
+    z?: number;
+  };
   'fishing:escaped': void;
   'decor:placed': { slotIndex: number; decorId: DecorId | null };
   'decor:purchased': { decorId: DecorId; name: string };
   'market:dayStarted': { day: number };
+
+  // ---- v0.9 interconnection -------------------------------------------
+  'fishing:burst_warning': { speciesId: string; durationSec: number };
+  'fishing:burst_start': { speciesId: string; force: number };
+  'fishing:burst_end': { speciesId: string };
+  'photo:captured': { landmarkId: string; timeOfDay: TimeOfDay; x: number; z: number };
+  'cooking:crafted': { recipeId: string; station: CookingStation; firstTime: boolean };
+  'buff:changed': { activeBuff: ActiveBuff | null };
+  'market:special_order_fulfilled': { orderId: string; recipeId: string; rewardGold: number };
+  'homestead:synergy_updated': HomesteadSynergyState;
+  'homestead:visit_gift': { npcId: NPCId; giftItem: string; giftLabel: string };
+  'npc:visit_scheduled': NpcVisitPlan | null;
+  'bottle:quest_completed': {
+    bottleId: string;
+    stampName: string;
+    rewards: BottleQuestReward;
+    day: number;
+    totalStamps: number;
+  };
 }
 
 type Listener<T> = (payload: T) => void;

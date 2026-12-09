@@ -13,6 +13,7 @@ export type DialogueAction =
   | 'RING_BELL'
   | 'OPEN_FARM_SHOP'
   | 'DELIVER_FARM_ORDER'
+  | 'CLAIM_VISIT_GIFT'
   | 'SLEEP_TO_MORNING'
   | 'CLOSE';
 

@@ -90,8 +90,16 @@ export class SoundscapeEngine {
     events.on('fishing:hooked', () => this.playFishingBite());
     events.on('fishing:caught', () => this.playFishingCaught());
     events.on('fishing:escaped', () => this.playFishingEscape());
+    events.on('fishing:burst_warning', () => this.playFishingBurstWarning());
     events.on('decor:placed', () => this.playDecorChime());
     events.on('market:dayStarted', () => this.playMarketFanfare());
+    events.on('cooking:crafted', () => this.playCookingChime());
+    events.on('buff:changed', ({ activeBuff }) => {
+      if (activeBuff) this.playCookingChime();
+    });
+    events.on('bottle:quest_completed', () => this.playBottleStamp());
+    events.on('market:special_order_fulfilled', () => this.playFarmCoin(180));
+    events.on('homestead:visit_gift', () => this.playDecorChime());
   }
 
   get isMuted(): boolean {
@@ -953,6 +961,42 @@ export class SoundscapeEngine {
     gain.connect(this.master);
     osc.start(t);
     osc.stop(t + 0.5);
+  }
+
+  /** v0.9 low splash + soft warning pulse before a fish bursts away. */
+  private playFishingBurstWarning(): void {
+    if (!this.ctx || !this.master) return;
+    this.playSplash(0.24);
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.02;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(196, t);
+    osc.frequency.linearRampToValueAtTime(146.8, t + 0.3);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.024, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.36);
+  }
+
+  private playCookingChime(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    [523.25, 659.25, 880].forEach((freq, i) =>
+      this.bell(freq, ctx.currentTime + i * 0.09, 0.045),
+    );
+  }
+
+  private playBottleStamp(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    [783.99, 1046.5, 1318.5, 1567.98].forEach((freq, i) =>
+      this.bell(freq, ctx.currentTime + 0.05 + i * 0.13, 0.06),
+    );
   }
 
   private playDecorChime(): void {

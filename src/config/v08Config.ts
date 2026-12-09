@@ -10,6 +10,7 @@ export type FishId =
   | 'moon_jelly'
   | 'star_tuna'
   | 'pearl_shell'
+  | 'frost_plume'
   | 'lore_bottle';
 
 export interface FishDef {
@@ -83,6 +84,16 @@ export const FISH_SPECIES: Record<FishId, FishDef> = {
     description: '星潮孤岛内湾的稀有贝壳，壳缝里藏着柔和的珍珠光泽。',
     trait: '高价值收藏品，只在孤岛内湾的浅水出现。',
   },
+  frost_plume: {
+    id: 'frost_plume',
+    name: '霜羽游鱼',
+    zoneWeights: { ocean: 0 },
+    sellPrice: 280,
+    lengthMinCm: 72,
+    lengthMaxCm: 126,
+    description: '鳞片像霜一样薄而透明，尾鳍拖着一缕会发光的雪羽。',
+    trait: '守岛人留下的隐藏鱼种，只在雪山近海浮标区出现。',
+  },
   lore_bottle: {
     id: 'lore_bottle',
     name: '旧时代漂流瓶',
@@ -102,6 +113,7 @@ export const FISH_IDS: FishId[] = [
   'moon_jelly',
   'star_tuna',
   'pearl_shell',
+  'frost_plume',
   'lore_bottle',
 ];
 
@@ -242,7 +254,8 @@ export type DecorId =
   | 'bunting_pole'
   | 'picnic_blanket'
   | 'mini_windmill'
-  | 'jelly_pond';
+  | 'jelly_pond'
+  | 'drift_windchime';
 
 export interface DecorDef {
   id: DecorId;
@@ -251,6 +264,8 @@ export interface DecorDef {
   description: string;
   /** 需要先钓起浅海月光水母才会在商店上架。 */
   needsMoonJelly?: boolean;
+  /** 只通过剧情 / 寻宝解锁，不在普通商店出售。 */
+  unlockOnly?: boolean;
 }
 
 export const DECOR_ITEMS: Record<DecorId, DecorDef> = {
@@ -291,6 +306,13 @@ export const DECOR_ITEMS: Record<DecorId, DecorDef> = {
     description: '夜里石盆中浮游着一只发光小水母，像把月光养在家里。',
     needsMoonJelly: true,
   },
+  drift_windchime: {
+    id: 'drift_windchime',
+    name: '漂流风铃',
+    price: 0,
+    description: '用旧漂流瓶与海边铜管做成的风铃，清晨会替旅人浇上两块田。',
+    unlockOnly: true,
+  },
 };
 
 export const DECOR_IDS: DecorId[] = [
@@ -300,7 +322,11 @@ export const DECOR_IDS: DecorId[] = [
   'picnic_blanket',
   'mini_windmill',
   'jelly_pond',
+  'drift_windchime',
 ];
+
+/** 普通商店可出售的基础摆件（不含寻宝解锁件）。 */
+export const BASE_DECOR_IDS: DecorId[] = DECOR_IDS.filter((id) => !DECOR_ITEMS[id].unlockOnly);
 
 export interface DecorAnchor {
   id: string;

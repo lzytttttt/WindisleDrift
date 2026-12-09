@@ -21,6 +21,8 @@ export class FishingUI {
   private reelBar: HTMLElement;
   private reelFill: HTMLElement;
   private reelTension: HTMLElement;
+  private reelSafe: HTMLElement;
+  private burstBadge: HTMLElement;
   private resultCard: HTMLElement;
   private actions: FishingUIActions;
   private resultKey = '';
@@ -37,6 +39,7 @@ export class FishingUI {
         <div class="fishing-zone"></div>
         <div class="fishing-status">静候海风</div>
         <div class="fishing-bite">!</div>
+        <div class="fishing-burst-badge">挣扎中 · 松手卸力</div>
         <div class="fishing-reel" aria-label="海风收线条">
           <div class="fishing-reel-safe"></div>
           <div class="fishing-reel-tension"></div>
@@ -65,6 +68,8 @@ export class FishingUI {
     this.reelBar = this.root.querySelector('.fishing-reel') as HTMLElement;
     this.reelFill = this.root.querySelector('.fishing-reel-progress i') as HTMLElement;
     this.reelTension = this.root.querySelector('.fishing-reel-tension') as HTMLElement;
+    this.reelSafe = this.root.querySelector('.fishing-reel-safe') as HTMLElement;
+    this.burstBadge = this.root.querySelector('.fishing-burst-badge') as HTMLElement;
     this.resultCard = this.root.querySelector('.fishing-result') as HTMLElement;
 
     this.panel.addEventListener('pointerdown', (event) => {
@@ -124,15 +129,36 @@ export class FishingUI {
       this.statusEl.textContent = '按 Space / F 或点击水面，轻松收竿';
     } else if (phase === 'reeling') {
       this.zoneEl.textContent = `${fishing.zoneLabel} · 海风收线条`;
-      this.statusEl.textContent = '按住 Space / F 或点击，让浮漂停在淡青安全区';
+      this.statusEl.textContent = fishing.isBursting
+        ? '🐟 鱼儿正在挣扎！松开收线键，让张力落回淡青区'
+        : fishing.burstWarning
+          ? '浮漂剧烈震颤 · 下一秒就要发力，准备好松手'
+          : '按住 Space / F 或点击，让浮漂停在淡青安全区';
     } else if (phase === 'result') {
       this.zoneEl.textContent = `${fishing.zoneLabel} · 渔获`;
       this.statusEl.textContent = '把这份海风收进旅行手账';
     }
     this.biteEl.classList.toggle('show', phase === 'bite');
     this.reelBar.classList.toggle('show', phase === 'reeling');
+    this.root.classList.toggle('bursting', phase === 'reeling' && fishing.isBursting);
+    this.root.classList.toggle('burst-warning', phase === 'reeling' && fishing.burstWarning);
+    this.burstBadge.classList.toggle('show', phase === 'reeling' && (fishing.isBursting || fishing.burstWarning));
+    if (this.burstBadge.classList.contains('show')) {
+      this.burstBadge.textContent = fishing.isBursting
+        ? '挣扎中 · 松手卸力'
+        : '要发力了 · 准备松手';
+    }
     if (phase === 'reeling') {
-      this.reelTension.style.setProperty('--tension', fishing.reelTension.toFixed(3));
+      const tension = fishing.reelTension;
+      const danger = fishing.isBursting || tension > fishing.safeZoneMax;
+      const warning = !danger && tension > fishing.safeZoneMax - 0.15;
+      const color = danger ? '#ef4444' : warning ? '#f59e0b' : '#f8fafc';
+      this.root.style.setProperty('--tension-color', color);
+      this.root.style.setProperty('--safe-left', `${(fishing.safeZoneMin * 100).toFixed(2)}%`);
+      this.root.style.setProperty('--safe-width', `${(fishing.safeZoneWidth * 100).toFixed(2)}%`);
+      this.reelSafe.style.left = `${(fishing.safeZoneMin * 100).toFixed(2)}%`;
+      this.reelSafe.style.width = `${(fishing.safeZoneWidth * 100).toFixed(2)}%`;
+      this.reelTension.style.setProperty('--tension', tension.toFixed(3));
       this.reelFill.style.width = `${Math.round(fishing.reelProgress * 100)}%`;
     }
 

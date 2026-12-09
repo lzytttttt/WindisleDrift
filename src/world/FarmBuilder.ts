@@ -478,6 +478,20 @@ export class FarmBuilder {
     table.add(new THREE.CylinderGeometry(0.24, 0.2, 0.08, 9), 0x8b6a49, 0.72, 0.94, -0.1);
     table.add(new THREE.CylinderGeometry(0.08, 0.1, 0.06, 7), 0xe8c070, 0.72, 0.85, -0.1);
     table.add(new THREE.BoxGeometry(0.5, 0.22, 0.35), 0xa87a4e, 0.02, 1.02, -0.3);
+    // v0.9 low-poly smoking rack: a little barrel, grill slats and a crooked chimney.
+    table.add(new THREE.CylinderGeometry(0.36, 0.42, 0.5, 10), 0x8a5c3d, 1.35, 0.25, 0.05);
+    table.add(new THREE.TorusGeometry(0.37, 0.035, 4, 12), 0xb9885a, 1.35, 0.5, 0.05, Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      table.add(
+        new THREE.BoxGeometry(0.58, 0.035, 0.035),
+        0xb8a46b,
+        1.35,
+        0.54,
+        -0.18 + i * 0.12,
+      );
+    }
+    table.add(new THREE.CylinderGeometry(0.05, 0.065, 0.46, 6), 0x6f4932, 1.58, 0.72, 0.05);
+    table.add(new THREE.ConeGeometry(0.09, 0.12, 6), 0x5d4b39, 1.58, 0.99, 0.05);
     const tableMesh = table.build(this.vertexMat);
     if (tableMesh) {
       tableMesh.frustumCulled = false;

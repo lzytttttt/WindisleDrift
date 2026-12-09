@@ -25,6 +25,7 @@ export class CaptureActions {
     const s = this.gameplay.physics.state;
     const pos = new THREE.Vector3(s.position.x, s.position.y, s.position.z);
     this.gameplay.postcards.capture(this.engine.camera, pos);
+    this.gameplay.recordPhotoCapture();
     try {
       const dataUrl = this.engine.canvasElement.toDataURL('image/png');
       this.download(dataUrl, 'windisle-drift');
@@ -39,6 +40,7 @@ export class CaptureActions {
     try {
       this.engine.render();
       const s = this.gameplay.physics.state;
+      this.gameplay.recordPhotoCapture();
       const dataUrl = exportPostcard({
         source: this.engine.canvasElement,
         filter: this.photo.currentFilter,

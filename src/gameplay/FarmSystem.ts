@@ -30,6 +30,16 @@ export interface FarmActionResult {
   index?: number;
 }
 
+export interface FarmModifiers {
+  extraSeedDropChance(): number;
+  interactRadiusBonus(): number;
+}
+
+const NO_FARM_MODIFIERS: FarmModifiers = {
+  extraSeedDropChance: () => 0,
+  interactRadiusBonus: () => 0,
+};
+
 /**
  * 晴风历法 + 24 块农田状态机 + 天气联动 + 每日结算。
  * All long-lived state lives in SaveManager.farm; this class is the state
@@ -48,12 +58,19 @@ export class FarmSystem {
   private save: SaveManager;
   private events: EventBus;
   private weather: WeatherType = 'CLEAR';
+  private modifiers: FarmModifiers = NO_FARM_MODIFIERS;
+  private harvestCount = 0;
 
   constructor(save: SaveManager, events: EventBus, economy: EconomySystem) {
     this.save = save;
     this.events = events;
     this.economy = economy;
     this.initialize();
+  }
+
+  /** v0.9: buff / homestead modifiers are injected after construction. */
+  setModifiers(modifiers: Partial<FarmModifiers>): void {
+    this.modifiers = { ...NO_FARM_MODIFIERS, ...modifiers };
   }
 
   get farm() {
@@ -218,6 +235,16 @@ export class FarmSystem {
     const crop = CROPS[plot.cropId];
     const quantity = plot.golden ? 2 : 1;
     this.economy.addItem(plot.cropId, quantity);
+    this.harvestCount++;
+    let bonusSeed = false;
+    const seedChance = Math.max(0, this.modifiers.extraSeedDropChance());
+    if (seedChance > 0) {
+      const rng = createRng(this.farm.day * 7919 + this.harvestCount * 104729 + index * 31);
+      if (rng() < seedChance) {
+        this.economy.addSeed(plot.cropId, 1);
+        bonusSeed = true;
+      }
+    }
     if (!this.farm.discoveredCrops.includes(plot.cropId)) {
       this.farm.discoveredCrops.push(plot.cropId);
     }
@@ -241,8 +268,8 @@ export class FarmSystem {
       ok: true,
       action: 'harvest',
       message: golden
-        ? `✨ 金星大丰收 · ${crop.name} × ${quantity}`
-        : `收获${crop.name} × ${quantity}${crop.regrowDays ? ' · 植株会继续结果' : ''}`,
+        ? `✨ 金星大丰收 · ${crop.name} × ${quantity}${bonusSeed ? ' · 收获祝福额外+1 颗种子' : ''}`
+        : `收获${crop.name} × ${quantity}${crop.regrowDays ? ' · 植株会继续结果' : ''}${bonusSeed ? ' · 收获祝福额外+1 颗种子' : ''}`,
       index,
     };
   }
@@ -288,19 +315,26 @@ export class FarmSystem {
     return Math.hypot(x - FARM_LAYOUT.entrance.x, z - FARM_LAYOUT.entrance.z) < FARM_LAYOUT.entranceRadius;
   }
 
-  isNearShippingBin(x: number, z: number): boolean {
+  isNearShippingBin(x: number, z: number, radiusBonus = 0): boolean {
     return (
       Math.hypot(x - FARM_LAYOUT.shippingBin.x, z - FARM_LAYOUT.shippingBin.z) <
-      FARM_LAYOUT.interactRadius
+      FARM_LAYOUT.interactRadius * (1 + radiusBonus)
     );
   }
 
-  isNearWell(x: number, z: number): boolean {
-    return Math.hypot(x - FARM_LAYOUT.well.x, z - FARM_LAYOUT.well.z) < FARM_LAYOUT.interactRadius;
+  isNearWell(x: number, z: number, radiusBonus = 0): boolean {
+    return (
+      Math.hypot(x - FARM_LAYOUT.well.x, z - FARM_LAYOUT.well.z) <
+      FARM_LAYOUT.interactRadius * (1 + radiusBonus)
+    );
   }
 
-  isNearRestSign(x: number, z: number): boolean {
-    return Math.hypot(x - FARM_LAYOUT.restSign.x, z - FARM_LAYOUT.restSign.z) < 3.6;
+  isNearRestSign(x: number, z: number, radiusBonus = 0): boolean {
+    return Math.hypot(x - FARM_LAYOUT.restSign.x, z - FARM_LAYOUT.restSign.z) < 3.6 * (1 + radiusBonus);
+  }
+
+  get interactRadiusBonus(): number {
+    return Math.max(0, this.modifiers.interactRadiusBonus());
   }
 
   isNearFarm(x: number, z: number, radius = 22): boolean {
@@ -396,6 +430,31 @@ export class FarmSystem {
     const picked = shuffled.slice(0, 6);
     for (const plot of picked) plot.watered = true;
     return picked.length;
+  }
+
+  /** v0.9 漂流风铃：每天清晨替 2 块已种植、还干着的田浇水。 */
+  waterFromWindchime(count: number, day: number): number {
+    if (count <= 0) return 0;
+    const rng = createRng(day * 5077 + 233);
+    const dry = this.farm.plots.filter(
+      (plot) => plot.unlocked && plot.tilled && plot.cropId !== null && !plot.watered,
+    );
+    if (dry.length === 0) return 0;
+    const picked = [...dry];
+    for (let i = picked.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const temp = picked[i];
+      picked[i] = picked[j];
+      picked[j] = temp;
+    }
+    const targets = picked.slice(0, count);
+    for (const plot of targets) plot.watered = true;
+    this.lastWateredSource = 'canal';
+    this.wateringFlash = Math.max(this.wateringFlash, 3.8);
+    this.revision++;
+    this.save.touch();
+    this.events.emit('farm:watered', { count: targets.length, source: 'canal' });
+    return targets.length;
   }
 
   private rollForecast(day: number): WeatherType {

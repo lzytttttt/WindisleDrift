@@ -31,7 +31,9 @@ const HORN_EMOTES: Record<string, NPCMood[]> = {
 export class NPCSystem {
   readonly group = new THREE.Group();
   private events: EventBus;
+  private terrain: TerrainSampler;
   private npcs: NPCRuntime[] = [];
+  private visits = new Map<string, { x: number; z: number; heading: number }>();
   private activeDialogue: NPCRuntime | null = null;
   private catMeowCooldown = 0;
   private celebrateTimer = 0;
@@ -41,6 +43,7 @@ export class NPCSystem {
 
   constructor(scene: THREE.Scene, terrain: TerrainSampler, events: EventBus) {
     this.events = events;
+    this.terrain = terrain;
     for (const def of NPC_DEFS) {
       const visual = createNPCVisual(def.id);
       const ground = terrain.getHeight(def.x, def.z);
@@ -152,6 +155,45 @@ export class NPCSystem {
         this.events.emit('npc:catMeow', { npcId: 'tomo' });
       }
     }
+  }
+
+  /** v0.9: gently walk an existing resident over to a homestead picnic corner. */
+  setVisit(npcId: string, x: number, z: number, heading: number): void {
+    const npc = this.npcs.find((entry) => entry.id === npcId);
+    if (!npc) return;
+    if (!this.visits.has(npcId)) {
+      this.visits.set(npcId, {
+        x: npc.position.x,
+        z: npc.position.z,
+        heading: npc.baseRotationY,
+      });
+    }
+    const ground = this.terrain.getHeight(x, z);
+    npc.position.set(x, ground, z);
+    npc.root.position.set(x, ground, z);
+    npc.baseRotationY = heading;
+    npc.root.rotation.y = heading;
+  }
+
+  /** Return a visiting resident to their original island post. */
+  clearVisit(npcId: string): void {
+    const npc = this.npcs.find((entry) => entry.id === npcId);
+    const base = this.visits.get(npcId);
+    if (!npc || !base) return;
+    const ground = this.terrain.getHeight(base.x, base.z);
+    npc.position.set(base.x, ground, base.z);
+    npc.root.position.set(base.x, ground, base.z);
+    npc.baseRotationY = base.heading;
+    npc.root.rotation.y = base.heading;
+    this.visits.delete(npcId);
+  }
+
+  clearAllVisits(): void {
+    for (const npcId of [...this.visits.keys()]) this.clearVisit(npcId);
+  }
+
+  isVisiting(npcId: string): boolean {
+    return this.visits.has(npcId);
   }
 
   /** Nearby NPCs react to the brass horn, even while the player drives past. */

@@ -2,9 +2,11 @@ import type { EventBus } from '../src/core/EventBus';
 import { EventBus as EventBusClass } from '../src/core/EventBus';
 import { EconomySystem } from '../src/gameplay/EconomySystem';
 import { FarmSystem } from '../src/gameplay/FarmSystem';
+import { DecorSystem } from '../src/gameplay/DecorSystem';
 import type { PaintSystem } from '../src/gameplay/PaintSystem';
 import { SaveManager } from '../src/utils/SaveManager';
 
+export const SAVE_V09_KEY = 'windisle_drift_save_v09';
 export const SAVE_V08_KEY = 'windisle_drift_save_v08';
 export const SAVE_V07_KEY = 'windisle_drift_save_v07';
 export const SAVE_V06_KEY = 'windisle_drift_save_v06';
@@ -57,6 +59,7 @@ export interface TestRig {
   events: EventBus;
   economy: EconomySystem;
   farm: FarmSystem;
+  decor: DecorSystem;
 }
 
 export function createRig(): TestRig {
@@ -64,5 +67,6 @@ export function createRig(): TestRig {
   const events = new EventBusClass();
   const economy = new EconomySystem(save, events, paintStub);
   const farm = new FarmSystem(save, events, economy);
-  return { save, events, economy, farm };
+  const decor = new DecorSystem(save, events);
+  return { save, events, economy, farm, decor };
 }

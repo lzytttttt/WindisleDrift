@@ -103,6 +103,7 @@ export class HudOverlay {
         <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
       </div>
       <div class="hud-right">
+        <div class="hud-buff" hidden><span class="hud-buff-icon">🍲</span><div><b></b><small></small></div></div>
         <button class="hud-map-btn" type="button"><span>地图</span><kbd>Tab</kbd></button>
         <button class="legend-toggle" type="button">按键</button>
         <div class="autopilot-route">
@@ -307,6 +308,19 @@ export class HudOverlay {
 
   setBeaconProgress(count: number, total: number): void {
     this.beaconCount.textContent = `${count} / ${total}`;
+  }
+
+  /** v0.9: tiny HUD badge for the active campfire meal buff. */
+  setBuff(label: string | null, detail = ''): void {
+    const badge = this.root.querySelector('.hud-buff') as HTMLElement | null;
+    if (!badge) return;
+    badge.hidden = !label;
+    if (!label) return;
+    const title = badge.querySelector('b') as HTMLElement | null;
+    const sub = badge.querySelector('small') as HTMLElement | null;
+    if (title) title.textContent = label;
+    if (sub) sub.textContent = detail;
+    badge.title = detail ? `${label} · ${detail}` : label;
   }
 
   /** v0.7 calendar / wallet pill: day, wind coins and (optional) tomorrow's forecast. */

@@ -15,6 +15,9 @@ interface DecorModel {
   spinner: THREE.Group | null;
   glow: THREE.Mesh | null;
   jelly: THREE.Group | null;
+  light: THREE.PointLight | null;
+  fireflies: THREE.Group | null;
+  chimeTubes: THREE.Mesh[];
 }
 
 interface DecorSlot {
@@ -121,6 +124,9 @@ export class DecorBuilder {
     let spinner: THREE.Group | null = null;
     let glow: THREE.Mesh | null = null;
     let jelly: THREE.Group | null = null;
+    let light: THREE.PointLight | null = null;
+    let fireflies: THREE.Group | null = null;
+    const chimeTubes: THREE.Mesh[] = [];
 
     if (id === 'flower_arch') {
       for (const side of [-1, 1]) {
@@ -168,6 +174,9 @@ export class DecorBuilder {
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), this.glowMat);
       glow.position.set(0, 0.94, 0);
       group.add(glow);
+      light = new THREE.PointLight(0xffb45e, 0, 9.5, 2);
+      light.position.set(0, 1.02, 0);
+      group.add(light);
     } else if (id === 'bunting_pole') {
       wood.add(new THREE.CylinderGeometry(0.06, 0.08, 2.3, 6), 0xe8d4b6, 0, 1.15, 0);
       stone.add(new THREE.CylinderGeometry(0.22, 0.26, 0.14, 7), 0xc8c5b8, 0, 0.07, 0);
@@ -235,7 +244,7 @@ export class DecorBuilder {
       if (bladeMesh) spinner.add(bladeMesh);
       group.add(spinner);
       color.add(new THREE.SphereGeometry(0.06, 5, 4), 0xd9a74a, 0, 1.83, 0);
-    } else {
+    } else if (id === 'jelly_pond') {
       // jelly_pond: stone basin, still water, and a gently floating moon jelly.
       stone.add(new THREE.CylinderGeometry(0.62, 0.7, 0.32, 10), 0xc8c5b8, 0, 0.16, 0);
       stone.add(new THREE.TorusGeometry(0.61, 0.08, 5, 14), 0xb9b5a8, 0, 0.32, 0, Math.PI / 2);
@@ -268,6 +277,50 @@ export class DecorBuilder {
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), this.glowMat);
       glow.position.y = 0.35;
       group.add(glow);
+      fireflies = new THREE.Group();
+      const fireflyMat = new THREE.MeshBasicMaterial({
+        color: 0xfff1a8,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      for (let i = 0; i < 8; i++) {
+        const fly = new THREE.Mesh(new THREE.SphereGeometry(0.018 + (i % 3) * 0.006, 5, 4), fireflyMat);
+        fly.position.set(Math.cos(i * 2.4) * 0.45, 0.55 + (i % 4) * 0.16, Math.sin(i * 2.4) * 0.45);
+        fireflies.add(fly);
+      }
+      group.add(fireflies);
+    } else {
+      // drift_windchime: a little driftwood post, five brass tubes and a glass bottle.
+      wood.add(new THREE.CylinderGeometry(0.07, 0.1, 2.05, 6), 0xe8d4b6, 0, 1.02, 0);
+      stone.add(new THREE.CylinderGeometry(0.24, 0.3, 0.14, 7), 0xc8c5b8, 0, 0.07, 0);
+      wood.add(new THREE.BoxGeometry(0.9, 0.07, 0.08), 0xd8b98e, 0.42, 1.98, 0, 0, 0, 0.04);
+      wood.add(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 4), 0xcbb48b, 0.62, 1.82, 0);
+      const bottle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.09, 0.34, 10),
+        new THREE.MeshBasicMaterial({
+          color: 0xbfe9d8,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      );
+      bottle.rotation.z = 1.15;
+      bottle.position.set(0.86, 1.5, 0);
+      group.add(bottle);
+      const tubeMat = new THREE.MeshToonMaterial({ color: 0xd9a74a });
+      for (let i = 0; i < 5; i++) {
+        const tube = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.022, 0.022, 0.46 + (i % 2) * 0.12, 6),
+          tubeMat,
+        );
+        tube.position.set(0.2 + i * 0.12, 1.72, 0);
+        tube.userData.phase = i * 0.9;
+        group.add(tube);
+        chimeTubes.push(tube);
+      }
+      color.add(new THREE.SphereGeometry(0.055, 6, 4), 0xffd15c, 0, 2.1, 0);
     }
 
     const woodMesh = this.mesh(wood, this.woodMat, `${id}_wood`);
@@ -276,7 +329,7 @@ export class DecorBuilder {
     if (stoneMesh) group.add(stoneMesh);
     const colorMesh = this.mesh(color, this.colorMat, `${id}_color`);
     if (colorMesh) group.add(colorMesh);
-    return { group, spinner, glow, jelly };
+    return { group, spinner, glow, jelly, light, fireflies, chimeTubes };
   }
 
   private buildMarket(): void {
@@ -385,13 +438,40 @@ export class DecorBuilder {
     for (const slot of this.slots) {
       for (const model of slot.models.values()) {
         if (!model.group.visible) continue;
-        if (model.spinner) model.spinner.rotation.z = time * 1.7;
+        if (model.spinner) {
+          model.spinner.rotation.z = time * 1.7;
+          model.spinner.rotation.y = Math.sin(time * 0.22) * 0.5;
+        }
         if (model.jelly) {
           model.jelly.position.y = 0.44 + Math.sin(time * 1.3) * 0.05;
           model.jelly.rotation.y = time * 0.35;
         }
         if (model.glow) {
           model.glow.scale.setScalar(0.9 + Math.sin(time * 2.4) * 0.12);
+        }
+        if (model.light) {
+          model.light.intensity = night * 2.8 + Math.sin(time * 7.3) * night * 0.22;
+        }
+        if (model.fireflies) {
+          const active = night > 0.18;
+          model.fireflies.visible = active;
+          if (active) {
+            for (let i = 0; i < model.fireflies.children.length; i++) {
+              const fly = model.fireflies.children[i];
+              const base = i * 2.4;
+              fly.position.set(
+                Math.cos(base + time * 0.35) * 0.42,
+                0.55 + (i % 4) * 0.16 + Math.sin(time * 1.7 + base) * 0.12,
+                Math.sin(base + time * 0.35) * 0.42,
+              );
+              fly.scale.setScalar(0.7 + 0.6 * Math.abs(Math.sin(time * 1.6 + base)));
+            }
+          }
+        }
+        for (const tube of model.chimeTubes) {
+          const phase = Number(tube.userData.phase) || 0;
+          tube.rotation.z = Math.sin(time * 1.9 + phase) * 0.14;
+          tube.rotation.x = Math.cos(time * 1.4 + phase) * 0.08;
         }
       }
     }

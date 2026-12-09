@@ -59,6 +59,8 @@ export class AmphibiousPhysics {
   private impactCooldown = 0;
   private prevAlong = 0;
   private dialogueBrake = false;
+  private sailingSpeedScale = 1;
+  private walkSpeedScale = 1;
   private glidingVertical = -1.4;
   private thermalTime = 0;
   private thermalHintTimer = 0;
@@ -138,6 +140,16 @@ export class AmphibiousPhysics {
   /** Dialogue mode gently holds the Gull still on slopes. */
   setDialogueBrake(active: boolean): void {
     this.dialogueBrake = active;
+  }
+
+  /** v0.9: campfire sailing buff gently raises the water cruise ceiling. */
+  setSailingSpeedScale(scale: number): void {
+    this.sailingSpeedScale = Math.min(1.4, Math.max(0.8, scale));
+  }
+
+  /** v0.9: 轻快步履 buff softly raises the on-foot driving ceiling. */
+  setWalkSpeedScale(scale: number): void {
+    this.walkSpeedScale = Math.min(1.25, Math.max(0.85, scale));
   }
 
   /** Debug / title-screen helper that also aligns the internal vertical spring. */
@@ -354,14 +366,12 @@ export class AmphibiousPhysics {
     s.miniTurbo = Math.max(0, s.miniTurbo - dt);
     const maxSpeed =
       mode === 'WATER_FLOAT'
-        ? boostActive
-          ? VEHICLE.boostWaterSpeed
-          : VEHICLE.maxWaterSpeed
+        ? (boostActive
+            ? VEHICLE.boostWaterSpeed
+            : VEHICLE.maxWaterSpeed) * this.sailingSpeedScale
         : mode === 'SHALLOW_WADE'
           ? VEHICLE.maxShallowSpeed
-          : boostActive
-            ? VEHICLE.boostLandSpeed
-            : VEHICLE.maxLandSpeed;
+          : (boostActive ? VEHICLE.boostLandSpeed : VEHICLE.maxLandSpeed) * this.walkSpeedScale;
     const speedRatio = clamp(Math.abs(s.speed) / maxSpeed, 0, 1);
 
     const steerTarget = input.steer * VEHICLE.steerMax;

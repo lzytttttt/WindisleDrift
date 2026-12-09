@@ -59,6 +59,9 @@ void main() {
   vStage = aStage;
   vGlow = aGlow;
   vWorldPos = world;
+  // instanceMatrix is constrained to uniform scale, so mat3(instanceMatrix)
+  // preserves normals. If non-uniform squash is ever added, correct with the
+  // inverse-transpose (or divide by the per-axis instance scale) instead.
   vNormalW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * n);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
@@ -350,6 +353,10 @@ function buildCropGeometry(cropId: CropId): THREE.BufferGeometry {
  * type (stage is selected per instance in a tiny vertex branch), keeping the
  * whole farm inside ~9 draw calls while every plant still has its own
  * procedural Ghibli silhouette.
+ *
+ * Expansion threshold: if the farm ever grows past 64 plots, or a single crop
+ * mesh exceeds ~400 vertices, split the four growth stages into four separate
+ * InstancedMesh buckets instead of paying the per-instance stage branch.
  */
 export class CropRenderer {
   readonly group = new THREE.Group();
@@ -544,6 +551,10 @@ export class CropRenderer {
         const plotIndex = state.plotIndices[i];
         const center = plotCenter(plotIndex);
         const ground = this.terrain.getHeight(center.x, center.z);
+        // Sun-facing crops must not receive a random Y rotation: the vertex
+        // shader's local uSunYaw rotation becomes the true world azimuth only
+        // when the instance matrix has no yaw. Scale is always uniform, which
+        // keeps mat3(instanceMatrix) normal-safe.
         const yaw = cropId === 'sunflower' ? 0 : state.yawBase[i];
         quaternion.setFromAxisAngle(up, yaw);
         position.set(center.x, ground + 0.02, center.z);

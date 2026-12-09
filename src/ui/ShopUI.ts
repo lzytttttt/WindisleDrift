@@ -103,7 +103,11 @@ export class ShopUI {
         ? '挚友优惠 · 种子 8 折'
         : '小葵说，慢慢挑就好。';
     (this.root.querySelector('.farm-shop-discount') as HTMLElement).textContent = discount;
-    const entries = FARM_SHOP_ENTRIES.filter((entry) => this.tabFor(entry) === this.tab);
+    const entries = FARM_SHOP_ENTRIES.filter(
+      (entry) =>
+        this.tabFor(entry) === this.tab &&
+        !(entry.kind === 'decor' && entry.unlockOnly),
+    );
     this.body.innerHTML = `<div class="farm-shop-grid">${entries
       .map((entry) => this.renderEntry(entry))
       .join('')}</div>`;

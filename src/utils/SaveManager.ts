@@ -18,6 +18,15 @@ import {
   type FarmUpgrades,
 } from '../config/v07FarmConfig';
 import {
+  BOTTLE_QUESTS,
+  RECIPE_IDS,
+  bottleQuestForLetter,
+  recipeById,
+  type BottleQuestStatus,
+  type NpcVisitPlan,
+} from '../config/v09Config';
+import {
+  BASE_DECOR_IDS,
   DECOR_ANCHORS,
   FISH_IDS,
   defaultDecorData,
@@ -32,7 +41,7 @@ import {
 import type { NPCId } from '../npc/NPCTypes';
 
 /**
- * v0.8 local persistence. v0.2 ~ v0.7 keys are migrated automatically and kept
+ * v0.9 local persistence. v0.2 ~ v0.8 keys are migrated automatically and kept
  * in place so an older build can still be opened without losing the journey.
  */
 export interface SaveDataV06 {
@@ -78,6 +87,62 @@ export interface SaveDataV08 extends Omit<SaveDataV07, 'version'> {
   decor: DecorSaveData;
 }
 
+export interface SaveV9Fishing extends FishingSaveData {
+  castCount: number;
+}
+
+export interface SaveV9Decor extends DecorSaveData {
+  unlockedIds: DecorId[];
+}
+
+export interface CookingSaveData {
+  dishes: Record<string, number>;
+  unlockedRecipes: string[];
+}
+
+export interface BuffSaveData {
+  activeRecipeId: string | null;
+  expiresOnDay: number;
+}
+
+export interface HomesteadSaveData {
+  lastVisitDay: number;
+  visitedNpcId: string | null;
+  visitGiftClaimed: boolean;
+  plan: NpcVisitPlan | null;
+}
+
+export interface BottleQuestSaveData {
+  status: Record<string, BottleQuestStatus>;
+  stamps: string[];
+  completedDay: Record<string, number>;
+}
+
+export interface MarketOrderSaveData {
+  id: string;
+  recipeId: string;
+  basePrice: number;
+  marketMultiplier: number;
+  fulfilled: boolean;
+}
+
+export interface MarketSaveData {
+  day: number;
+  orders: MarketOrderSaveData[];
+}
+
+export interface SaveDataV09
+  extends Omit<SaveDataV08, 'version' | 'fishing' | 'decor'> {
+  version: 9;
+  fishing: SaveV9Fishing;
+  decor: SaveV9Decor;
+  cooking: CookingSaveData;
+  buff: BuffSaveData;
+  homestead: HomesteadSaveData;
+  bottleQuests: BottleQuestSaveData;
+  market: MarketSaveData;
+}
+
 interface LegacySave {
   version?: number;
   activatedBeacons?: unknown;
@@ -103,9 +168,15 @@ interface LegacySave {
   farm?: unknown;
   fishing?: unknown;
   decor?: unknown;
+  cooking?: unknown;
+  buff?: unknown;
+  homestead?: unknown;
+  bottleQuests?: unknown;
+  market?: unknown;
 }
 
-const STORAGE_KEY = 'windisle_drift_save_v08';
+const STORAGE_KEY = 'windisle_drift_save_v09';
+const LEGACY_V08_KEY = 'windisle_drift_save_v08';
 const LEGACY_V07_KEY = 'windisle_drift_save_v07';
 const LEGACY_V06_KEY = 'windisle_drift_save_v06';
 const LEGACY_V05_KEY = 'windisle_drift_save_v05';
@@ -186,9 +257,39 @@ export function defaultFarmData(): FarmSaveData {
   };
 }
 
-export function defaultSaveData(): SaveDataV08 {
+export function defaultFishingV9Data(): SaveV9Fishing {
+  return { ...defaultFishingData(), castCount: 0 };
+}
+
+export function defaultDecorV9Data(): SaveV9Decor {
+  return { ...defaultDecorData(), unlockedIds: [...BASE_DECOR_IDS] };
+}
+
+export function defaultCookingData(): CookingSaveData {
+  return { dishes: {}, unlockedRecipes: [] };
+}
+
+export function defaultBuffData(): BuffSaveData {
+  return { activeRecipeId: null, expiresOnDay: 0 };
+}
+
+export function defaultHomesteadData(): HomesteadSaveData {
+  return { lastVisitDay: 0, visitedNpcId: null, visitGiftClaimed: false, plan: null };
+}
+
+export function defaultBottleQuestData(): BottleQuestSaveData {
+  const status: Record<string, BottleQuestStatus> = {};
+  for (const quest of BOTTLE_QUESTS) status[quest.bottleId] = 'unread';
+  return { status, stamps: [], completedDay: {} };
+}
+
+export function defaultMarketData(): MarketSaveData {
+  return { day: 0, orders: [] };
+}
+
+export function defaultSaveData(): SaveDataV09 {
   return {
-    version: 8,
+    version: 9,
     activatedBeacons: [],
     collectedShards: [],
     completedDeliveries: [],
@@ -210,8 +311,13 @@ export function defaultSaveData(): SaveDataV08 {
     paperGrain: 0.09,
     metNpcs: [],
     farm: defaultFarmData(),
-    fishing: defaultFishingData(),
-    decor: defaultDecorData(),
+    fishing: defaultFishingV9Data(),
+    decor: defaultDecorV9Data(),
+    cooking: defaultCookingData(),
+    buff: defaultBuffData(),
+    homestead: defaultHomesteadData(),
+    bottleQuests: defaultBottleQuestData(),
+    market: defaultMarketData(),
   };
 }
 
@@ -374,8 +480,8 @@ function sanitizeFarm(raw: unknown): FarmSaveData {
   };
 }
 
-function sanitizeFishing(raw: unknown): FishingSaveData {
-  const base = defaultFishingData();
+function sanitizeFishing(raw: unknown): SaveV9Fishing {
+  const base = defaultFishingV9Data();
   if (!isRecord(raw)) return base;
   const caught = Array.isArray(raw.caughtSpecies)
     ? unique(
@@ -397,19 +503,25 @@ function sanitizeFishing(raw: unknown): FishingSaveData {
   for (const id of FISH_IDS) {
     if (inventoryRaw[id] !== undefined) fishInventory[id] = inventoryRaw[id];
   }
+  const totalCaught =
+    typeof raw.totalCaught === 'number' && Number.isFinite(raw.totalCaught)
+      ? Math.max(caught.length, Math.floor(raw.totalCaught))
+      : caught.length;
+  const castCount =
+    typeof raw.castCount === 'number' && Number.isFinite(raw.castCount)
+      ? Math.max(0, Math.floor(raw.castCount))
+      : totalCaught;
   return {
     caughtSpecies: caught,
-    totalCaught:
-      typeof raw.totalCaught === 'number' && Number.isFinite(raw.totalCaught)
-        ? Math.max(caught.length, Math.floor(raw.totalCaught))
-        : caught.length,
+    totalCaught,
+    castCount,
     readBottles,
     fishInventory,
   };
 }
 
-function sanitizeDecor(raw: unknown): DecorSaveData {
-  const base = defaultDecorData();
+function sanitizeDecor(raw: unknown): SaveV9Decor {
+  const base = defaultDecorV9Data();
   if (!isRecord(raw)) return base;
   const ownedRaw = sanitizeNumberMap(raw.ownedCounts);
   const ownedCounts: Record<string, number> = {};
@@ -421,7 +533,174 @@ function sanitizeDecor(raw: unknown): DecorSaveData {
     const value = slotsRaw[index];
     return typeof value === 'string' && isDecorId(value) ? value : null;
   });
-  return { ownedCounts, placedSlots };
+  const unlockedRaw = Array.isArray(raw.unlockedIds)
+    ? raw.unlockedIds.filter((id): id is DecorId => typeof id === 'string' && isDecorId(id))
+    : [];
+  const unlockedIds = new Set<DecorId>([...BASE_DECOR_IDS, ...unlockedRaw]);
+  // Repair: any owned / placed quest decor is implicitly unlocked.
+  for (const id of Object.keys(ownedCounts)) if (isDecorId(id)) unlockedIds.add(id);
+  for (const id of placedSlots) if (id) unlockedIds.add(id);
+  return { ownedCounts, placedSlots, unlockedIds: [...unlockedIds] };
+}
+
+function sanitizeCooking(raw: unknown): CookingSaveData {
+  const base = defaultCookingData();
+  if (!isRecord(raw)) return base;
+  const dishesRaw = sanitizeNumberMap(raw.dishes);
+  const dishes: Record<string, number> = {};
+  const unlocked = new Set<string>();
+  for (const recipeId of RECIPE_IDS) {
+    if (dishesRaw[recipeId] !== undefined) {
+      dishes[recipeId] = dishesRaw[recipeId];
+      unlocked.add(recipeId);
+    }
+  }
+  if (Array.isArray(raw.unlockedRecipes)) {
+    for (const id of raw.unlockedRecipes) {
+      if (typeof id === 'string' && recipeById(id)) unlocked.add(id);
+    }
+  }
+  return { dishes, unlockedRecipes: [...unlocked] };
+}
+
+function sanitizeBuff(raw: unknown): BuffSaveData {
+  const base = defaultBuffData();
+  if (!isRecord(raw)) return base;
+  const recipeId =
+    typeof raw.activeRecipeId === 'string' && recipeById(raw.activeRecipeId)
+      ? raw.activeRecipeId
+      : null;
+  const expires =
+    typeof raw.expiresOnDay === 'number' && Number.isFinite(raw.expiresOnDay)
+      ? Math.max(0, Math.floor(raw.expiresOnDay))
+      : 0;
+  if (!recipeId) return base;
+  return { activeRecipeId: recipeId, expiresOnDay: expires };
+}
+
+function sanitizeHomestead(raw: unknown): HomesteadSaveData {
+  const base = defaultHomesteadData();
+  if (!isRecord(raw)) return base;
+  const lastVisitDay =
+    typeof raw.lastVisitDay === 'number' && Number.isFinite(raw.lastVisitDay)
+      ? Math.max(0, Math.floor(raw.lastVisitDay))
+      : 0;
+  const visitedNpcId =
+    typeof raw.visitedNpcId === 'string' && KNOWN_NPC_IDS.has(raw.visitedNpcId)
+      ? raw.visitedNpcId
+      : null;
+  const visitGiftClaimed = raw.visitGiftClaimed === true;
+  let plan: NpcVisitPlan | null = null;
+  if (isRecord(raw.plan)) {
+    const p = raw.plan;
+    if (
+      typeof p.npcId === 'string' &&
+      KNOWN_NPC_IDS.has(p.npcId) &&
+      typeof p.targetAnchorId === 'string' &&
+      typeof p.themeId === 'string' &&
+      typeof p.dialogueKey === 'string' &&
+      typeof p.dialogue === 'string' &&
+      typeof p.giftItem === 'string' &&
+      typeof p.giftLabel === 'string' &&
+      typeof p.day === 'number' &&
+      Number.isFinite(p.day) &&
+      typeof p.targetX === 'number' &&
+      Number.isFinite(p.targetX) &&
+      typeof p.targetZ === 'number' &&
+      Number.isFinite(p.targetZ) &&
+      typeof p.targetHeading === 'number' &&
+      Number.isFinite(p.targetHeading)
+    ) {
+      plan = {
+        npcId: p.npcId as NPCId,
+        targetAnchorId: p.targetAnchorId,
+        targetX: p.targetX,
+        targetZ: p.targetZ,
+        targetHeading: p.targetHeading,
+        themeId: p.themeId,
+        dialogueKey: p.dialogueKey,
+        dialogue: p.dialogue,
+        giftItem: p.giftItem,
+        giftLabel: p.giftLabel,
+        day: Math.max(1, Math.floor(p.day)),
+      };
+    }
+  }
+  return { lastVisitDay, visitedNpcId, visitGiftClaimed, plan };
+}
+
+function sanitizeBottleQuests(raw: unknown, fishing: SaveV9Fishing): BottleQuestSaveData {
+  const base = defaultBottleQuestData();
+  if (!isRecord(raw)) {
+    // v0.8 read bottles become active clues, not completed stamps.
+    for (const index of fishing.readBottles) {
+      const quest = bottleQuestForLetter(index);
+      if (quest) base.status[quest.bottleId] = 'active';
+    }
+    return base;
+  }
+  const status: Record<string, BottleQuestStatus> = {};
+  const rawStatus = isRecord(raw.status) ? raw.status : {};
+  for (const quest of BOTTLE_QUESTS) {
+    const value = rawStatus[quest.bottleId];
+    status[quest.bottleId] =
+      value === 'active' || value === 'completed' ? value : 'unread';
+  }
+  // v0.8 readBottles always activate the matching clue.
+  for (const index of fishing.readBottles) {
+    const quest = bottleQuestForLetter(index);
+    if (quest && status[quest.bottleId] === 'unread') status[quest.bottleId] = 'active';
+  }
+  const stamps: string[] = [];
+  const validStamps = new Set(BOTTLE_QUESTS.map((quest) => quest.stampName));
+  const completedDay: Record<string, number> = {};
+  const rawDays = isRecord(raw.completedDay) ? raw.completedDay : {};
+  for (const quest of BOTTLE_QUESTS) {
+    if (status[quest.bottleId] !== 'completed') continue;
+    stamps.push(quest.stampName);
+    const day = Number(rawDays[quest.bottleId]);
+    completedDay[quest.bottleId] = Number.isFinite(day) && day > 0 ? Math.floor(day) : 1;
+  }
+  // Preserve legacy stamp names that still map to a configured bottle.
+  if (Array.isArray(raw.stamps)) {
+    for (const name of raw.stamps) {
+      if (typeof name === 'string' && validStamps.has(name) && !stamps.includes(name)) {
+        stamps.push(name);
+      }
+    }
+  }
+  return { status, stamps: unique(stamps), completedDay };
+}
+
+function sanitizeMarket(raw: unknown): MarketSaveData {
+  const base = defaultMarketData();
+  if (!isRecord(raw)) return base;
+  const day =
+    typeof raw.day === 'number' && Number.isFinite(raw.day)
+      ? Math.max(0, Math.floor(raw.day))
+      : 0;
+  const orders = Array.isArray(raw.orders)
+    ? raw.orders
+        .filter((order): order is Record<string, unknown> => {
+          if (!isRecord(order)) return false;
+          return (
+            typeof order.id === 'string' &&
+            typeof order.recipeId === 'string' &&
+            recipeById(order.recipeId) !== null &&
+            typeof order.basePrice === 'number' &&
+            typeof order.marketMultiplier === 'number'
+          );
+        })
+        .slice(0, 2)
+        .map((order) => ({
+          id: order.id as string,
+          recipeId: order.recipeId as string,
+          basePrice: Math.max(0, Math.floor(order.basePrice as number)),
+          marketMultiplier: Math.max(1, Number(order.marketMultiplier)),
+          fulfilled: order.fulfilled === true,
+        }))
+    : [];
+  return { day, orders };
 }
 
 /**
@@ -430,7 +709,7 @@ function sanitizeDecor(raw: unknown): DecorSaveData {
  * snapshot. v0.2 ~ v0.7 data is migrated losslessly into v0.8.
  */
 export class SaveManager {
-  readonly data: SaveDataV08;
+  readonly data: SaveDataV09;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
 
@@ -444,10 +723,11 @@ export class SaveManager {
     }
   }
 
-  private normalize(parsed: LegacySave, base: SaveDataV08): SaveDataV08 {
+  private normalize(parsed: LegacySave, base: SaveDataV09): SaveDataV09 {
+    const fishing = sanitizeFishing(parsed.fishing);
     return {
       ...base,
-      version: 8,
+      version: 9,
       activatedBeacons: unique(
         Array.isArray(parsed.activatedBeacons) ? parsed.activatedBeacons.map(String) : [],
       ),
@@ -492,16 +772,21 @@ export class SaveManager {
         ),
       ),
       farm: sanitizeFarm(parsed.farm),
-      fishing: sanitizeFishing(parsed.fishing),
+      fishing,
       decor: sanitizeDecor(parsed.decor),
+      cooking: sanitizeCooking(parsed.cooking),
+      buff: sanitizeBuff(parsed.buff),
+      homestead: sanitizeHomestead(parsed.homestead),
+      bottleQuests: sanitizeBottleQuests(parsed.bottleQuests, fishing),
+      market: sanitizeMarket(parsed.market),
     };
   }
 
   private applySettings(
     parsed: LegacySave,
-    target: SaveDataV08,
-    base: SaveDataV08,
-  ): SaveDataV08 {
+    target: SaveDataV09,
+    base: SaveDataV09,
+  ): SaveDataV09 {
     target.quality =
       parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
         ? parsed.quality
@@ -523,10 +808,10 @@ export class SaveManager {
     }
   }
 
-  private read(): SaveDataV08 {
+  private read(): SaveDataV09 {
     const base = defaultSaveData();
     const current = this.readJson(STORAGE_KEY);
-    if (isRecord(current) && current.version === 8) {
+    if (isRecord(current) && current.version === 9) {
       try {
         const normalized = this.applySettings(
           current as LegacySave,
@@ -537,11 +822,12 @@ export class SaveManager {
         this.persist(normalized);
         return normalized;
       } catch (error) {
-        console.warn('[Windisle Drift] v0.8 save is malformed, checking legacy keys', error);
+        console.warn('[Windisle Drift] v0.9 save is malformed, checking legacy keys', error);
       }
     }
 
     const legacyKeys: { key: string; version: number; label: string }[] = [
+      { key: LEGACY_V08_KEY, version: 8, label: 'v0.8' },
       { key: LEGACY_V07_KEY, version: 7, label: 'v0.7' },
       { key: LEGACY_V06_KEY, version: 6, label: 'v0.6' },
       { key: LEGACY_V05_KEY, version: 5, label: 'v0.5' },
@@ -559,7 +845,9 @@ export class SaveManager {
           base,
         );
         this.persist(migrated);
-        console.info(`[Windisle Drift] ${entry.label} save migrated to v0.8 (fishing + decor added)`);
+        console.info(
+          `[Windisle Drift] ${entry.label} save migrated to v0.9 (cooking + buffs + bottle quests added)`,
+        );
         return migrated;
       } catch (error) {
         console.warn(`[Windisle Drift] ${entry.label} save is malformed, skipping`, error);
@@ -568,7 +856,7 @@ export class SaveManager {
     return base;
   }
 
-  private persist(data: SaveDataV08): void {
+  private persist(data: SaveDataV09): void {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -611,7 +899,10 @@ export class SaveManager {
       this.data.farm.coins !== 150 ||
       this.data.farm.plots.some((plot) => plot.cropId !== null) ||
       this.data.fishing.totalCaught > 0 ||
-      Object.keys(this.data.decor.ownedCounts).length > 0
+      Object.keys(this.data.decor.ownedCounts).length > 0 ||
+      Object.keys(this.data.cooking.dishes).length > 0 ||
+      this.data.bottleQuests.stamps.length > 0 ||
+      this.data.homestead.lastVisitDay > 0
     );
   }
 
@@ -785,6 +1076,7 @@ export class SaveManager {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_V08_KEY);
       localStorage.removeItem(LEGACY_V07_KEY);
       localStorage.removeItem(LEGACY_V06_KEY);
       localStorage.removeItem(LEGACY_V05_KEY);

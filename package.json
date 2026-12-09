@@ -1,10 +1,10 @@
 {
   "name": "windisle-drift",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "MIT",
   "type": "module",
-  "description": "Windisle Drift v0.8 - a Ghibli-inspired land/sea/air open-world micro adventure with cozy creek fishing, 8-anchor homestead decor, a 5-day Starwind Market, six crops, daily NPC orders and painterly watercolour terrain",
+  "description": "Windisle Drift v0.9 - a Ghibli-inspired land/sea/air open-world micro adventure with cozy creek fishing, campfire cooking buffs, a 5-day Starwind Market with seafood specials, functional homestead decor, NPC visits and a five-bottle treasure chain",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

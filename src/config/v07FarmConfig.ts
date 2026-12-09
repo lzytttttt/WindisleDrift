@@ -188,6 +188,7 @@ export interface DecorShopEntry {
   price: number;
   description: string;
   needsMoonJelly?: boolean;
+  unlockOnly?: boolean;
 }
 
 export type ShopEntry = CropShopEntry | UpgradeShopEntry | DecorShopEntry;
@@ -261,6 +262,7 @@ export const FARM_SHOP_ENTRIES: ShopEntry[] = [
       price: decor.price,
       description: decor.description,
       needsMoonJelly: decor.needsMoonJelly,
+      unlockOnly: decor.unlockOnly,
     };
   }),
 ];
