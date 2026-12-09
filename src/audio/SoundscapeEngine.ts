@@ -85,6 +85,13 @@ export class SoundscapeEngine {
       else this.playShopChime();
     });
     events.on('farm:gift', () => this.playFarmGift());
+    events.on('fishing:cast', () => this.playFishingCast());
+    events.on('fishing:bite', () => this.playFishingBite());
+    events.on('fishing:hooked', () => this.playFishingBite());
+    events.on('fishing:caught', () => this.playFishingCaught());
+    events.on('fishing:escaped', () => this.playFishingEscape());
+    events.on('decor:placed', () => this.playDecorChime());
+    events.on('market:dayStarted', () => this.playMarketFanfare());
   }
 
   get isMuted(): boolean {
@@ -893,5 +900,73 @@ export class SoundscapeEngine {
     const ctx = this.ctx;
     const notes = [1046.5, 1174.66, 1318.5, 1567.98, 1760.0];
     notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.24, 0.028));
+  }
+
+  private playFishingCast(): void {
+    if (!this.ctx || !this.master) return;
+    this.playSplash(0.55);
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, t);
+    osc.frequency.exponentialRampToValueAtTime(420, t + 0.24);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.03, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.34);
+  }
+
+  private playFishingBite(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.01;
+    this.bell(1318.5, t, 0.1);
+    this.bell(1760.0, t + 0.09, 0.07);
+    this.playSplash(0.32);
+  }
+
+  private playFishingCaught(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const notes = [659.25, 783.99, 987.77, 1318.5, 1567.98];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + 0.05 + i * 0.12, 0.075));
+  }
+
+  private playFishingEscape(): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(523.25, t);
+    osc.frequency.exponentialRampToValueAtTime(196, t + 0.36);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.035, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.5);
+  }
+
+  private playDecorChime(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    [783.99, 987.77, 1174.66].forEach((freq, i) =>
+      this.bell(freq, ctx.currentTime + i * 0.08, 0.05),
+    );
+  }
+
+  private playMarketFanfare(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1046.5, 1318.5];
+    notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + 0.08 + i * 0.15, 0.065));
   }
 }

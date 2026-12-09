@@ -54,6 +54,7 @@ export class HudOverlay {
   private farmDayEl: HTMLElement | null = null;
   private farmCoinsEl: HTMLElement | null = null;
   private farmForecastEl: HTMLElement | null = null;
+  private farmMarketEl: HTMLElement | null = null;
   private regionId: RegionId = 'BUS_STOP_MEADOW';
   private hidden = false;
   private mode: VehicleMode = 'LAND';
@@ -98,7 +99,7 @@ export class HudOverlay {
           <span class="weather-text">晴朗</span>
         </div>
         <div class="beacon-pill"><span class="beacon-star">✦</span><span class="beacon-count">0 / 12</span><span class="beacon-label">风铃</span></div>
-        <div class="farm-day-pill" title="晴风历法"><span class="farm-day-label">第 1 天</span><span class="farm-pill-divider"></span><span class="farm-coin-label">🍃 150</span><span class="farm-forecast-label"></span></div>
+        <div class="farm-day-pill" title="晴风历法"><span class="farm-day-label">第 1 天</span><span class="farm-pill-divider"></span><span class="farm-coin-label">🍃 150</span><span class="farm-market-label"></span><span class="farm-forecast-label"></span></div>
         <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
       </div>
       <div class="hud-right">
@@ -177,6 +178,7 @@ export class HudOverlay {
     this.farmDayEl = this.root.querySelector('.farm-day-label') as HTMLElement;
     this.farmCoinsEl = this.root.querySelector('.farm-coin-label') as HTMLElement;
     this.farmForecastEl = this.root.querySelector('.farm-forecast-label') as HTMLElement;
+    this.farmMarketEl = this.root.querySelector('.farm-market-label') as HTMLElement;
 
     const toggle = this.root.querySelector('.legend-toggle') as HTMLButtonElement;
     const legend = this.root.querySelector('.legend') as HTMLElement;
@@ -308,9 +310,13 @@ export class HudOverlay {
   }
 
   /** v0.7 calendar / wallet pill: day, wind coins and (optional) tomorrow's forecast. */
-  setFarmStatus(day: number, coins: number, forecast: string): void {
+  setFarmStatus(day: number, coins: number, forecast: string, marketDay = false): void {
     if (this.farmDayEl) this.farmDayEl.textContent = `第 ${day} 天`;
     if (this.farmCoinsEl) this.farmCoinsEl.textContent = `🍃 ${coins}`;
+    if (this.farmMarketEl) {
+      this.farmMarketEl.textContent = marketDay ? '🎪 市集日' : '';
+      this.farmMarketEl.classList.toggle('hidden', !marketDay);
+    }
     if (this.farmForecastEl) {
       this.farmForecastEl.textContent = forecast ? `· 明日 ${forecast}` : '';
       this.farmForecastEl.classList.toggle('hidden', !forecast);

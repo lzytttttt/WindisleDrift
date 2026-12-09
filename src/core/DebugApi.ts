@@ -4,6 +4,7 @@ import { SKY_ISLAND } from '../config/v03Config';
 import { WEATHER_DEFS } from '../config/v03Config';
 import { VEHICLE } from '../config/vehicleConfig';
 import { FARM_LAYOUT } from '../config/v07FarmConfig';
+import { FISHING_SPOTS, type DecorId, type FishingZone } from '../config/v08Config';
 import type { NPCId } from '../npc/NPCTypes';
 import type { TimeOfDay, WeatherType } from '../core/types';
 import type { Engine } from '../core/Engine';
@@ -298,6 +299,54 @@ export class DebugApi {
     return this.deps.ui.farmHud.isOpen;
   }
 
+  // ---- v0.8 fishing + decor + market acceptance helpers ----------------
+  fishingTeleportDebug = (spotId = 'creek_arch'): string => {
+    const spot = FISHING_SPOTS.find((entry) => entry.id === spotId) ?? FISHING_SPOTS[0];
+    const x = spot.x;
+    const z = spot.z;
+    const h = this.deps.terrain.getHeight(x, z);
+    this.deps.gameplay.physics.teleport(x, h + VEHICLE.rideHeight, z, 'LAND');
+    this.deps.cameraRig.snap(this.deps.gameplay.physics.state);
+    return spot.id;
+  };
+
+  fishingCastDebug = (): string => {
+    const started = this.deps.gameplay.startFishing();
+    return started ? this.deps.gameplay.fishing.phase : 'blocked';
+  };
+
+  fishingCatchDebug = (zone: FishingZone = 'creek'): string => {
+    const result = this.deps.gameplay.fishing.forceCatch(zone);
+    return `${result.fishId}:${result.lengthCm}cm`;
+  };
+
+  fishingDismissDebug = (): string => {
+    this.deps.gameplay.finishFishing();
+    return 'idle';
+  };
+
+  decorBuyDebug = (decorId: DecorId): string => {
+    const result = this.deps.gameplay.economy.buy(`decor_${decorId}`);
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  decorPlaceDebug = (slotIndex: number, decorId: DecorId): string => {
+    const result = this.deps.gameplay.decor.place(slotIndex, decorId);
+    this.deps.ui.refreshFarmHudDebug();
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  decorRemoveDebug = (slotIndex: number): string => {
+    const result = this.deps.gameplay.decor.remove(slotIndex);
+    this.deps.ui.refreshFarmHudDebug();
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  marketDayDebug = (): string => {
+    this.deps.gameplay.decor.announceMarketDay();
+    return this.deps.gameplay.decor.isMarketDay ? 'market' : 'not-market';
+  };
+
   get debugSurface(): string {
     return this.deps.gameplay.surfaceDebug;
   }
@@ -376,6 +425,21 @@ export class DebugApi {
         shopOpen: this.deps.ui.shop.isOpen,
         summaryOpen: this.deps.ui.dailySummary.isOpen,
       },
+      fishing: {
+        phase: gameplay.fishing.phase,
+        totalCaught: gameplay.fishing.caughtCount,
+        discovered: gameplay.fishing.discoveredCount,
+        caughtSpecies: this.deps.ctx.save.data.fishing.caughtSpecies,
+        readBottles: this.deps.ctx.save.data.fishing.readBottles,
+        fishInventory: this.deps.ctx.save.data.fishing.fishInventory,
+        lastResult: gameplay.fishing.lastResult,
+      },
+      decor: {
+        marketDay: gameplay.decor.isMarketDay,
+        revision: gameplay.decor.revision,
+        ownedCounts: this.deps.ctx.save.data.decor.ownedCounts,
+        placedSlots: this.deps.ctx.save.data.decor.placedSlots,
+      },
       shadows: {
         quality: this.deps.ctx.save.data.quality,
         enabled: world.shadowQualityActive,
@@ -434,6 +498,14 @@ export function installDebugSurface(target: object, api: DebugApi): void {
     farmRefreshHudDebug: { value: api.farmRefreshHudDebug, configurable: true },
     farmOrderAcceptDebug: { value: api.farmOrderAcceptDebug, configurable: true },
     farmHeartsDebug: { value: api.farmHeartsDebug, configurable: true },
+    fishingTeleportDebug: { value: api.fishingTeleportDebug, configurable: true },
+    fishingCastDebug: { value: api.fishingCastDebug, configurable: true },
+    fishingCatchDebug: { value: api.fishingCatchDebug, configurable: true },
+    fishingDismissDebug: { value: api.fishingDismissDebug, configurable: true },
+    decorBuyDebug: { value: api.decorBuyDebug, configurable: true },
+    decorPlaceDebug: { value: api.decorPlaceDebug, configurable: true },
+    decorRemoveDebug: { value: api.decorRemoveDebug, configurable: true },
+    marketDayDebug: { value: api.marketDayDebug, configurable: true },
     farmMode: { get: () => api.farmMode, configurable: true },
   });
 }

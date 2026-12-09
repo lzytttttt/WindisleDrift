@@ -4,6 +4,7 @@ import { FAST_TRAVEL_SPOTS } from '../config/v04Config';
 import { VEHICLE } from '../config/vehicleConfig';
 import { DEBUG_TUNING } from '../config/worldConfig';
 import { FARM_LAYOUT, NPC_FARM_PROFILES, type DailySummaryData } from '../config/v07FarmConfig';
+import { DECOR_IDS, DECOR_ITEMS } from '../config/v08Config';
 import { REGION_LABEL, REGION_POETIC } from '../core/utils';
 import type { VehicleState, WeatherType } from '../core/types';
 import type { AppContext } from './AppContext';
@@ -25,6 +26,9 @@ import { PostcardSystem } from '../gameplay/PostcardSystem';
 import { CampfireSystem } from '../gameplay/CampfireSystem';
 import { EconomySystem } from '../gameplay/EconomySystem';
 import { FarmSystem } from '../gameplay/FarmSystem';
+import { DecorSystem } from '../gameplay/DecorSystem';
+import { FishingSystem, type FishingWaterProbe } from '../gameplay/FishingSystem';
+import { FishingRodRenderer } from '../world/FishingRodRenderer';
 import { getExplorationSummary, type ExplorationSummary } from '../gameplay/exploration';
 import { CelebrationSystem } from '../world/CelebrationSystem';
 
@@ -51,6 +55,9 @@ export class GameplayCoordinator {
   npcs!: NPCSystem;
   economy!: EconomySystem;
   farm!: FarmSystem;
+  decor!: DecorSystem;
+  fishing!: FishingSystem;
+  fishingRod!: FishingRodRenderer;
 
   private ctx: AppContext;
   private world: WorldCoordinator;
@@ -66,6 +73,7 @@ export class GameplayCoordinator {
   private time = 0;
   private bubbles: BubbleEntry[] = [];
   private tmpVehiclePos = new THREE.Vector3();
+  private fishingProbe!: FishingWaterProbe;
   private tmpBiome = { sand: 0, meadow: 0, flowerSea: 0, valley: 0, snow: 0, road: 0 };
 
   constructor(ctx: AppContext, world: WorldCoordinator) {
@@ -87,8 +95,16 @@ export class GameplayCoordinator {
     this.paint = new PaintSystem(this.vehicle, events, save);
     this.economy = new EconomySystem(save, events, this.paint);
     this.farm = new FarmSystem(save, events, this.economy);
+    this.decor = new DecorSystem(save, events);
+    this.fishing = new FishingSystem(save, events, this.economy);
+    this.fishingProbe = {
+      waterSurface: (x, z, time) => this.world.water.getSurface(x, z, time),
+      depthAt: (x, z, time) =>
+        this.world.water.getDepth(x, z, this.world.terrain.getHeight(x, z), time),
+    };
     this.farm.setWeather(this.world.weatherSystem.weather);
-    this.world.buildFarm(this.physics, this.farm);
+    this.world.buildFarm(this.physics, this.farm, this.decor);
+    this.fishingRod = new FishingRodRenderer(engine.scene, this.world.water, events);
     this.delivery = new DeliverySystem(this.vehicle, this.vfx, events, save);
     this.shards = new StarShardSystem(engine.scene, this.world.terrain, this.world.water, events, save, this.vfx);
     this.challenges = new RingChallengeSystem(engine.scene, this.world.terrain, this.world.water, events, save);
@@ -192,6 +208,22 @@ export class GameplayCoordinator {
     events.on('farm:day', () => {
       this.syncFarmCargo();
     });
+    events.on('market:dayStarted', ({ day }) => {
+      this.ui?.hud.showHint(
+        `🎪 晴风市集日 · 第 ${day} 天 · NPC 订单报酬 2× · 种子与摆件 85 折`,
+        7.2,
+      );
+      this.ctx.events.emit('farm:chime', { kind: 'shop' });
+    });
+    events.on('decor:placed', () => {
+      this.farm.revision++;
+    });
+    events.on('fishing:escaped', () => {
+      this.physics.setDialogueBrake(false);
+      this.cameraRig.exitFishingMode();
+      const message = this.fishing.escapeMessage || '鱼儿俏皮地摆尾游走了 · 随时可以再甩一竿';
+      this.ui?.hud.showHint(message, 3.8);
+    });
   }
 
   update(dt: number, time: number, atmLamp: number): void {
@@ -207,6 +239,9 @@ export class GameplayCoordinator {
     this.campfire.update(dt, time);
     this.celebration.update(dt, time);
     this.farm.update(dt);
+    this.decor.update();
+    this.fishing.update(dt);
+    this.fishingRod.update(dt, time, s, this.fishing);
     this.updateFarmCalendar();
     this.updateLotusChime(dt, s.position.x, s.position.z);
     this.updateBubbles();
@@ -251,6 +286,20 @@ export class GameplayCoordinator {
   /** Used by the UI shop / journal to keep the roof basket truthful. */
   syncFarmCargo(): void {
     this.delivery?.setFarmCargo(this.economy?.ordersForActiveCargo ?? []);
+  }
+
+  decorInventoryEntries(): {
+    decorId: (typeof DECOR_IDS)[number];
+    name: string;
+    count: number;
+    placed: number;
+  }[] {
+    return DECOR_IDS.map((decorId) => ({
+      decorId,
+      name: DECOR_ITEMS[decorId].name,
+      count: this.decor.owns(decorId),
+      placed: this.decor.placedCount(decorId),
+    }));
   }
 
   sleepToMorning(): DailySummaryData {
@@ -420,6 +469,15 @@ export class GameplayCoordinator {
         return;
       }
     }
+    const npc = this.npcs.nearestInteractable(s.position.x, s.position.z);
+    if (npc) {
+      this.openDialogue(npc);
+      return;
+    }
+    if (this.fishing.promptFor(s)) {
+      this.startFishing();
+      return;
+    }
     const chime = this.world.skyIsland.chimePosition;
     const chimeDist = Math.hypot(chime.x - s.position.x, chime.z - s.position.z);
     if (chimeDist < 4.2 && Math.abs(chime.y - s.position.y) < 5.5) {
@@ -439,12 +497,52 @@ export class GameplayCoordinator {
       this.tryMailbox();
       return;
     }
-    const npc = this.npcs.nearestInteractable(s.position.x, s.position.z);
-    if (npc) {
-      this.openDialogue(npc);
-      return;
+    this.ui?.hud.showHint('风里暂时没有可交谈的人 · 去溪谷、浅海栈道或孤岛码头甩一竿吧', 3.2);
+  }
+
+  get fishingPrompt(): string | null {
+    if (this.fishing.isActive || this.fishing.isOverlay || this.campfire.isActive) return null;
+    if (this.autopilot.active) return null;
+    if (this.nearestNpcName() !== '') return null;
+    return this.fishing.promptFor(this.physics.state);
+  }
+
+  get isFishing(): boolean {
+    return this.fishing.isActive || this.fishing.isOverlay;
+  }
+
+  startFishing(): boolean {
+    const s = this.physics.state;
+    if (this.fishing.isActive) return false;
+    if (this.nearestNpcName() !== '') {
+      this.ui?.hud.showHint('先和身边的人聊两句，再回来甩竿吧', 3);
+      return false;
     }
-    this.ui?.hud.showHint('风里暂时没有可交谈的人 · 去花海、溪谷或云顶看看', 2.8);
+    if (this.autopilot.active) this.stopAutopilot(false);
+    if (this.campfire.isActive) this.closeCampfire('营地收起 · 去水边甩一竿');
+    const context = this.fishing.beginCast(
+      s,
+      this.world.weatherSystem.weather,
+      this.world.sky.timeOfDay,
+      this.fishingProbe,
+      this.time,
+    );
+    if (!context || !this.fishing.castPoint) return false;
+    this.physics.setDialogueBrake(true);
+    this.tmpVehiclePos.set(s.position.x, s.position.y, s.position.z);
+    const cast = this.fishing.castPoint;
+    const castPos = new THREE.Vector3(cast.x, cast.y, cast.z);
+    this.cameraRig.enterFishingMode(this.tmpVehiclePos, castPos);
+    this.ui?.hud.showHint(`抛竿 · ${context.targetName} · 静候红白浮漂`, 4.2);
+    return true;
+  }
+
+  finishFishing(): void {
+    if (this.fishing.isActive) this.fishing.cancel();
+    this.fishing.dismissResult();
+    this.physics.setDialogueBrake(false);
+    this.cameraRig.exitFishingMode();
+    this.ui?.hud.showHint('收竿 · 海风把鱼线轻轻吹回来了', 3);
   }
 
   private tryMailbox(): void {

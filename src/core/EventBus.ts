@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { QualityLevel, RegionId, TimeOfDay, VehicleMode, WeatherType } from './types';
 import type { CropId, FarmItemId } from '../config/v07FarmConfig';
+import type { DecorId, FishId, FishingZone } from '../config/v08Config';
 import type { NPCId } from '../npc/NPCTypes';
 
 export interface GameEvents {
@@ -95,6 +96,16 @@ export interface GameEvents {
   'farm:ship': { itemId: FarmItemId; quantity: number };
   'farm:coin': { amount: number };
   'farm:chime': { kind: 'shop' | 'ship' | 'moon' | 'morning' | 'lotus' };
+
+  // ---- v0.8 fishing + homestead decor / market day ---------------------
+  'fishing:cast': { x: number; y: number; z: number };
+  'fishing:bite': { waterZone: FishingZone };
+  'fishing:hooked': { waterZone: FishingZone };
+  'fishing:caught': { fishId: FishId; lengthCm: number; isBottle: boolean; letterIndex?: number };
+  'fishing:escaped': void;
+  'decor:placed': { slotIndex: number; decorId: DecorId | null };
+  'decor:purchased': { decorId: DecorId; name: string };
+  'market:dayStarted': { day: number };
 }
 
 type Listener<T> = (payload: T) => void;

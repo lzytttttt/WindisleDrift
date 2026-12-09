@@ -9,6 +9,7 @@ import {
   INITIAL_PLOT_INDICES,
   isArtisanId,
   isCropId,
+  isFarmItemId,
   type ArtisanId,
   type CropId,
   type DailyOrder,
@@ -16,10 +17,22 @@ import {
   type FarmSaveData,
   type FarmUpgrades,
 } from '../config/v07FarmConfig';
+import {
+  DECOR_ANCHORS,
+  FISH_IDS,
+  defaultDecorData,
+  defaultFishingData,
+  isDecorId,
+  isFishId,
+  type DecorId,
+  type DecorSaveData,
+  type FishId,
+  type FishingSaveData,
+} from '../config/v08Config';
 import type { NPCId } from '../npc/NPCTypes';
 
 /**
- * v0.7 local persistence. v0.2 ~ v0.6 keys are migrated automatically and kept
+ * v0.8 local persistence. v0.2 ~ v0.7 keys are migrated automatically and kept
  * in place so an older build can still be opened without losing the journey.
  */
 export interface SaveDataV06 {
@@ -59,6 +72,12 @@ export interface SaveDataV07 extends Omit<SaveDataV06, 'version'> {
   farm: FarmSaveData;
 }
 
+export interface SaveDataV08 extends Omit<SaveDataV07, 'version'> {
+  version: 8;
+  fishing: FishingSaveData;
+  decor: DecorSaveData;
+}
+
 interface LegacySave {
   version?: number;
   activatedBeacons?: unknown;
@@ -82,9 +101,12 @@ interface LegacySave {
   paperGrain?: number;
   metNpcs?: unknown;
   farm?: unknown;
+  fishing?: unknown;
+  decor?: unknown;
 }
 
-const STORAGE_KEY = 'windisle_drift_save_v07';
+const STORAGE_KEY = 'windisle_drift_save_v08';
+const LEGACY_V07_KEY = 'windisle_drift_save_v07';
 const LEGACY_V06_KEY = 'windisle_drift_save_v06';
 const LEGACY_V05_KEY = 'windisle_drift_save_v05';
 const LEGACY_V04_KEY = 'windisle_drift_save_v04';
@@ -164,9 +186,9 @@ export function defaultFarmData(): FarmSaveData {
   };
 }
 
-export function defaultSaveData(): SaveDataV07 {
+export function defaultSaveData(): SaveDataV08 {
   return {
-    version: 7,
+    version: 8,
     activatedBeacons: [],
     collectedShards: [],
     completedDeliveries: [],
@@ -188,6 +210,8 @@ export function defaultSaveData(): SaveDataV07 {
     paperGrain: 0.09,
     metNpcs: [],
     farm: defaultFarmData(),
+    fishing: defaultFishingData(),
+    decor: defaultDecorData(),
   };
 }
 
@@ -260,7 +284,7 @@ function sanitizeFarm(raw: unknown): FarmSaveData {
   const shippingRaw = sanitizeNumberMap(raw.shippingBin);
   const shippingBin: Record<string, number> = {};
   for (const [id, count] of Object.entries(shippingRaw)) {
-    if (isCropId(id) || isArtisanId(id)) shippingBin[id] = count;
+    if (isFarmItemId(id)) shippingBin[id] = count;
   }
 
   const queue = Array.isArray(raw.artisanQueue)
@@ -294,7 +318,7 @@ function sanitizeFarm(raw: unknown): FarmSaveData {
             typeof order.npcId === 'string' &&
             KNOWN_NPC_IDS.has(order.npcId) &&
             typeof order.itemId === 'string' &&
-            (isCropId(order.itemId) || isArtisanId(order.itemId)) &&
+            isFarmItemId(order.itemId) &&
             typeof order.quantity === 'number' &&
             typeof order.rewardCoins === 'number'
           );
@@ -350,28 +374,80 @@ function sanitizeFarm(raw: unknown): FarmSaveData {
   };
 }
 
+function sanitizeFishing(raw: unknown): FishingSaveData {
+  const base = defaultFishingData();
+  if (!isRecord(raw)) return base;
+  const caught = Array.isArray(raw.caughtSpecies)
+    ? unique(
+        raw.caughtSpecies.filter(
+          (id): id is FishId => typeof id === 'string' && isFishId(id),
+        ),
+      )
+    : [];
+  const readBottles = Array.isArray(raw.readBottles)
+    ? unique(
+        raw.readBottles.filter(
+          (index): index is number =>
+            Number.isInteger(index) && index >= 0 && index < 5,
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+  const inventoryRaw = sanitizeNumberMap(raw.fishInventory);
+  const fishInventory: Record<string, number> = {};
+  for (const id of FISH_IDS) {
+    if (inventoryRaw[id] !== undefined) fishInventory[id] = inventoryRaw[id];
+  }
+  return {
+    caughtSpecies: caught,
+    totalCaught:
+      typeof raw.totalCaught === 'number' && Number.isFinite(raw.totalCaught)
+        ? Math.max(caught.length, Math.floor(raw.totalCaught))
+        : caught.length,
+    readBottles,
+    fishInventory,
+  };
+}
+
+function sanitizeDecor(raw: unknown): DecorSaveData {
+  const base = defaultDecorData();
+  if (!isRecord(raw)) return base;
+  const ownedRaw = sanitizeNumberMap(raw.ownedCounts);
+  const ownedCounts: Record<string, number> = {};
+  for (const id of Object.keys(ownedRaw)) {
+    if (isDecorId(id)) ownedCounts[id] = ownedRaw[id];
+  }
+  const slotsRaw = Array.isArray(raw.placedSlots) ? raw.placedSlots : [];
+  const placedSlots: (DecorId | null)[] = DECOR_ANCHORS.map((_, index) => {
+    const value = slotsRaw[index];
+    return typeof value === 'string' && isDecorId(value) ? value : null;
+  });
+  return { ownedCounts, placedSlots };
+}
+
 /**
  * Throttled localStorage writer + in-memory progress contract. Every gameplay
  * system writes through this class so a refresh always restores a consistent
- * snapshot. v0.2 ~ v0.6 data is migrated losslessly into v0.7.
+ * snapshot. v0.2 ~ v0.7 data is migrated losslessly into v0.8.
  */
 export class SaveManager {
-  readonly data: SaveDataV07;
-  private timer: number | null = null;
+  readonly data: SaveDataV08;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
 
   constructor() {
     this.data = this.read();
-    window.addEventListener('pagehide', () => this.flush());
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') this.flush();
-    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', () => this.flush());
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') this.flush();
+      });
+    }
   }
 
-  private normalize(parsed: LegacySave, base: SaveDataV07): SaveDataV07 {
+  private normalize(parsed: LegacySave, base: SaveDataV08): SaveDataV08 {
     return {
       ...base,
-      version: 7,
+      version: 8,
       activatedBeacons: unique(
         Array.isArray(parsed.activatedBeacons) ? parsed.activatedBeacons.map(String) : [],
       ),
@@ -416,14 +492,16 @@ export class SaveManager {
         ),
       ),
       farm: sanitizeFarm(parsed.farm),
+      fishing: sanitizeFishing(parsed.fishing),
+      decor: sanitizeDecor(parsed.decor),
     };
   }
 
   private applySettings(
     parsed: LegacySave,
-    target: SaveDataV07,
-    base: SaveDataV07,
-  ): SaveDataV07 {
+    target: SaveDataV08,
+    base: SaveDataV08,
+  ): SaveDataV08 {
     target.quality =
       parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
         ? parsed.quality
@@ -436,6 +514,7 @@ export class SaveManager {
   }
 
   private readJson(key: string): unknown {
+    if (typeof localStorage === 'undefined') return null;
     try {
       const raw = localStorage.getItem(key);
       return raw ? (JSON.parse(raw) as unknown) : null;
@@ -444,10 +523,10 @@ export class SaveManager {
     }
   }
 
-  private read(): SaveDataV07 {
+  private read(): SaveDataV08 {
     const base = defaultSaveData();
     const current = this.readJson(STORAGE_KEY);
-    if (isRecord(current) && current.version === 7) {
+    if (isRecord(current) && current.version === 8) {
       try {
         const normalized = this.applySettings(
           current as LegacySave,
@@ -458,11 +537,12 @@ export class SaveManager {
         this.persist(normalized);
         return normalized;
       } catch (error) {
-        console.warn('[Windisle Drift] v0.7 save is malformed, checking legacy keys', error);
+        console.warn('[Windisle Drift] v0.8 save is malformed, checking legacy keys', error);
       }
     }
 
     const legacyKeys: { key: string; version: number; label: string }[] = [
+      { key: LEGACY_V07_KEY, version: 7, label: 'v0.7' },
       { key: LEGACY_V06_KEY, version: 6, label: 'v0.6' },
       { key: LEGACY_V05_KEY, version: 5, label: 'v0.5' },
       { key: LEGACY_V04_KEY, version: 4, label: 'v0.4' },
@@ -479,7 +559,7 @@ export class SaveManager {
           base,
         );
         this.persist(migrated);
-        console.info(`[Windisle Drift] ${entry.label} save migrated to v0.7 (farm added)`);
+        console.info(`[Windisle Drift] ${entry.label} save migrated to v0.8 (fishing + decor added)`);
         return migrated;
       } catch (error) {
         console.warn(`[Windisle Drift] ${entry.label} save is malformed, skipping`, error);
@@ -488,7 +568,8 @@ export class SaveManager {
     return base;
   }
 
-  private persist(data: SaveDataV07): void {
+  private persist(data: SaveDataV08): void {
+    if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
@@ -498,11 +579,11 @@ export class SaveManager {
 
   private schedule(): void {
     this.dirty = true;
-    if (this.timer !== null) window.clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => this.flush(), 240);
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flush(), 240);
   }
 
-  /** Public write-through used by the v0.7 farm / economy systems. */
+  /** Public write-through used by the farm / economy / fishing / decor systems. */
   touch(): void {
     this.schedule();
   }
@@ -510,7 +591,7 @@ export class SaveManager {
   flush(): void {
     if (!this.dirty) return;
     if (this.timer !== null) {
-      window.clearTimeout(this.timer);
+      clearTimeout(this.timer);
       this.timer = null;
     }
     this.dirty = false;
@@ -528,7 +609,9 @@ export class SaveManager {
       this.data.visitedLandmarks.length > DEFAULT_UNLOCKED_LANDMARKS.length ||
       this.data.farm.day > 1 ||
       this.data.farm.coins !== 150 ||
-      this.data.farm.plots.some((plot) => plot.cropId !== null)
+      this.data.farm.plots.some((plot) => plot.cropId !== null) ||
+      this.data.fishing.totalCaught > 0 ||
+      Object.keys(this.data.decor.ownedCounts).length > 0
     );
   }
 
@@ -696,11 +779,13 @@ export class SaveManager {
   }
 
   reset(): void {
-    if (this.timer !== null) window.clearTimeout(this.timer);
+    if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.dirty = false;
+    if (typeof localStorage === 'undefined') return;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_V07_KEY);
       localStorage.removeItem(LEGACY_V06_KEY);
       localStorage.removeItem(LEGACY_V05_KEY);
       localStorage.removeItem(LEGACY_V04_KEY);

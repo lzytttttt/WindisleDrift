@@ -94,6 +94,41 @@ export class CameraRig {
     }
   }
 
+  /** v0.8: soft low side-front camera for the cozy fishing minigame. */
+  enterFishingMode(vehiclePos: THREE.Vector3, target: THREE.Vector3): void {
+    const dx = target.x - vehiclePos.x;
+    const dz = target.z - vehiclePos.z;
+    const length = Math.hypot(dx, dz) || 1;
+    const dirX = dx / length;
+    const dirZ = dz / length;
+    let sideX = -dirZ;
+    let sideZ = dirX;
+    const cameraSide =
+      (this.camera.position.x - vehiclePos.x) * sideX +
+      (this.camera.position.z - vehiclePos.z) * sideZ;
+    if (cameraSide < 0) {
+      sideX = -sideX;
+      sideZ = -sideZ;
+    }
+    this.dialoguePos.set(
+      vehiclePos.x + sideX * 3.2 - dirX * 5.1,
+      vehiclePos.y + 2.35,
+      vehiclePos.z + sideZ * 3.2 - dirZ * 5.1,
+    );
+    const floor = this.terrain.getHeight(this.dialoguePos.x, this.dialoguePos.z) + 1.15;
+    if (this.dialoguePos.y < floor) this.dialoguePos.y = floor;
+    this.dialogueLook.set(
+      target.x,
+      target.y + 0.65,
+      target.z,
+    );
+    this.dialogueActive = true;
+  }
+
+  exitFishingMode(): void {
+    this.dialogueActive = false;
+  }
+
   /** Cinematic two-shot for NPC conversations: 45° side-front, 44° lens. */
   enterDialogueMode(npcPos: THREE.Vector3, vehiclePos: THREE.Vector3): void {
     const dx = npcPos.x - vehiclePos.x;

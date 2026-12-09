@@ -20,10 +20,12 @@ const cropVertexShader = /* glsl */ `
 attribute float aStage;
 attribute float aStageIndex;
 attribute float aGlow;
+attribute float aFacing;
 attribute vec3 color;
 
 uniform float uTime;
 uniform float uWind;
+uniform float uSunYaw;
 
 varying vec3 vColor;
 varying vec3 vNormalW;
@@ -37,7 +39,17 @@ void main() {
     return;
   }
   vec3 p = position;
+  vec3 n = normal;
+  if (aFacing > 0.5) {
+    float c = cos(uSunYaw);
+    float s = sin(uSunYaw);
+    p.xz = mat2(c, -s, s, c) * p.xz;
+    n.xz = mat2(c, -s, s, c) * n.xz;
+  }
   float h = clamp(p.y, 0.0, 1.4);
+  // Mature crops breathe in the vertex shader so instance matrices stay static.
+  float breathe = 1.0 + step(2.5, aStage) * sin(uTime * 2.35 + p.x * 0.7 + p.z * 0.9) * 0.022;
+  p.xz *= breathe;
   vec4 inst = instanceMatrix * vec4(p, 1.0);
   vec3 world = (modelMatrix * inst).xyz;
   float sway = sin(uTime * 1.85 + world.x * 0.83 + world.z * 0.71) * 0.025 * uWind * h;
@@ -47,7 +59,7 @@ void main() {
   vStage = aStage;
   vGlow = aGlow;
   vWorldPos = world;
-  vNormalW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+  vNormalW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * n);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
 `;
@@ -315,12 +327,16 @@ function buildStageGeometry(cropId: CropId, stage: number): THREE.BufferGeometry
 
 function buildCropGeometry(cropId: CropId): THREE.BufferGeometry {
   const stages: THREE.BufferGeometry[] = [];
+  const facing = cropId === 'sunflower' ? 1 : 0;
   for (let stage = 0; stage < 4; stage++) {
     const geo = buildStageGeometry(cropId, stage);
     const count = geo.getAttribute('position').count;
     const stageAttr = new Float32Array(count);
     stageAttr.fill(stage);
     geo.setAttribute('aStage', new THREE.BufferAttribute(stageAttr, 1));
+    const facingAttr = new Float32Array(count);
+    facingAttr.fill(facing);
+    geo.setAttribute('aFacing', new THREE.BufferAttribute(facingAttr, 1));
     stages.push(geo);
   }
   const merged = mergeGeometries(stages, false)!;
@@ -349,8 +365,14 @@ export class CropRenderer {
   private sparkleData: Sparkle[] = [];
   private matureSpots: { x: number; y: number; z: number; cropId: CropId }[] = [];
   private lastRevision = -1;
-  private sunflowerYaw = 0;
   private lowDetail = false;
+  private _tmpMat = new THREE.Matrix4();
+  private _tmpQuat = new THREE.Quaternion();
+  private _tmpPos = new THREE.Vector3();
+  private _tmpScale = new THREE.Vector3();
+  private _tmpColor = new THREE.Color();
+  private _tmpUp = new THREE.Vector3(0, 1, 0);
+  private _tmpNormal = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, terrain: TerrainSampler, _farm: FarmSystem) {
     this.terrain = terrain;
@@ -361,6 +383,7 @@ export class CropRenderer {
       uniforms: {
         uTime: { value: 0 },
         uWind: { value: 1 },
+        uSunYaw: { value: 0 },
         uSunDir: { value: new THREE.Vector3(0.4, 0.85, 0.3) },
         uSunColor: { value: new THREE.Color(0xfff7e0) },
         uHemiSky: { value: new THREE.Color(0x9ad9ff) },
@@ -462,13 +485,13 @@ export class CropRenderer {
     if (farm.revision === this.lastRevision) return;
     this.lastRevision = farm.revision;
     this.matureSpots.length = 0;
-    const matrix = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
-    const position = new THREE.Vector3();
-    const scale = new THREE.Vector3();
-    const color = new THREE.Color();
-    const up = new THREE.Vector3(0, 1, 0);
-    const normal = new THREE.Vector3();
+    const matrix = this._tmpMat;
+    const quaternion = this._tmpQuat;
+    const position = this._tmpPos;
+    const scale = this._tmpScale;
+    const color = this._tmpColor;
+    const up = this._tmpUp;
+    const normal = this._tmpNormal;
 
     for (const state of this.cropMeshes.values()) {
       state.plotIndices.length = 0;
@@ -521,7 +544,7 @@ export class CropRenderer {
         const plotIndex = state.plotIndices[i];
         const center = plotCenter(plotIndex);
         const ground = this.terrain.getHeight(center.x, center.z);
-        const yaw = cropId === 'sunflower' ? this.sunflowerYaw : state.yawBase[i];
+        const yaw = cropId === 'sunflower' ? 0 : state.yawBase[i];
         quaternion.setFromAxisAngle(up, yaw);
         position.set(center.x, ground + 0.02, center.z);
         scale.set(cropScale, cropScale, cropScale);
@@ -543,6 +566,7 @@ export class CropRenderer {
     const uniforms = this.material.uniforms;
     uniforms.uTime.value = time;
     uniforms.uWind.value = 0.72 + Math.sin(time * 0.37) * 0.18;
+    uniforms.uSunYaw.value = Math.atan2(atm.sunDir.x, atm.sunDir.z);
     (uniforms.uSunDir.value as THREE.Vector3).copy(atm.sunDir);
     (uniforms.uSunColor.value as THREE.Color).copy(atm.sunColor);
     (uniforms.uHemiSky.value as THREE.Color).copy(atm.hemiSky);
@@ -550,40 +574,7 @@ export class CropRenderer {
     (uniforms.uFogColor.value as THREE.Color).copy(atm.fogColor);
     uniforms.uFogDensity.value = atm.fogDensity;
     uniforms.uNight.value = atm.starStrength;
-
-    // Sunflowers turn their bright faces toward the sun's horizontal bearing.
-    const targetYaw = Math.atan2(atm.sunDir.x, atm.sunDir.z);
-    if (atm.sunDir.y > -0.05) this.sunflowerYaw = targetYaw;
-    this.animateCrops(farm, time);
     this.animateSparkles(time, atm);
-  }
-
-  private animateCrops(farm: FarmSystem, time: number): void {
-    const matrix = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
-    const position = new THREE.Vector3();
-    const scale = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    for (const [cropId, state] of this.cropMeshes) {
-      if (state.mesh.count === 0) continue;
-      const cropScale = cropId === 'sunflower' ? 1.28 : 1.16;
-      for (let i = 0; i < state.plotIndices.length; i++) {
-        const plotIndex = state.plotIndices[i];
-        const center = plotCenter(plotIndex);
-        const ground = this.terrain.getHeight(center.x, center.z);
-        const stage = state.stageValues[i];
-        const breathe =
-          stage === 3 ? 1 + Math.sin(time * 2.35 + plotIndex * 1.7) * 0.028 : 1;
-        const yaw = cropId === 'sunflower' ? this.sunflowerYaw : state.yawBase[i];
-        quaternion.setFromAxisAngle(up, yaw);
-        position.set(center.x, ground + 0.02, center.z);
-        scale.set(cropScale * breathe, cropScale * (2 - breathe), cropScale * breathe);
-        matrix.compose(position, quaternion, scale);
-        state.mesh.setMatrixAt(i, matrix);
-      }
-      state.mesh.instanceMatrix.needsUpdate = true;
-    }
-    void farm;
   }
 
   private animateSparkles(time: number, atm: AtmosphereState): void {

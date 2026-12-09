@@ -56,6 +56,11 @@ interface SprinklerRig {
   spin: number;
 }
 
+interface WaterAnchor {
+  x: number;
+  z: number;
+}
+
 function makeSignTexture(lines: string[], accent: string, sub = ''): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -122,6 +127,11 @@ export class FarmBuilder {
   private waterAlphas!: Float32Array;
   private waterSizes!: Float32Array;
   private waterParticles: WaterParticle[] = [];
+  private waterAnchors: WaterAnchor[] = [
+    { x: FARM_SPRINKLER_ANCHORS[0].x, z: FARM_SPRINKLER_ANCHORS[0].z },
+    { x: FARM_SPRINKLER_ANCHORS[1].x, z: FARM_SPRINKLER_ANCHORS[1].z },
+  ];
+  private waterAnchorCount = 0;
   private lastRevision = -1;
   private plotGroundY: number[] = [];
   private lowDetail = false;
@@ -660,19 +670,31 @@ export class FarmBuilder {
     const active = flash > 0 && !this.lowDetail;
     this.waterPoints.visible = active;
     if (!active) return;
-    const focused =
-      farm.waterFx &&
-      (farm.lastWateredSource === 'manual' || farm.lastWateredSource === 'horn')
-        ? [farm.waterFx]
-        : [];
-    const anchors: { x: number; z: number }[] =
-      focused.length > 0
-        ? focused
-        : this.sprinklers.filter((rig) => rig.group.visible).map((rig) => rig.anchor);
-    if (anchors.length === 0) anchors.push(FARM_SPRINKLER_ANCHORS[0]);
+    const useFocused =
+      farm.waterFx !== null &&
+      (farm.lastWateredSource === 'manual' || farm.lastWateredSource === 'horn');
+    if (useFocused) {
+      this.waterAnchors[0].x = farm.waterFx!.x;
+      this.waterAnchors[0].z = farm.waterFx!.z;
+      this.waterAnchorCount = 1;
+    } else {
+      this.waterAnchorCount = 0;
+      for (const rig of this.sprinklers) {
+        if (!rig.group.visible) continue;
+        const anchor = this.waterAnchors[this.waterAnchorCount];
+        anchor.x = rig.anchor.x;
+        anchor.z = rig.anchor.z;
+        this.waterAnchorCount++;
+      }
+      if (this.waterAnchorCount === 0) {
+        this.waterAnchors[0].x = FARM_SPRINKLER_ANCHORS[0].x;
+        this.waterAnchors[0].z = FARM_SPRINKLER_ANCHORS[0].z;
+        this.waterAnchorCount = 1;
+      }
+    }
     for (let i = 0; i < this.waterParticles.length; i++) {
       const sp = this.waterParticles[i];
-      const anchor = anchors[i % anchors.length];
+      const anchor = this.waterAnchors[i % this.waterAnchorCount];
       const t = (time * sp.speed + sp.phase) % 1;
       const angle = sp.phase + time * 0.4;
       const radius = 1.1 + t * 2.6;

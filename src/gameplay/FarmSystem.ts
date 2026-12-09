@@ -14,6 +14,7 @@ import {
   type FarmItemId,
   type FarmPlotState,
 } from '../config/v07FarmConfig';
+import { FISH_IDS, FISH_SPECIES } from '../config/v08Config';
 import type { EventBus } from '../core/EventBus';
 import type { VehicleState, WeatherType } from '../core/types';
 import { createRng } from '../core/utils';
@@ -166,7 +167,7 @@ export class FarmSystem {
     this.touch('till', index);
     this.events.emit('farm:till', {
       x: plotCenter(index).x,
-      y: FARM_LAYOUT.centerZ,
+      y: 0,
       z: plotCenter(index).z,
     });
     return { ok: true, action: 'till', message: '翻土 · 松软的深暖棕沃土翻开了', index };
@@ -384,9 +385,17 @@ export class FarmSystem {
     const rng = createRng(day * 3571 + 19);
     const dry = this.farm.plots.filter((plot) => plot.unlocked && plot.tilled && !plot.watered);
     if (dry.length === 0) return 0;
-    const shuffled = [...dry].sort(() => rng() - 0.5).slice(0, 6);
-    for (const plot of shuffled) plot.watered = true;
-    return shuffled.length;
+    const shuffled = [...dry];
+    // Standard Fisher-Yates shuffle: no probability bias at the ends.
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const temp = shuffled[i];
+      shuffled[i] = shuffled[j];
+      shuffled[j] = temp;
+    }
+    const picked = shuffled.slice(0, 6);
+    for (const plot of picked) plot.watered = true;
+    return picked.length;
   }
 
   private rollForecast(day: number): WeatherType {
@@ -402,12 +411,15 @@ export class FarmSystem {
 
   // ---- day transition ----------------------------------------------------
 
-  processNewDay(currentWeather: WeatherType, source: 'sleep' | 'natural'): DailySummaryData {
-    this.setWeather(currentWeather);
+  processNewDay(yesterdayWeather: WeatherType, source: 'sleep' | 'natural'): DailySummaryData {
+    // The weather passed in belongs to the day that is ending. All growth
+    // bonuses read yesterdayWeather; today's weather is advanced internally so
+    // a standalone FarmSystem is fully self-consistent in headless tests.
+    this.setWeather(yesterdayWeather);
     const nextDay = this.farm.day + 1;
     const todayWeather = this.farm.tomorrowWeather;
     const nextForecast = this.rollForecast(nextDay);
-    const growthBonus = currentWeather === 'SUNSHOWER' || currentWeather === 'MISTY' ? 1 : 0;
+    const growthBonus = yesterdayWeather === 'SUNSHOWER' || yesterdayWeather === 'MISTY' ? 1 : 0;
     const rng = createRng(nextDay * 6151 + 97);
 
     // 1) Grow every watered crop, with frost mint's weather bonus.
@@ -419,9 +431,8 @@ export class FarmSystem {
       if (plot.growthDays >= crop.matureDays) {
         plot.mature = true;
         plot.golden = this.farm.upgrades.scarecrow && rng() < 0.25;
-        if (plot.golden) {
-          this.events.emit('farm:plot', { index: plot.index, action: 'grow', cropId: plot.cropId });
-        }
+        // Every crop that ripens overnight announces itself, not only golden ones.
+        this.events.emit('farm:plot', { index: plot.index, action: 'grow', cropId: plot.cropId });
       }
     }
 
@@ -430,6 +441,7 @@ export class FarmSystem {
 
     this.farm.day = nextDay;
     this.farm.tomorrowWeather = nextForecast;
+    this.setWeather(todayWeather);
 
     let autoWatered = 0;
     if (todayWeather === 'SUNSHOWER') autoWatered += this.waterAll('rain');
@@ -505,6 +517,16 @@ export class FarmSystem {
         name: itemName(id as FarmItemId),
         count,
         sellPrice: this.economy.getItemSellPrice(id as FarmItemId),
+      });
+    }
+    for (const fishId of FISH_IDS) {
+      const count = this.save.data.fishing.fishInventory[fishId] ?? 0;
+      if (count <= 0) continue;
+      out.push({
+        itemId: fishId,
+        name: FISH_SPECIES[fishId].name,
+        count,
+        sellPrice: this.economy.getItemSellPrice(fishId),
       });
     }
     return out;

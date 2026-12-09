@@ -26,7 +26,10 @@ import { ShadowCasterSystem } from '../world/ShadowCasterSystem';
 import { GodRaySystem } from '../world/GodRaySystem';
 import { FarmBuilder } from '../world/FarmBuilder';
 import { CropRenderer } from '../world/CropRenderer';
+import { DecorBuilder } from '../world/DecorBuilder';
+import { FarmInteractionController } from '../world/FarmInteractionController';
 import type { FarmSystem } from '../gameplay/FarmSystem';
+import type { DecorSystem } from '../gameplay/DecorSystem';
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { GullVehicleModel } from '../vehicle/GullVehicleModel';
@@ -62,6 +65,8 @@ export class WorldCoordinator {
   godRays!: GodRaySystem;
   farmBuilder!: FarmBuilder;
   cropRenderer!: CropRenderer;
+  decorBuilder!: DecorBuilder;
+  farmInteraction!: FarmInteractionController;
   /** v0.7 shared painted textures; neutral fallbacks until the async load lands. */
   artTextures: LoadedArtTextures = TextureLibrary.textures;
   /** Set to 12 while the campfire time-lapse capsule is active. */
@@ -69,6 +74,7 @@ export class WorldCoordinator {
 
   private ctx: AppContext;
   private farmSystem: FarmSystem | null = null;
+  private decorSystem: DecorSystem | null = null;
 
   constructor(ctx: AppContext) {
     this.ctx = ctx;
@@ -136,8 +142,9 @@ export class WorldCoordinator {
   }
 
   /** Stage 3b (v0.7): the sunny Windisle homestead beside the red cottage. */
-  buildFarm(physics: AmphibiousPhysics, farm: FarmSystem): void {
+  buildFarm(physics: AmphibiousPhysics, farm: FarmSystem, decor: DecorSystem): void {
     this.farmSystem = farm;
+    this.decorSystem = decor;
     this.farmBuilder = new FarmBuilder(
       this.ctx.engine.scene,
       this.terrain,
@@ -146,6 +153,19 @@ export class WorldCoordinator {
       farm,
     );
     this.cropRenderer = new CropRenderer(this.ctx.engine.scene, this.terrain, farm);
+    this.decorBuilder = new DecorBuilder(
+      this.ctx.engine.scene,
+      this.terrain,
+      this.artTextures,
+      decor,
+    );
+    this.farmInteraction = new FarmInteractionController(
+      this.ctx.engine.scene,
+      this.ctx.engine.camera,
+      this.ctx.engine.canvasElement,
+      this.terrain,
+      farm,
+    );
   }
 
   createContactShadows(): void {
@@ -243,6 +263,8 @@ export class WorldCoordinator {
     if (this.farmSystem) {
       this.farmBuilder.update(dt, time, atm, this.farmSystem);
       this.cropRenderer.update(dt, time, atm, this.farmSystem);
+      this.decorBuilder.update(dt, time, atm, this.decorSystem!);
+      this.farmInteraction.update(dt, this.farmSystem);
     }
 
     this.contactShadows.update(state, time);

@@ -4,6 +4,7 @@ import {
   FARM_SHOP_ENTRIES,
   NPC_FARM_PROFILES,
   PAINT_SKIN_IDS,
+  isFarmItemId,
   itemName,
   itemSellPrice,
   type ArtisanId,
@@ -14,6 +15,7 @@ import {
   type ShopEntry,
   type ArtisanSummaryLine,
 } from '../config/v07FarmConfig';
+import { DECOR_ITEMS, MARKET, isFishId } from '../config/v08Config';
 import type { EventBus } from '../core/EventBus';
 import type { NPCId } from '../npc/NPCTypes';
 import { createRng } from '../core/utils';
@@ -108,6 +110,7 @@ export class EconomySystem {
 
   countItem(itemId: FarmItemId): number {
     if (itemId in CROPS) return this.farm.crops[itemId] ?? 0;
+    if (isFishId(itemId)) return this.save.data.fishing.fishInventory[itemId] ?? 0;
     return this.farm.artisan[itemId] ?? 0;
   }
 
@@ -125,6 +128,9 @@ export class EconomySystem {
     if (count <= 0) return;
     if (itemId in CROPS) {
       this.farm.crops[itemId] = (this.farm.crops[itemId] ?? 0) + count;
+    } else if (isFishId(itemId)) {
+      this.save.data.fishing.fishInventory[itemId] =
+        (this.save.data.fishing.fishInventory[itemId] ?? 0) + count;
     } else {
       this.farm.artisan[itemId] = (this.farm.artisan[itemId] ?? 0) + count;
     }
@@ -133,6 +139,15 @@ export class EconomySystem {
 
   removeItem(itemId: FarmItemId, count: number): boolean {
     if (count <= 0) return true;
+    if (isFishId(itemId)) {
+      const have = this.save.data.fishing.fishInventory[itemId] ?? 0;
+      if (have < count) return false;
+      const next = have - count;
+      if (next <= 0) delete this.save.data.fishing.fishInventory[itemId];
+      else this.save.data.fishing.fishInventory[itemId] = next;
+      this.save.touch();
+      return true;
+    }
     const map = itemId in CROPS ? this.farm.crops : this.farm.artisan;
     const have = map[itemId] ?? 0;
     if (have < count) return false;
@@ -165,8 +180,16 @@ export class EconomySystem {
 
   // ---- shop --------------------------------------------------------------
 
+  get isMarketDay(): boolean {
+    return this.farm.day % MARKET.interval === 0;
+  }
+
   isShopItemVisible(entry: ShopEntry): boolean {
+    if (entry.kind === 'decor' && entry.needsMoonJelly) {
+      return this.save.data.fishing.caughtSpecies.includes('moon_jelly');
+    }
     if (entry.kind !== 'seed') return true;
+    if (entry.cropId === 'sky_lotus' && this.isMarketDay) return true;
     if (!entry.needsSkyDiscovery) return true;
     return this.skySeedUnlocked;
   }
@@ -177,23 +200,40 @@ export class EconomySystem {
   }
 
   shopPrice(entry: ShopEntry): number {
-    if (entry.kind === 'seed' && this.hasFriendDiscount) {
-      return Math.ceil(entry.price * 0.8);
+    let price = entry.price;
+    if (entry.kind === 'seed') {
+      if (this.hasFriendDiscount) price *= 0.8;
+      if (this.isMarketDay) price *= MARKET.shopDiscount;
+    } else if (entry.kind === 'decor' && this.isMarketDay) {
+      price *= MARKET.shopDiscount;
     }
-    return entry.price;
+    return Math.max(1, Math.ceil(price));
   }
 
   shopLimitRemaining(entry: ShopEntry): number {
     if (entry.kind !== 'upgrade' || entry.limit === undefined) return Infinity;
-    if (entry.id === 'sprinkler') return Math.max(0, entry.limit - this.farm.upgrades.sprinklerCount);
+    if (entry.id === 'sprinkler') {
+      const limit = this.upgradeLimit(entry.id, 2);
+      return Math.max(0, limit - this.farm.upgrades.sprinklerCount);
+    }
     if (entry.id === 'scarecrow') return this.farm.upgrades.scarecrow ? 0 : 1;
     if (entry.id === 'artisan_table') return this.farm.upgrades.artisanTable ? 0 : 1;
     if (entry.id === 'expand24') return this.farm.upgrades.expanded24 ? 0 : 1;
     return Infinity;
   }
 
+  private upgradeLimit(id: string, fallback: number): number {
+    const entry = FARM_SHOP_ENTRIES.find((item) => item.kind === 'upgrade' && item.id === id);
+    return entry?.kind === 'upgrade' && entry.limit !== undefined ? entry.limit : fallback;
+  }
+
   canBuy(entry: ShopEntry): PurchaseResult {
-    if (!this.isShopItemVisible(entry)) return { ok: false, message: '这种种子还没有在风屿上出现' };
+    if (!this.isShopItemVisible(entry)) {
+      if (entry.kind === 'decor' && entry.needsMoonJelly) {
+        return { ok: false, message: '先在金昏或星夜钓起浅海月光水母' };
+      }
+      return { ok: false, message: '这种种子还没有在风屿上出现' };
+    }
     if (this.shopLimitRemaining(entry) <= 0) return { ok: false, message: '已经拥有这件农庄设施了' };
     if (entry.kind === 'upgrade' && entry.id in PAINT_SKIN_IDS) {
       const paintId = PAINT_SKIN_IDS[entry.id as keyof typeof PAINT_SKIN_IDS];
@@ -220,9 +260,23 @@ export class EconomySystem {
       return { ok: true, message: `买下 1 袋${entry.name}` };
     }
 
+    if (entry.kind === 'decor') {
+      const decor = DECOR_ITEMS[entry.decorId];
+      this.save.data.decor.ownedCounts[decor.id] =
+        (this.save.data.decor.ownedCounts[decor.id] ?? 0) + 1;
+      this.save.touch();
+      this.events.emit('decor:purchased', { decorId: decor.id, name: decor.name });
+      this.events.emit('farm:shop-purchased', { itemId: entry.id, name: entry.name });
+      this.events.emit('farm:chime', { kind: 'shop' });
+      return { ok: true, message: `入手「${decor.name}」 · 去农庄装扮里摆起来吧` };
+    }
+
     switch (entry.id) {
       case 'sprinkler':
-        this.farm.upgrades.sprinklerCount = Math.min(2, this.farm.upgrades.sprinklerCount + 1);
+        this.farm.upgrades.sprinklerCount = Math.min(
+          this.upgradeLimit('sprinkler', 2),
+          this.farm.upgrades.sprinklerCount + 1,
+        );
         break;
       case 'scarecrow':
         this.farm.upgrades.scarecrow = true;
@@ -280,6 +334,14 @@ export class EconomySystem {
         moved += quantity;
       }
     }
+    for (const id of Object.keys(this.save.data.fishing.fishInventory)) {
+      const quantity = this.save.data.fishing.fishInventory[id] ?? 0;
+      if (quantity > 0 && isFishId(id)) {
+        this.farm.shippingBin[id] = (this.farm.shippingBin[id] ?? 0) + quantity;
+        delete this.save.data.fishing.fishInventory[id];
+        moved += quantity;
+      }
+    }
     if (moved > 0) {
       this.save.touch();
       this.events.emit('farm:ship', { itemId: 'turnip', quantity: moved });
@@ -291,7 +353,7 @@ export class EconomySystem {
     const lines: DailySummaryLine[] = [];
     let total = 0;
     for (const [id, quantity] of Object.entries(this.farm.shippingBin)) {
-      if (!(id in CROPS) && !(id in ARTISAN)) continue;
+      if (!isFarmItemId(id)) continue;
       const itemId = id as FarmItemId;
       const coins = itemSellPrice(itemId) * quantity;
       if (coins <= 0) continue;
@@ -356,13 +418,21 @@ export class EconomySystem {
   rollDailyOrders(day: number): DailyOrder[] {
     const rng = createRng(day * 7919 + 1301);
     const npcIds: NPCId[] = ['okusu', 'aoi', 'nami', 'shiro', 'tomo'];
-    const shuffled = [...npcIds].sort(() => rng() - 0.5);
+    const shuffled = [...npcIds];
+    // Unbiased Fisher-Yates instead of sort(() => rng() - 0.5).
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const temp = shuffled[i];
+      shuffled[i] = shuffled[j];
+      shuffled[j] = temp;
+    }
     const picked = shuffled.slice(0, 2);
+    const marketMultiplier = day % MARKET.interval === 0 ? MARKET.orderMultiplier : 1;
     const orders: DailyOrder[] = picked.map((npcId) => {
       const profile = NPC_FARM_PROFILES[npcId];
       const itemId = profile.favourites[Math.floor(rng() * profile.favourites.length)];
       const quantity = 1 + Math.floor(rng() * 2);
-      const rewardCoins = Math.round(itemSellPrice(itemId) * quantity * 1.5);
+      const rewardCoins = Math.round(itemSellPrice(itemId) * quantity * 1.5 * marketMultiplier);
       return {
         id: `d${day}_${npcId}_${itemId}`,
         npcId,

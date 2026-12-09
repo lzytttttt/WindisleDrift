@@ -1,10 +1,13 @@
 import type { CropId, FarmItemId } from '../config/v07FarmConfig';
+import type { DecorId } from '../config/v08Config';
 import { WEATHER_LABEL } from '../core/utils';
 import type { WeatherType } from '../core/types';
 import type { FarmTool } from '../gameplay/FarmSystem';
 
 export interface FarmHudActions {
   onSelectTool: (tool: FarmTool) => void;
+  onToggleMode: (mode: 'farm' | 'decor') => void;
+  onSelectDecor: (decorId: DecorId | null) => void;
   onSelectSeed: (cropId: CropId) => void;
   onOpenShop: () => void;
   onOpenShipping: () => void;
@@ -22,6 +25,7 @@ export interface FarmHudViewState {
   coins: number;
   forecast: WeatherType;
   forecastKnown: boolean;
+  marketDay: boolean;
   mature: number;
   orderCount: number;
   seeds: { cropId: CropId; name: string; count: number }[];
@@ -34,6 +38,9 @@ export interface FarmHudViewState {
   artisanTable: boolean;
   expanded24: boolean;
   sprinklerCount: number;
+  subMode: 'farm' | 'decor';
+  selectedDecor: DecorId | null;
+  decorItems: { decorId: DecorId; name: string; count: number; placed: number }[];
 }
 
 const TOOL_LABELS: Record<FarmTool, { icon: string; name: string; key: string }> = {
@@ -70,6 +77,10 @@ export class FarmHudUI {
       <div class="farm-status"></div>
       <div class="farm-seed-row"></div>
       <div class="farm-toolbar">
+        <div class="farm-mode-group">
+          <button type="button" class="farm-mode active" data-mode="farm">🌱 耕作</button>
+          <button type="button" class="farm-mode" data-mode="decor">🏡 装扮</button>
+        </div>
         <div class="farm-tool-group"></div>
         <div class="farm-aux-group">
           <button type="button" class="farm-aux" data-action="shop"><span>🌻</span><b>小葵商店</b></button>
@@ -97,9 +108,20 @@ export class FarmHudUI {
 
   private onClick(event: MouseEvent): void {
     const target = event.target as HTMLElement;
+    const modeButton = target.closest('button[data-mode]') as HTMLButtonElement | null;
+    if (modeButton) {
+      this.actions.onToggleMode(modeButton.dataset.mode as 'farm' | 'decor');
+      return;
+    }
     const toolButton = target.closest('button[data-tool]') as HTMLButtonElement | null;
     if (toolButton) {
       this.actions.onSelectTool(toolButton.dataset.tool as FarmTool);
+      return;
+    }
+    const decorButton = target.closest('button[data-decor]') as HTMLButtonElement | null;
+    if (decorButton) {
+      const id = decorButton.dataset.decor;
+      this.actions.onSelectDecor(id ? (id as DecorId) : null);
       return;
     }
     const seedButton = target.closest('button[data-seed]') as HTMLButtonElement | null;
@@ -195,15 +217,20 @@ export class FarmHudUI {
   private render(): void {
     const view = this.view;
     if (!view) return;
+    this.root.classList.toggle('decor', view.subMode === 'decor');
     const forecast = view.forecastKnown ? WEATHER_LABEL[view.forecast] : '明日天气 · 未观测';
     this.status.innerHTML = `
       <span class="farm-day">第 ${view.day} 天</span>
       <span class="farm-forecast">${forecast}</span>
       <span class="farm-coins">🍃 <b>${view.coins}</b></span>
+      ${view.marketDay ? '<span class="farm-market-chip">🎪 晴风市集日 · 订单 2× · 85 折</span>' : ''}
       <span class="farm-order-chip">农产订单 <b>${view.orderCount}</b></span>
       <span class="farm-mature-chip ${view.mature > 0 ? 'ready' : ''}">成熟 <b>${view.mature}</b></span>
       <span class="farm-upgrade-chip">洒水器 ${view.sprinklerCount}/2 · ${view.scarecrow ? '稻草人 ✓' : '稻草人 —'} · ${view.expanded24 ? '24 田' : '16 田'}</span>
     `;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('button[data-mode]')) {
+      button.classList.toggle('active', button.dataset.mode === view.subMode);
+    }
 
     this.toolbar.innerHTML = (Object.keys(TOOL_LABELS) as FarmTool[])
       .map((tool) => {
@@ -215,15 +242,31 @@ export class FarmHudUI {
       })
       .join('');
 
-    this.seedRow.innerHTML = view.seeds
-      .map((seed) => {
-        const active = seed.cropId === view.selectedSeed ? 'active' : '';
-        const empty = seed.count <= 0 ? 'empty' : '';
-        return `<button type="button" class="farm-seed ${active} ${empty}" data-seed="${seed.cropId}">
-          <span>${seed.name}</span><b>×${seed.count}</b>
-        </button>`;
-      })
-      .join('');
+    if (view.subMode === 'decor') {
+      const selected = view.selectedDecor;
+      const clear = `<button type="button" class="farm-seed decor-clear ${selected === null ? 'active' : ''}" data-decor=""><span>🧹 收回</span><b>点击锚点</b></button>`;
+      this.seedRow.innerHTML =
+        clear +
+        view.decorItems
+          .map((item) => {
+            const active = item.decorId === selected ? 'active' : '';
+            const empty = item.count - item.placed <= 0 ? 'empty' : '';
+            return `<button type="button" class="farm-seed decor-seed ${active} ${empty}" data-decor="${item.decorId}">
+              <span>${item.name}</span><b>拥有 ${item.count} · 已摆 ${item.placed}</b>
+            </button>`;
+          })
+          .join('');
+    } else {
+      this.seedRow.innerHTML = view.seeds
+        .map((seed) => {
+          const active = seed.cropId === view.selectedSeed ? 'active' : '';
+          const empty = seed.count <= 0 ? 'empty' : '';
+          return `<button type="button" class="farm-seed ${active} ${empty}" data-seed="${seed.cropId}">
+            <span>${seed.name}</span><b>×${seed.count}</b>
+          </button>`;
+        })
+        .join('');
+    }
 
     if (this.shippingOpen) this.renderDrawer(view);
   }

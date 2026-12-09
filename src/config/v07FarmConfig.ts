@@ -1,5 +1,14 @@
 import type { NPCId } from '../npc/NPCTypes';
 import type { WeatherType } from '../core/types';
+import {
+  DECOR_IDS,
+  DECOR_ITEMS,
+  FISH_SPECIES,
+  isDecorId,
+  isFishId,
+  type DecorId,
+  type FishId,
+} from './v08Config';
 
 /** v0.7 「晴风小农庄」：作物、商店、订单、农田网格与农庄坐标的单一配置源。 */
 
@@ -149,7 +158,7 @@ export const ARTISAN: Record<ArtisanId, ArtisanDef> = {
   },
 };
 
-export type FarmItemId = CropId | ArtisanId;
+export type FarmItemId = CropId | ArtisanId | FishId;
 
 export interface CropShopEntry {
   kind: 'seed';
@@ -171,7 +180,17 @@ export interface UpgradeShopEntry {
   limit?: number;
 }
 
-export type ShopEntry = CropShopEntry | UpgradeShopEntry;
+export interface DecorShopEntry {
+  kind: 'decor';
+  decorId: DecorId;
+  id: string;
+  name: string;
+  price: number;
+  description: string;
+  needsMoonJelly?: boolean;
+}
+
+export type ShopEntry = CropShopEntry | UpgradeShopEntry | DecorShopEntry;
 
 export const FARM_SHOP_ENTRIES: ShopEntry[] = [
   ...CROP_IDS.map((cropId): CropShopEntry => {
@@ -232,6 +251,18 @@ export const FARM_SHOP_ENTRIES: ShopEntry[] = [
     price: 520,
     description: '淡樱粉 + 奶油白梦幻涂装，行驶时零星飘落小花瓣。',
   },
+  ...DECOR_IDS.map((decorId): DecorShopEntry => {
+    const decor = DECOR_ITEMS[decorId];
+    return {
+      kind: 'decor',
+      decorId,
+      id: `decor_${decorId}`,
+      name: decor.name,
+      price: decor.price,
+      description: decor.description,
+      needsMoonJelly: decor.needsMoonJelly,
+    };
+  }),
 ];
 
 export const PAINT_SKIN_IDS = {
@@ -356,28 +387,28 @@ export const NPC_FARM_PROFILES: Record<NPCId, NpcFarmProfile> = {
   aoi: {
     npcId: 'aoi',
     name: '小葵',
-    favourites: ['dewberry', 'sunflower'],
+    favourites: ['dewberry', 'sunflower', 'jade_shrimp'],
     greeting: '你要看看花海边的种子和小工坊吗？',
     giftLine: '我们是挚友啦！全店种子都给你打八折，别客气。',
   },
   nami: {
     npcId: 'nami',
     name: '波叔',
-    favourites: ['turnip', 'berry_jam'],
+    favourites: ['turnip', 'berry_jam', 'sweetfish'],
     greeting: '田里的水声，比溪谷的鱼漂还让人安心。',
     giftLine: '溪谷引水竹渠修通啦，每天清晨会替你浇上几块田。',
   },
   shiro: {
     npcId: 'shiro',
     name: '白羽',
-    favourites: ['frost_mint', 'mint_tea'],
+    favourites: ['frost_mint', 'mint_tea', 'pearl_shell'],
     greeting: '雪顶的风向变了，明天大概会是好天气。',
     giftLine: '我在农庄立起了黄铜天气风向标，随时能看明日天气预报。',
   },
   tomo: {
     npcId: 'tomo',
     name: '灯叔',
-    favourites: ['sunflower', 'melon_nectar'],
+    favourites: ['sunflower', 'melon_nectar', 'star_tuna', 'moon_jelly'],
     greeting: '灯塔的灯油里，好像也掺了一点花香。',
     giftLine: '海鸥号装上了彩虹洒水喷雾。路过农庄按 E 鸣笛，就能浇湿一片田。',
   },
@@ -385,12 +416,14 @@ export const NPC_FARM_PROFILES: Record<NPCId, NpcFarmProfile> = {
 
 export function itemName(id: FarmItemId): string {
   if (id in CROPS) return CROPS[id as CropId].name;
+  if (isFishId(id)) return FISH_SPECIES[id].name;
   const artisan = ARTISAN[id as ArtisanId];
   return artisan?.name ?? id;
 }
 
 export function itemSellPrice(id: FarmItemId): number {
   if (id in CROPS) return CROPS[id as CropId].sellPrice;
+  if (isFishId(id)) return FISH_SPECIES[id].sellPrice;
   return ARTISAN[id as ArtisanId]?.sellPrice ?? 0;
 }
 
@@ -400,6 +433,14 @@ export function isCropId(id: string): id is CropId {
 
 export function isArtisanId(id: string): id is ArtisanId {
   return id in ARTISAN;
+}
+
+export function isFarmItemId(id: string): id is FarmItemId {
+  return isCropId(id) || isArtisanId(id) || isFishId(id);
+}
+
+export function isDecorItemId(id: string): id is DecorId {
+  return isDecorId(id);
 }
 
 // --------------------------------------------------------------- save types -

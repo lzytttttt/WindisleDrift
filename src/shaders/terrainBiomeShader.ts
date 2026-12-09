@@ -63,6 +63,9 @@ varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying float vViewDepth;
 
+const vec3 GRASS_TEX_LINEAR_MEAN = vec3(0.1986, 0.3496, 0.0931);
+const float CLIFF_SCALE = 0.09;
+
 #include <common>
 #include <packing>
 #include <shadowmap_pars_fragment>
@@ -120,7 +123,7 @@ void main() {
     // v0.7: the painted WebP is sampled in linear space, so normalise against
     // the linear equivalent of the sRGB meadow average. This removes the
     // 15 %–22 % darkening while keeping the watercolour brush strokes.
-    grassSample / max(pow(vec3(0.48, 0.62, 0.34), vec3(2.2)), vec3(0.01)),
+    grassSample / max(GRASS_TEX_LINEAR_MEAN, vec3(0.01)),
     0.30
   );
   grassMod = clamp(grassMod, vec3(0.84), vec3(1.18));
@@ -156,15 +159,22 @@ void main() {
   rock *= 0.88 + edgeB * 0.18;
   // v0.7 bandwidth win: flat meadow / beach / snow pixels skip the three
   // triplanar cliff taps entirely. Warp coherence keeps the branch cheap.
+  // v0.8: derivatives are computed unconditionally and every tap uses
+  // textureGrad(), eliminating the 1 px mip seam at rockW ≈ 0.01.
+  vec2 uvYZ = vWorldPos.yz * CLIFF_SCALE;
+  vec2 uvXZ = vWorldPos.xz * CLIFF_SCALE;
+  vec2 uvXY = vWorldPos.xy * CLIFF_SCALE;
+  vec2 dxYZ = dFdx(uvYZ); vec2 dyYZ = dFdy(uvYZ);
+  vec2 dxXZ = dFdx(uvXZ); vec2 dyXZ = dFdy(uvXZ);
+  vec2 dxXY = dFdx(uvXY); vec2 dyXY = dFdy(uvXY);
   vec3 cliffSample = rock;
   if (rockW > 0.01) {
     vec3 blendW = pow(abs(N), vec3(4.0));
     blendW /= (blendW.x + blendW.y + blendW.z + 0.0001);
-    float cliffScale = 0.09;
     cliffSample =
-      texture2D(uCliffTex, vWorldPos.yz * cliffScale).rgb * blendW.x +
-      texture2D(uCliffTex, vWorldPos.xz * cliffScale).rgb * blendW.y +
-      texture2D(uCliffTex, vWorldPos.xy * cliffScale).rgb * blendW.z;
+      textureGrad(uCliffTex, uvYZ, dxYZ, dyYZ).rgb * blendW.x +
+      textureGrad(uCliffTex, uvXZ, dxXZ, dyXZ).rgb * blendW.y +
+      textureGrad(uCliffTex, uvXY, dxXY, dyXY).rgb * blendW.z;
     // Warm/cool the cliff with the sun so dusk and aurora never look muddy.
     cliffSample *= mix(vec3(1.0), uSunColor, 0.25);
   }

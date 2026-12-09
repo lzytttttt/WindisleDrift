@@ -8,6 +8,14 @@ import {
   itemName,
   type ArtisanId,
 } from '../config/v07FarmConfig';
+import {
+  BOTTLE_LETTERS,
+  DECOR_IDS,
+  DECOR_ITEMS,
+  FISH_IDS,
+  FISH_SPECIES,
+  MARKET,
+} from '../config/v08Config';
 import { TIME_ORDER } from '../config/palettes';
 import type { EventBus } from '../core/EventBus';
 import type { QualityLevel, TimeOfDay, WeatherType } from '../core/types';
@@ -108,7 +116,7 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v0.7 晴风小农庄</p>
+            <p class="journal-sub">风屿晴航 · v0.8 溪海垂钓 × 晴风市集</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
@@ -196,6 +204,10 @@ export class TravelJournalUI {
     this.events.on('farm:order-accepted', farmRefresh);
     this.events.on('farm:order-completed', farmRefresh);
     this.events.on('farm:shop-purchased', farmRefresh);
+    this.events.on('fishing:caught', farmRefresh);
+    this.events.on('decor:placed', farmRefresh);
+    this.events.on('decor:purchased', farmRefresh);
+    this.events.on('market:dayStarted', farmRefresh);
     const uiRoot = document.getElementById('ui-root');
     uiRoot?.appendChild(this.root);
     // The stamp toast must remain visible even when the journal is closed.
@@ -439,6 +451,50 @@ export class TravelJournalUI {
       ? WEATHER_LABEL[farm.tomorrowWeather]
       : '去雪山问白羽，或建起黄铜风向标';
     const artisanQueue = farm.farm.artisanQueue.length;
+    const fishing = this.save.data.fishing;
+    const marketDay = farm.day % MARKET.interval === 0;
+    const fishCards = FISH_IDS.map((fishId) => {
+      const fish = FISH_SPECIES[fishId];
+      const discovered = fishing.caughtSpecies.includes(fishId);
+      const count = fishing.fishInventory[fishId] ?? 0;
+      const icon =
+        fishId === 'moon_jelly'
+          ? '🪼'
+          : fishId === 'jade_shrimp'
+            ? '🦐'
+            : fishId === 'pearl_shell'
+              ? '🐚'
+              : fishId === 'lore_bottle'
+                ? '🍾'
+                : '🐟';
+      return `
+        <article class="farm-crop-card fish-card ${discovered ? 'discovered' : 'unknown'}">
+          <div class="fish-icon">${discovered ? icon : '?'}</div>
+          <div class="farm-crop-info">
+            <h4>${discovered ? fish.name : '未钓到的水域传说'}<small>${fishId === 'lore_bottle' ? '漂流瓶' : `${fish.lengthMinCm}–${fish.lengthMaxCm} cm`}</small></h4>
+            <p>${discovered ? fish.trait : '去溪谷、浅海栈道、孤岛码头或开船出海试试运气。'}</p>
+            <em>${discovered ? `售价 ${fish.sellPrice} 币 · 持有 ×${count}` : '图鉴尚未点亮'}</em>
+          </div>
+        </article>
+      `;
+    }).join('');
+    const bottles = BOTTLE_LETTERS.map((letter) => {
+      const read = fishing.readBottles.includes(letter.index);
+      return `
+        <article class="bottle-letter ${read ? 'read' : 'unread'}">
+          <header><b>${read ? letter.title : `第 ${letter.index + 1} 封 · 尚未读到`}</b><small>${read ? letter.from : '钓起旧时代漂流瓶后解锁'}</small></header>
+          <p>${read ? letter.body : '海风把信纸卷得很紧，等待下一次浮漂沉入水面的瞬间。'}</p>
+        </article>
+      `;
+    }).join('');
+    const decorRows = DECOR_IDS.map((decorId) => {
+      const owned = this.save.data.decor.ownedCounts[decorId] ?? 0;
+      let placed = 0;
+      for (const slot of this.save.data.decor.placedSlots) if (slot === decorId) placed++;
+      const item = DECOR_ITEMS[decorId];
+      return `<li class="${owned > 0 ? 'on' : ''}"><span>${item.name}</span><b>拥有 ${owned} · 已摆 ${placed}</b><em>${item.price} 币</em></li>`;
+    }).join('');
+    const placedDecor = this.save.data.decor.placedSlots.filter(Boolean).length;
 
     this.bodyEl.innerHTML = `
       <section class="journal-block farm-overview">
@@ -451,6 +507,9 @@ export class TravelJournalUI {
             <span>🍃 <b>${economy.coins}</b> 晴风币</span>
             <span>🌱 成熟 <b>${farm.matureCount}</b> 株</span>
             <span>🌦 明日 <b>${forecast}</b></span>
+            <span>🎣 渔获 <b>${fishing.totalCaught}</b> 尾</span>
+            <span>🏡 摆件 <b>${placedDecor}</b> / 8</span>
+            ${marketDay ? '<span class="on">🎪 晴风市集日 · 订单 2× · 85 折</span>' : ''}
             <span>📦 手工坊排队 <b>${artisanQueue}</b></span>
           </div>
         </div>
@@ -482,6 +541,17 @@ export class TravelJournalUI {
         <h3>晴风作物图鉴</h3>
         <p class="journal-note">收获一次作物即可永久点亮图鉴。天空星铃花种子需要探索度 50% 或登上天空浮石后才会在小葵商店上架。</p>
         <div class="farm-crop-grid">${cropCards}</div>
+      </section>
+      <section class="journal-block farm-collection">
+        <h3>溪海渔获图鉴 · 漂流瓶信集</h3>
+        <p class="journal-note">在溪谷石拱、南岸浅海铁轨、星潮孤岛码头或停船海面按 F 抛竿。金昏与星夜才有月光水母，太阳雨会提高翡翠河虾的咬钩率。</p>
+        <div class="farm-crop-grid">${fishCards}</div>
+        <div class="bottle-letter-list">${bottles}</div>
+      </section>
+      <section class="journal-block">
+        <h3>庭院摆件一览</h3>
+        <p class="journal-note">农艺模式下切换「🏡 装扮」，8 处锚点会浮起柔光木环。摆件可自由放置与收回，刷新页面后位置仍会保留。</p>
+        <ul class="farm-inv-list decor-list">${decorRows}</ul>
       </section>
     `;
 

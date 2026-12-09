@@ -150,7 +150,7 @@ export class App {
     );
     (window as unknown as { __bootMs: number }).__bootMs = bootMs;
     console.info(
-      `[boot] v0.7 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
+      `[boot] v0.8 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
     );
   }
 
@@ -235,6 +235,7 @@ export class App {
       gliding: state.mode === 'GLIDING',
       dialogueOpen: this.ui.dialogue.isOpen,
       celebration: this.gameplay.isCelebrating,
+      marketDay: this.gameplay.decor.isMarketDay,
     });
     this.ui.update(dt);
     this.ctx.engine.render();

@@ -110,7 +110,9 @@ export class DailySummaryUI {
       data.matureCount > 0
         ? `农庄成熟提醒：有 <b>${data.matureCount}</b> 株作物可以收获啦！`
         : '农庄成熟提醒：今天的果实还在安静晒太阳。';
+    const marketDay = data.day % 5 === 0;
     this.body.innerHTML = `
+      ${marketDay ? '<div class="daily-market"><b>🎪 晴风市集日</b><span>今日 NPC 订单报酬 2.0× · 小葵种子与庭院摆件 85 折 · 车站草坡挂起节日彩旗</span></div>' : ''}
       <div class="daily-columns">
         <section>
           <h4>出货箱明细</h4>

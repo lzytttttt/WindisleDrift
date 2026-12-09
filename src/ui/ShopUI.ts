@@ -18,7 +18,7 @@ export class ShopUI {
   private economy: EconomySystem;
   private actions: ShopUIActions;
   private openState = false;
-  private tab: 'seeds' | 'workshop' | 'paints' = 'seeds';
+  private tab: 'seeds' | 'workshop' | 'decor' | 'paints' = 'seeds';
 
   constructor(economy: EconomySystem, actions: ShopUIActions) {
     this.economy = economy;
@@ -40,6 +40,7 @@ export class ShopUI {
         <nav class="farm-shop-tabs">
           <button type="button" data-tab="seeds" class="active">种子与幼苗</button>
           <button type="button" data-tab="workshop">农庄工坊</button>
+          <button type="button" data-tab="decor">庭院摆件</button>
           <button type="button" data-tab="paints">田园涂装</button>
         </nav>
         <div class="farm-shop-body"></div>
@@ -96,7 +97,11 @@ export class ShopUI {
 
   private render(): void {
     this.coinsEl.textContent = String(this.economy.coins);
-    const discount = this.economy.hasFriendDiscount ? '挚友优惠 · 种子 8 折' : '小葵说，慢慢挑就好。';
+    const discount = this.economy.isMarketDay
+      ? '🎪 晴风市集日 · 种子与庭院摆件 85 折 · NPC 订单 2×'
+      : this.economy.hasFriendDiscount
+        ? '挚友优惠 · 种子 8 折'
+        : '小葵说，慢慢挑就好。';
     (this.root.querySelector('.farm-shop-discount') as HTMLElement).textContent = discount;
     const entries = FARM_SHOP_ENTRIES.filter((entry) => this.tabFor(entry) === this.tab);
     this.body.innerHTML = `<div class="farm-shop-grid">${entries
@@ -104,8 +109,9 @@ export class ShopUI {
       .join('')}</div>`;
   }
 
-  private tabFor(entry: ShopEntry): 'seeds' | 'workshop' | 'paints' {
+  private tabFor(entry: ShopEntry): 'seeds' | 'workshop' | 'decor' | 'paints' {
     if (entry.kind === 'seed') return 'seeds';
+    if (entry.kind === 'decor') return 'decor';
     if (entry.id === 'paint_sunflower' || entry.id === 'paint_sakura') return 'paints';
     return 'workshop';
   }
@@ -123,13 +129,17 @@ export class ShopUI {
     const owned = paintId ? this.economy.isPaintOwned(paintId) : false;
     const icon = entry.kind === 'seed' ? '🌱' : entry.id.startsWith('paint_') ? '🎨' : '🏡';
     const limitText =
-      entry.kind === 'upgrade' && entry.limit !== undefined
-        ? remaining <= 0
-          ? '已拥有'
-          : `限购 ${entry.limit}`
-        : '无限量';
+      entry.kind === 'decor'
+        ? '可购买多件'
+        : entry.kind === 'upgrade' && entry.limit !== undefined
+          ? remaining <= 0
+            ? '已拥有'
+            : `限购 ${entry.limit}`
+          : '无限量';
     const status = !visible
-      ? '探索度 50% 后上架'
+      ? entry.kind === 'decor'
+        ? '钓到浅海月光水母后上架'
+        : '探索度 50% 后上架'
       : owned
         ? '已拥有'
         : remaining <= 0

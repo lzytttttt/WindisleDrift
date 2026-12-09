@@ -9,6 +9,7 @@ export interface MusicContext {
   gliding: boolean;
   dialogueOpen: boolean;
   celebration: boolean;
+  marketDay: boolean;
 }
 
 const CHORDS_MIDI: number[][] = [
@@ -190,7 +191,7 @@ export class MusicGenerator {
     if (!this.userEnabled || this.hidden) return;
     if (this.nextBarTime < now) this.nextBarTime = now + 0.2;
 
-    const bpm = context.weather === 'SUNSHOWER' ? 70 : 76;
+    const bpm = context.marketDay ? 92 : context.weather === 'SUNSHOWER' ? 70 : 76;
     const beat = 60 / bpm;
     const barLength = beat * 4;
     let guard = 0;
@@ -248,6 +249,13 @@ export class MusicGenerator {
       const sparkle = chord[chord.length - 1] + 24;
       this.playNote(midiToFreq(sparkle), when + beat * 0.5, 0.035, true, 1.2);
       this.playNote(midiToFreq(sparkle + 7), when + beat * 2.5, 0.026, true, 1);
+    }
+    if (context.marketDay) {
+      // Sunny market-day accordion/music-box lilt: two bright grace notes.
+      const bright = chord[1] + 24;
+      this.playNote(midiToFreq(bright), when + beat * 0.25, 0.024, true, 1.1);
+      this.playNote(midiToFreq(bright + 4), when + beat * 1.75, 0.022, true, 1.1);
+      this.playNote(midiToFreq(chord[0] + 12), when + beat * 3.1, 0.03, false, 0.8);
     }
 
     this.barsInPhrase++;
