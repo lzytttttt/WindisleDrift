@@ -173,6 +173,7 @@ export class BottleQuestSystem {
       this.save.data.bottleQuests.stamps.push(quest.stampName);
     }
     this.save.data.bottleQuests.completedDay[bottleId] = day;
+    this.save.syncFinaleUnlock();
     this.save.touch();
     this.events.emit('bottle:quest_completed', {
       bottleId,

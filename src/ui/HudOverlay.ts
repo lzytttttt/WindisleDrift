@@ -57,6 +57,7 @@ export class HudOverlay {
   private farmMarketEl: HTMLElement | null = null;
   private regionId: RegionId = 'BUS_STOP_MEADOW';
   private hidden = false;
+  private cinematicHidden = false;
   private mode: VehicleMode = 'LAND';
   private compassWidth = 420;
   private pxPerDegree = 1.7;
@@ -383,9 +384,19 @@ export class HudOverlay {
 
   toggleHidden(): boolean {
     this.hidden = !this.hidden;
-    this.root.classList.toggle('hidden', this.hidden);
+    this.applyHidden();
     this.events.emit('hud-hidden', { hidden: this.hidden });
     return this.hidden;
+  }
+
+  /** Temporary HUD hiding for the sunset tour; restores the player's choice. */
+  setCinematicHidden(active: boolean): void {
+    this.cinematicHidden = active;
+    this.applyHidden();
+  }
+
+  private applyHidden(): void {
+    this.root.classList.toggle('hidden', this.hidden || this.cinematicHidden);
   }
 
   setTitleMode(active: boolean): void {

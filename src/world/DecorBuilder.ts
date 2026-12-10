@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import type { AtmosphereState } from '../core/Atmosphere';
-import {
-  DECOR_ANCHORS,
-  DECOR_IDS,
-  type DecorId,
-} from '../config/v08Config';
+import { DECOR_ANCHORS, type DecorId } from '../config/v08Config';
+import { DECOR_LIGHT_BUDGET } from '../config/v10Config';
 import type { DecorSystem } from '../gameplay/DecorSystem';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
+import { disposeObject3D } from '../utils/disposeObject3D';
 import type { LoadedArtTextures } from '../utils/TextureLibrary';
 import type { TerrainSampler } from './TerrainSampler';
 
@@ -15,34 +13,53 @@ interface DecorModel {
   spinner: THREE.Group | null;
   glow: THREE.Mesh | null;
   jelly: THREE.Group | null;
-  light: THREE.PointLight | null;
   fireflies: THREE.Group | null;
   chimeTubes: THREE.Mesh[];
+  lightAnchor: THREE.Vector3;
 }
 
 interface DecorSlot {
   group: THREE.Group;
-  models: Map<DecorId, DecorModel>;
+  decorId: DecorId | null;
+  model: DecorModel | null;
+}
+
+interface LanternBinding {
+  anchor: THREE.Vector3;
+  glow: THREE.Mesh | null;
+  intensity: number;
 }
 
 /**
- * v0.8 homestead decoration builder: pre-builds all six props for each of the
- * eight anchors, shows only the placed one, and adds the station market tents
- * on every 5th day. Animated parts are updated without touching geometry.
+ * v1.0 homestead decoration builder.
+ *
+ * - Lazy slot materialisation: only placed props exist in GPU memory.
+ * - A fixed 3-light pool follows the nearest lanterns; every other lantern
+ *   keeps its emissive glass core and additive halo.
+ * - Every geometry / material created here is released by dispose().
  */
 export class DecorBuilder {
   readonly group = new THREE.Group();
   private terrain: TerrainSampler;
+  private gradient: THREE.Texture;
   private woodMat: THREE.MeshToonMaterial;
   private stoneMat: THREE.MeshToonMaterial;
   private colorMat: THREE.MeshToonMaterial;
   private glowMat: THREE.MeshBasicMaterial;
   private waterMat: THREE.MeshBasicMaterial;
+  private ropeMat: THREE.MeshToonMaterial;
+  private fireflyGeo: THREE.SphereGeometry;
+  private fireflyMat: THREE.MeshBasicMaterial;
   private slots: DecorSlot[] = [];
   private marketGroup = new THREE.Group();
   private marketLanterns: THREE.Mesh[] = [];
+  private lanternBindings: LanternBinding[] = [];
+  private lanternLightPool: THREE.PointLight[] = [];
   private lastRevision = -1;
   private lastMarketDay = false;
+  private lightSortTimer = 0;
+  private focus = new THREE.Vector3();
+  private disposed = false;
 
   constructor(
     scene: THREE.Scene,
@@ -52,20 +69,20 @@ export class DecorBuilder {
   ) {
     this.terrain = terrain;
     this.group.name = 'HomesteadDecor';
-    const gradient = makeToonGradient();
+    this.gradient = makeToonGradient();
     this.woodMat = new THREE.MeshToonMaterial({
       color: 0xffffff,
       map: art.paintedWood,
       vertexColors: true,
-      gradientMap: gradient,
+      gradientMap: this.gradient,
     });
     this.stoneMat = new THREE.MeshToonMaterial({
       color: 0xffffff,
       map: art.paintedCliff,
       vertexColors: true,
-      gradientMap: gradient,
+      gradientMap: this.gradient,
     });
-    this.colorMat = makeToonVertexMaterial(gradient);
+    this.colorMat = makeToonVertexMaterial(this.gradient);
     this.glowMat = new THREE.MeshBasicMaterial({
       color: 0xffb45e,
       transparent: true,
@@ -79,8 +96,41 @@ export class DecorBuilder {
       opacity: 0.64,
       depthWrite: false,
     });
+    this.ropeMat = new THREE.MeshToonMaterial({ color: 0xb49a71, gradientMap: this.gradient });
+    this.fireflyGeo = new THREE.SphereGeometry(0.045, 6, 6);
+    this.fireflyMat = new THREE.MeshBasicMaterial({
+      color: 0xfff1a8,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    for (const material of [
+      this.woodMat,
+      this.stoneMat,
+      this.colorMat,
+      this.glowMat,
+      this.waterMat,
+      this.ropeMat,
+      this.fireflyMat,
+    ]) {
+      material.userData.sharedResource = true;
+    }
+    this.fireflyGeo.userData.sharedResource = true;
+    this.gradient.userData.sharedResource = true;
 
     for (let i = 0; i < DECOR_ANCHORS.length; i++) this.buildSlot(i);
+    for (let i = 0; i < DECOR_LIGHT_BUDGET.maxPointLights; i++) {
+      const light = new THREE.PointLight(
+        0xffb45e,
+        0,
+        DECOR_LIGHT_BUDGET.lightDistance,
+        DECOR_LIGHT_BUDGET.lightDecay,
+      );
+      light.position.set(0, -100, 0);
+      this.lanternLightPool.push(light);
+      this.group.add(light);
+    }
     this.buildMarket();
     scene.add(this.group);
     this.group.add(this.marketGroup);
@@ -92,15 +142,8 @@ export class DecorBuilder {
     const group = new THREE.Group();
     group.position.set(anchor.x, this.terrain.getHeight(anchor.x, anchor.z) + 0.02, anchor.z);
     group.rotation.y = anchor.rotationY;
-    const models = new Map<DecorId, DecorModel>();
-    for (const id of DECOR_IDS) {
-      const model = this.buildModel(id);
-      model.group.visible = false;
-      group.add(model.group);
-      models.set(id, model);
-    }
     this.group.add(group);
-    this.slots.push({ group, models });
+    this.slots.push({ group, decorId: null, model: null });
   }
 
   private mesh(
@@ -124,7 +167,6 @@ export class DecorBuilder {
     let spinner: THREE.Group | null = null;
     let glow: THREE.Mesh | null = null;
     let jelly: THREE.Group | null = null;
-    let light: THREE.PointLight | null = null;
     let fireflies: THREE.Group | null = null;
     const chimeTubes: THREE.Mesh[] = [];
 
@@ -133,25 +175,14 @@ export class DecorBuilder {
         wood.add(new THREE.CylinderGeometry(0.09, 0.12, 2.1, 6), 0xe8d4b6, side * 0.78, 1.05, 0);
         stone.add(new THREE.CylinderGeometry(0.2, 0.24, 0.16, 7), 0xc8c5b8, side * 0.78, 0.08, 0);
       }
-      wood.add(
-        new THREE.TorusGeometry(0.82, 0.08, 6, 16, Math.PI),
-        0xe2c69f,
-        0,
-        2.05,
-        0,
-        0,
-        0,
-        0,
-      );
+      wood.add(new THREE.TorusGeometry(0.82, 0.08, 6, 16, Math.PI), 0xe2c69f, 0, 2.05, 0);
       for (let i = 0; i < 18; i++) {
         const a = (i / 17) * Math.PI;
-        const x = Math.cos(a) * 0.82;
-        const y = 2.05 + Math.sin(a) * 0.82;
         color.add(
           new THREE.SphereGeometry(0.09, 5, 4),
           i % 3 === 0 ? 0xffa6bf : i % 3 === 1 ? 0xfff0ad : 0x8fcf75,
-          x,
-          y,
+          Math.cos(a) * 0.82,
+          2.05 + Math.sin(a) * 0.82,
           Math.sin(i * 1.7) * 0.08,
         );
       }
@@ -174,29 +205,49 @@ export class DecorBuilder {
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), this.glowMat);
       glow.position.set(0, 0.94, 0);
       group.add(glow);
-      light = new THREE.PointLight(0xffb45e, 0, 9.5, 2);
-      light.position.set(0, 1.02, 0);
-      group.add(light);
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.34, 8, 6),
+        new THREE.MeshBasicMaterial({
+          color: 0xffc46b,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      halo.position.set(0, 0.94, 0);
+      group.add(halo);
     } else if (id === 'bunting_pole') {
-      wood.add(new THREE.CylinderGeometry(0.06, 0.08, 2.3, 6), 0xe8d4b6, 0, 1.15, 0);
-      stone.add(new THREE.CylinderGeometry(0.22, 0.26, 0.14, 7), 0xc8c5b8, 0, 0.07, 0);
+      // Twin poles + sagging quadratic rope; flags sample the exact rope curve.
+      for (const side of [-1, 1]) {
+        wood.add(new THREE.CylinderGeometry(0.06, 0.08, 2.3, 6), 0xe8d4b6, side * 1.1, 1.15, 0);
+        stone.add(new THREE.CylinderGeometry(0.22, 0.26, 0.14, 7), 0xc8c5b8, side * 1.1, 0.07, 0);
+      }
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(-1.1, 2.05, 0),
+        new THREE.Vector3(0, 1.68, 0),
+        new THREE.Vector3(1.1, 2.05, 0),
+      );
+      const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.012, 4, false), this.ropeMat);
+      rope.userData.sharedGeometry = false;
+      group.add(rope);
       const flagColors = [0xe3564f, 0xffc94f, 0x7fbf8a, 0x7fb7d6];
-      for (let i = 0; i < 9; i++) {
-        const t = i / 8;
-        const x = -0.8 - t * 1.9;
-        const y = 2.15 - t * 0.35;
+      for (let i = 0; i < 6; i++) {
+        const t = (i + 0.5) / 6;
+        const point = curve.getPoint(t);
         color.add(
-          new THREE.ConeGeometry(0.15, 0.32, 3),
+          new THREE.ConeGeometry(0.14, 0.3, 3),
           flagColors[i % flagColors.length],
-          x,
-          y,
+          point.x,
+          point.y - 0.15,
           0,
           0,
           0,
           Math.PI / 2,
         );
       }
-      color.add(new THREE.SphereGeometry(0.09, 6, 4), 0xffd15c, 0, 2.34, 0);
+      color.add(new THREE.SphereGeometry(0.07, 6, 4), 0xffd15c, -1.1, 2.34, 0);
+      color.add(new THREE.SphereGeometry(0.07, 6, 4), 0xffd15c, 1.1, 2.34, 0);
     } else if (id === 'picnic_blanket') {
       const cell = 0.42;
       for (let x = 0; x < 4; x++) {
@@ -225,8 +276,20 @@ export class DecorBuilder {
     } else if (id === 'mini_windmill') {
       wood.add(new THREE.CylinderGeometry(0.06, 0.09, 1.85, 6), 0xe8d4b6, 0, 0.93, 0);
       stone.add(new THREE.CylinderGeometry(0.24, 0.3, 0.14, 7), 0xc8c5b8, 0, 0.07, 0);
+      // Forward axle sleeve gives the rotor 0.10 m clear of the post.
+      wood.add(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.24, 8),
+        0xd9a74a,
+        0,
+        1.78,
+        0.1,
+        Math.PI / 2,
+        0,
+        0,
+      );
+      wood.add(new THREE.BoxGeometry(0.04, 0.24, 0.36), 0xd8b98e, 0, 1.78, -0.22);
       spinner = new THREE.Group();
-      spinner.position.y = 1.78;
+      spinner.position.set(0, 1.78, 0.2);
       const blade = new ColoredMeshBuilder();
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
@@ -243,9 +306,8 @@ export class DecorBuilder {
       const bladeMesh = this.mesh(blade, this.colorMat, 'WindmillBlades');
       if (bladeMesh) spinner.add(bladeMesh);
       group.add(spinner);
-      color.add(new THREE.SphereGeometry(0.06, 5, 4), 0xd9a74a, 0, 1.83, 0);
+      color.add(new THREE.SphereGeometry(0.06, 5, 4), 0xd9a74a, 0, 1.83, 0.1);
     } else if (id === 'jelly_pond') {
-      // jelly_pond: stone basin, still water, and a gently floating moon jelly.
       stone.add(new THREE.CylinderGeometry(0.62, 0.7, 0.32, 10), 0xc8c5b8, 0, 0.16, 0);
       stone.add(new THREE.TorusGeometry(0.61, 0.08, 5, 14), 0xb9b5a8, 0, 0.32, 0, Math.PI / 2);
       const water = new THREE.Mesh(new THREE.CircleGeometry(0.56, 18), this.waterMat);
@@ -278,21 +340,14 @@ export class DecorBuilder {
       glow.position.y = 0.35;
       group.add(glow);
       fireflies = new THREE.Group();
-      const fireflyMat = new THREE.MeshBasicMaterial({
-        color: 0xfff1a8,
-        transparent: true,
-        opacity: 0.6,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
       for (let i = 0; i < 8; i++) {
-        const fly = new THREE.Mesh(new THREE.SphereGeometry(0.018 + (i % 3) * 0.006, 5, 4), fireflyMat);
+        const fly = new THREE.Mesh(this.fireflyGeo, this.fireflyMat);
+        fly.scale.setScalar(0.48 + (i % 3) * 0.12);
         fly.position.set(Math.cos(i * 2.4) * 0.45, 0.55 + (i % 4) * 0.16, Math.sin(i * 2.4) * 0.45);
         fireflies.add(fly);
       }
       group.add(fireflies);
     } else {
-      // drift_windchime: a little driftwood post, five brass tubes and a glass bottle.
       wood.add(new THREE.CylinderGeometry(0.07, 0.1, 2.05, 6), 0xe8d4b6, 0, 1.02, 0);
       stone.add(new THREE.CylinderGeometry(0.24, 0.3, 0.14, 7), 0xc8c5b8, 0, 0.07, 0);
       wood.add(new THREE.BoxGeometry(0.9, 0.07, 0.08), 0xd8b98e, 0.42, 1.98, 0, 0, 0, 0.04);
@@ -329,7 +384,9 @@ export class DecorBuilder {
     if (stoneMesh) group.add(stoneMesh);
     const colorMesh = this.mesh(color, this.colorMat, `${id}_color`);
     if (colorMesh) group.add(colorMesh);
-    return { group, spinner, glow, jelly, light, fireflies, chimeTubes };
+
+    const lightAnchor = new THREE.Vector3(0, 1.02, 0);
+    return { group, spinner, glow, jelly, fireflies, chimeTubes, lightAnchor };
   }
 
   private buildMarket(): void {
@@ -374,7 +431,6 @@ export class DecorBuilder {
         );
       }
     }
-    // A long bunting line between two station poles.
     const poleA = { x: 2.2, z: 13.2 };
     const poleB = { x: 18.6, z: 11.8 };
     for (const pole of [poleA, poleB]) {
@@ -413,13 +469,43 @@ export class DecorBuilder {
     }
   }
 
+  private disposeSlotModel(slot: DecorSlot): void {
+    if (!slot.model) return;
+    slot.group.remove(slot.model.group);
+    disposeObject3D(slot.model.group);
+    slot.model = null;
+    slot.decorId = null;
+  }
+
   sync(decor: DecorSystem): void {
     if (decor.revision === this.lastRevision) return;
     this.lastRevision = decor.revision;
+    this.lanternBindings.length = 0;
     for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i];
       const placed = decor.placedAt(i);
-      for (const [id, model] of this.slots[i].models) {
-        model.group.visible = id === placed;
+      if (slot.decorId === placed && slot.model) {
+        if (placed === 'stone_lantern' && slot.model) {
+          this.lanternBindings.push({
+            anchor: slot.group.position.clone().add(slot.model.lightAnchor),
+            glow: slot.model.glow,
+            intensity: 0,
+          });
+        }
+        continue;
+      }
+      this.disposeSlotModel(slot);
+      if (!placed) continue;
+      const model = this.buildModel(placed);
+      slot.group.add(model.group);
+      slot.decorId = placed;
+      slot.model = model;
+      if (placed === 'stone_lantern') {
+        this.lanternBindings.push({
+          anchor: slot.group.position.clone().add(model.lightAnchor),
+          glow: model.glow,
+          intensity: 0,
+        });
       }
     }
   }
@@ -430,55 +516,120 @@ export class DecorBuilder {
     this.marketGroup.visible = active;
   }
 
-  update(_dt: number, time: number, atm: AtmosphereState, decor: DecorSystem): void {
-    this.sync(decor);
-    this.setMarketDay(decor.isMarketDay);
-    const night = Math.max(atm.lampStrength, atm.starStrength);
-    this.glowMat.opacity = 0.28 + night * 0.72;
-    for (const slot of this.slots) {
-      for (const model of slot.models.values()) {
-        if (!model.group.visible) continue;
-        if (model.spinner) {
-          model.spinner.rotation.z = time * 1.7;
-          model.spinner.rotation.y = Math.sin(time * 0.22) * 0.5;
-        }
-        if (model.jelly) {
-          model.jelly.position.y = 0.44 + Math.sin(time * 1.3) * 0.05;
-          model.jelly.rotation.y = time * 0.35;
-        }
-        if (model.glow) {
-          model.glow.scale.setScalar(0.9 + Math.sin(time * 2.4) * 0.12);
-        }
-        if (model.light) {
-          model.light.intensity = night * 2.8 + Math.sin(time * 7.3) * night * 0.22;
-        }
-        if (model.fireflies) {
-          const active = night > 0.18;
-          model.fireflies.visible = active;
-          if (active) {
-            for (let i = 0; i < model.fireflies.children.length; i++) {
-              const fly = model.fireflies.children[i];
-              const base = i * 2.4;
-              fly.position.set(
-                Math.cos(base + time * 0.35) * 0.42,
-                0.55 + (i % 4) * 0.16 + Math.sin(time * 1.7 + base) * 0.12,
-                Math.sin(base + time * 0.35) * 0.42,
-              );
-              fly.scale.setScalar(0.7 + 0.6 * Math.abs(Math.sin(time * 1.6 + base)));
-            }
-          }
-        }
-        for (const tube of model.chimeTubes) {
-          const phase = Number(tube.userData.phase) || 0;
-          tube.rotation.z = Math.sin(time * 1.9 + phase) * 0.14;
-          tube.rotation.x = Math.cos(time * 1.4 + phase) * 0.08;
+  /** World-space focus (the Gull) used for the 3-nearest lantern pool. */
+  setLightFocus(x: number, z: number): void {
+    this.focus.set(x, 0, z);
+  }
+
+  private updateLanternLights(dt: number, time: number, night: number): void {
+    this.lightSortTimer -= dt;
+    if (this.lightSortTimer <= 0) {
+      this.lightSortTimer = DECOR_LIGHT_BUDGET.sortThrottleSec;
+      this.lanternBindings.sort(
+        (a, b) =>
+          a.anchor.distanceToSquared(this.focus) - b.anchor.distanceToSquared(this.focus),
+      );
+    }
+    const active = night > 0.1;
+    for (let i = 0; i < this.lanternLightPool.length; i++) {
+      const light = this.lanternLightPool[i];
+      const binding = active ? this.lanternBindings[i] : undefined;
+      if (binding) {
+        light.position.copy(binding.anchor);
+        const target = night * 2.8 + Math.sin(time * 7.3) * night * 0.22;
+        light.intensity += (target - light.intensity) * Math.min(1, dt * 6);
+      } else {
+        light.intensity += (0 - light.intensity) * Math.min(1, dt * 6);
+        if (light.intensity < 0.01) {
+          light.intensity = 0;
+          light.position.set(0, -100, 0);
         }
       }
     }
+  }
+
+  update(
+    dt: number,
+    time: number,
+    atm: AtmosphereState,
+    decor: DecorSystem,
+    focus?: { x: number; z: number },
+  ): void {
+    if (this.disposed) return;
+    this.sync(decor);
+    this.setMarketDay(decor.isMarketDay);
+    if (focus) this.setLightFocus(focus.x, focus.z);
+    const night = Math.max(atm.lampStrength, atm.starStrength);
+    this.glowMat.opacity = 0.28 + night * 0.72;
+    for (const slot of this.slots) {
+      const model = slot.model;
+      if (!model) continue;
+      if (model.spinner) {
+        model.spinner.rotation.z = time * 1.7;
+        model.spinner.rotation.y = Math.sin(time * 0.22) * 0.5;
+      }
+      if (model.jelly) {
+        model.jelly.position.y = 0.44 + Math.sin(time * 1.3) * 0.05;
+        model.jelly.rotation.y = time * 0.35;
+      }
+      if (model.glow) model.glow.scale.setScalar(0.9 + Math.sin(time * 2.4) * 0.12);
+      if (model.fireflies) {
+        const active = night > 0.18;
+        model.fireflies.visible = active;
+        if (active) {
+          for (let i = 0; i < model.fireflies.children.length; i++) {
+            const fly = model.fireflies.children[i];
+            const base = i * 2.4;
+            fly.position.set(
+              Math.cos(base + time * 0.35) * 0.42,
+              0.55 + (i % 4) * 0.16 + Math.sin(time * 1.7 + base) * 0.12,
+              Math.sin(base + time * 0.35) * 0.42,
+            );
+            fly.scale.setScalar(0.42 + 0.28 * Math.abs(Math.sin(time * 1.6 + base)));
+          }
+        }
+      }
+      for (const tube of model.chimeTubes) {
+        const phase = Number(tube.userData.phase) || 0;
+        tube.rotation.z = Math.sin(time * 1.9 + phase) * 0.14;
+        tube.rotation.x = Math.cos(time * 1.4 + phase) * 0.08;
+      }
+    }
+    this.updateLanternLights(dt, time, night);
     if (this.marketGroup.visible) {
       for (let i = 0; i < this.marketLanterns.length; i++) {
         this.marketLanterns[i].scale.setScalar(0.85 + Math.sin(time * 2.1 + i * 1.4) * 0.18);
       }
     }
+  }
+
+  /** Idempotent release of every geometry, material, texture and point light. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const slot of this.slots) this.disposeSlotModel(slot);
+    this.group.remove(this.marketGroup);
+    disposeObject3D(this.marketGroup);
+    for (const light of this.lanternLightPool) {
+      this.group.remove(light);
+      light.dispose();
+    }
+    this.lanternLightPool.length = 0;
+    this.lanternBindings.length = 0;
+    disposeObject3D(this.group);
+    for (const material of [
+      this.woodMat,
+      this.stoneMat,
+      this.colorMat,
+      this.glowMat,
+      this.waterMat,
+      this.ropeMat,
+      this.fireflyMat,
+    ]) {
+      material.dispose();
+    }
+    this.fireflyGeo.dispose();
+    this.gradient.dispose();
+    this.group.removeFromParent();
   }
 }

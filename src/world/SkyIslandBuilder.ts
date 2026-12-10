@@ -4,6 +4,7 @@ import type { AtmosphereState } from '../core/Atmosphere';
 import type { EventBus } from '../core/EventBus';
 import { createRng } from '../core/utils';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
+import { disposeObject3D } from '../utils/disposeObject3D';
 import type { FlightPlatform } from '../config/v03Config';
 
 const ROCK = 0x5c7a5b;
@@ -275,6 +276,11 @@ export class SkyIslandBuilder {
     this.chimePivot.rotation.z = this.chimeSwing * 0.16;
     this.chimePivot.rotation.x = this.chimeSwing * 0.08;
     this.updateChimeWorldPosition();
+  }
+
+  dispose(): void {
+    disposeObject3D(this.group);
+    this.group.removeFromParent();
   }
 
   get topY(): number {

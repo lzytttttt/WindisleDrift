@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CREEK, MOUNTAIN_ROAD, ROADS, WORLD } from '../config/worldConfig';
+import { HOMESTEAD_PLATEAU } from '../config/v10Config';
 import type { BiomeWeights, RegionId } from '../core/types';
 import {
   clamp,
@@ -33,7 +34,20 @@ export class TerrainSampler {
   readonly heightmapTexture!: THREE.DataTexture;
   readonly linearHeightFilter: boolean = true;
 
-  private constructor() {}
+  /** Natural elevation at the plateau centre, cached before flattening. */
+  private readonly homesteadBaseY: number;
+
+  private constructor() {
+    this.homesteadBaseY = this.naturalHeight(
+      HOMESTEAD_PLATEAU.centerX,
+      HOMESTEAD_PLATEAU.centerZ,
+    );
+  }
+
+  /** Headless sampler for pure-Node terrain / layout regression tests. */
+  static createHeadless(): TerrainSampler {
+    return new TerrainSampler();
+  }
 
   static async create(
     renderer: THREE.WebGLRenderer,
@@ -98,7 +112,11 @@ export class TerrainSampler {
     return h;
   }
 
-  getHeight(x: number, z: number): number {
+  /**
+   * The analytic height of the untouched island. The homestead plateau and any
+   * future authored flats are applied by getHeight() on top of this baseline.
+   */
+  private naturalHeight(x: number, z: number): number {
     const d = this.mainlandEnvelope(x, z);
     let h = WORLD.seaFloor + 12.4 * smoothstep(1.08, 0.72, d);
 
@@ -152,7 +170,90 @@ export class TerrainSampler {
     if (h < -1.2) {
       h += fbm2(x * 0.02 + 1.7, z * 0.02 + 7.1, 3) * 0.55;
     }
+    return h;
+  }
+
+  /** Read-only natural island height (no authored flats) for QA tooling. */
+  getNaturalHeight(x: number, z: number): number {
+    return this.naturalHeight(x, z);
+  }
+
+  /** 5-tap low-pass used only while blending the plateau rim. */
+  private smoothedNaturalHeight(x: number, z: number): number {
+    const e = 1.6;
+    return (
+      this.naturalHeight(x, z) * 0.4 +
+      this.naturalHeight(x - e, z) * 0.15 +
+      this.naturalHeight(x + e, z) * 0.15 +
+      this.naturalHeight(x, z - e) * 0.15 +
+      this.naturalHeight(x, z + e) * 0.15
+    );
+  }
+
+  /**
+   * Final world height: natural island + a smooth elliptical homestead plateau.
+   * The plateau uses the cached natural centre elevation so the sea level, the
+   * mountain road and every neighbouring hill keep their original silhouette.
+   */
+  getHeight(x: number, z: number): number {
+    let h = this.naturalHeight(x, z);
+    const dx = (x - HOMESTEAD_PLATEAU.centerX) / HOMESTEAD_PLATEAU.innerRx;
+    const dz = (z - HOMESTEAD_PLATEAU.centerZ) / HOMESTEAD_PLATEAU.innerRz;
+    const ellipDist = Math.hypot(dx, dz);
+    const outerNorm =
+      1 +
+      HOMESTEAD_PLATEAU.blendWidth /
+        Math.min(HOMESTEAD_PLATEAU.innerRx, HOMESTEAD_PLATEAU.innerRz);
+    if (ellipDist < outerNorm) {
+      // Mild low-pass only around the rim keeps the authored flat circle from
+      // inheriting a 1 m noise cliff while leaving the inner farm perfectly flat
+      // and the untouched island outside the annulus bit-for-bit unchanged.
+      const rimSmooth =
+        smoothstep(0.82, 1.18, ellipDist) *
+        (1 - smoothstep(outerNorm - 0.55, outerNorm, ellipDist));
+      if (rimSmooth > 0.001) {
+        const smooth = this.smoothedNaturalHeight(x, z);
+        h += (smooth - h) * rimSmooth * 0.72;
+      }
+      // A linear ramp has a lower mid-band slope than smoothstep, which keeps
+      // the outer rim below the 0.45 m/m acceptance budget without narrowing
+      // the authored 10.5 m blend width.
+      const flatWeight = clamp(1 - (ellipDist - 1.0) / (outerNorm - 1.0), 0, 1);
+      h += (this.homesteadBaseY - h) * flatWeight;
+    }
+    // The red cottage is the western anchor of the same homestead apron; a
+    // compact pad keeps its 5.2 x 4.2 m foundation level without enlarging the
+    // main farm plateau over the flower hills.
+    const pad = HOMESTEAD_PLATEAU.cottagePad;
+    const padDx = (x - pad.centerX) / pad.innerRx;
+    const padDz = (z - pad.centerZ) / pad.innerRz;
+    const padDist = Math.hypot(padDx, padDz);
+    const padOuter = 1 + pad.blendWidth / Math.min(pad.innerRx, pad.innerRz);
+    if (padDist < padOuter) {
+      const padWeight = 1 - smoothstep(1.0, padOuter, padDist);
+      h += (this.homesteadBaseY - h) * padWeight;
+    }
     return clamp(h, -9.5, 48.5);
+  }
+
+  /**
+   * Lowest terrain height across a building footprint (centre + four corners).
+   * Builders extend their stone skirt down from this value, which makes
+   * floating foundations mathematically impossible on sloping ground.
+   */
+  getFootprintMinHeight(x: number, z: number, halfW: number, halfD: number): number {
+    let min = this.getHeight(x, z);
+    const corners: [number, number][] = [
+      [x - halfW, z - halfD],
+      [x + halfW, z - halfD],
+      [x - halfW, z + halfD],
+      [x + halfW, z + halfD],
+    ];
+    for (const [cx, cz] of corners) {
+      const h = this.getHeight(cx, cz);
+      if (h < min) min = h;
+    }
+    return min;
   }
 
   getNormal(x: number, z: number, out = { x: 0, y: 1, z: 0 }): { x: number; y: number; z: number } {

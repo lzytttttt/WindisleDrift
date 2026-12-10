@@ -39,9 +39,16 @@ import {
   type FishingSaveData,
 } from '../config/v08Config';
 import type { NPCId } from '../npc/NPCTypes';
+import {
+  FINALE_UNLOCK_STAMPS,
+  ONBOARDING_STEP_IDS,
+  SAVE_VERSION_V10,
+  isOnboardingStepId,
+  type OnboardingStepId,
+} from '../config/v10Config';
 
 /**
- * v0.9 local persistence. v0.2 ~ v0.8 keys are migrated automatically and kept
+ * v1.0 local persistence. v0.2 ~ v0.9 keys are migrated automatically and kept
  * in place so an older build can still be opened without losing the journey.
  */
 export interface SaveDataV06 {
@@ -143,6 +150,30 @@ export interface SaveDataV09
   market: MarketSaveData;
 }
 
+export interface OnboardingSaveData {
+  completed: boolean;
+  skipped: boolean;
+  stepsDone: OnboardingStepId[];
+  rewardClaimed: boolean;
+}
+
+export interface FinaleSaveData {
+  unlocked: boolean;
+  watchedCount: number;
+}
+
+export interface SaveDataV10 extends Omit<SaveDataV09, 'version'> {
+  version: 10;
+  onboarding: OnboardingSaveData;
+  finale: FinaleSaveData;
+}
+
+export interface SaveImportResult {
+  ok: boolean;
+  message: string;
+  data?: SaveDataV10;
+}
+
 interface LegacySave {
   version?: number;
   activatedBeacons?: unknown;
@@ -173,9 +204,12 @@ interface LegacySave {
   homestead?: unknown;
   bottleQuests?: unknown;
   market?: unknown;
+  onboarding?: unknown;
+  finale?: unknown;
 }
 
-const STORAGE_KEY = 'windisle_drift_save_v09';
+const STORAGE_KEY = 'windisle_drift_save_v10';
+const LEGACY_V09_KEY = 'windisle_drift_save_v09';
 const LEGACY_V08_KEY = 'windisle_drift_save_v08';
 const LEGACY_V07_KEY = 'windisle_drift_save_v07';
 const LEGACY_V06_KEY = 'windisle_drift_save_v06';
@@ -201,11 +235,19 @@ function clamp01(value: number, fallback: number): number {
     : fallback;
 }
 
+/**
+ * v1.0 first-boot quality auto-detection. Headless Node always falls back to
+ * medium so SaveManager construction stays deterministic in Vitest.
+ */
 function defaultQuality(): QualityLevel {
-  if (typeof window === 'undefined') return 'high';
-  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  if (!coarse) return 'high';
-  return Math.min(window.innerWidth, window.innerHeight) < 820 ? 'low' : 'medium';
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'medium';
+  const coarse =
+    (window.matchMedia?.('(pointer: coarse)').matches ?? false) ||
+    (navigator.maxTouchPoints ?? 0) > 1;
+  const cores = navigator.hardwareConcurrency ?? 4;
+  if (coarse || cores <= 4) return 'low';
+  if (cores >= 8) return 'high';
+  return 'medium';
 }
 
 function emptyNumberMap(): Record<string, number> {
@@ -287,9 +329,25 @@ export function defaultMarketData(): MarketSaveData {
   return { day: 0, orders: [] };
 }
 
-export function defaultSaveData(): SaveDataV09 {
+export function defaultOnboardingData(
+  completed = false,
+  rewardClaimed = false,
+): OnboardingSaveData {
   return {
-    version: 9,
+    completed,
+    skipped: false,
+    stepsDone: [],
+    rewardClaimed,
+  };
+}
+
+export function defaultFinaleData(): FinaleSaveData {
+  return { unlocked: false, watchedCount: 0 };
+}
+
+export function defaultSaveData(): SaveDataV10 {
+  return {
+    version: SAVE_VERSION_V10,
     activatedBeacons: [],
     collectedShards: [],
     completedDeliveries: [],
@@ -318,6 +376,8 @@ export function defaultSaveData(): SaveDataV09 {
     homestead: defaultHomesteadData(),
     bottleQuests: defaultBottleQuestData(),
     market: defaultMarketData(),
+    onboarding: defaultOnboardingData(),
+    finale: defaultFinaleData(),
   };
 }
 
@@ -703,13 +763,122 @@ function sanitizeMarket(raw: unknown): MarketSaveData {
   return { day, orders };
 }
 
+function sanitizeOnboarding(
+  raw: unknown,
+  isReturningPlayer: boolean,
+  hasStoredBlock: boolean,
+  legacy: boolean,
+): OnboardingSaveData {
+  if (legacy) {
+    // Old v02~v09 saves never force a returning traveller through the new tour.
+    return defaultOnboardingData(isReturningPlayer, isReturningPlayer);
+  }
+  if (!hasStoredBlock || !isRecord(raw)) return defaultOnboardingData();
+  const stepsDone: OnboardingStepId[] = [];
+  if (Array.isArray(raw.stepsDone)) {
+    for (const value of raw.stepsDone) {
+      if (typeof value === 'string' && isOnboardingStepId(value) && !stepsDone.includes(value)) {
+        stepsDone.push(value);
+      }
+    }
+  }
+  const completed =
+    raw.completed === true || ONBOARDING_STEP_IDS.every((id) => stepsDone.includes(id));
+  return {
+    completed,
+    skipped: raw.skipped === true,
+    stepsDone,
+    rewardClaimed: raw.rewardClaimed === true,
+  };
+}
+
+function sanitizeFinale(raw: unknown, stamps: string[]): FinaleSaveData {
+  const base = defaultFinaleData();
+  if (isRecord(raw)) {
+    base.watchedCount =
+      typeof raw.watchedCount === 'number' && Number.isFinite(raw.watchedCount)
+        ? Math.max(0, Math.floor(raw.watchedCount))
+        : 0;
+    base.unlocked = raw.unlocked === true;
+  }
+  if (stamps.length >= FINALE_UNLOCK_STAMPS) base.unlocked = true;
+  return base;
+}
+
+/**
+ * Structural guard for imported JSON. It rejects wrong versions, negative
+ * currency and malformed arrays *before* any in-memory data is touched.
+ */
+export function validateImportedSaveShape(parsed: unknown): string | null {
+  if (!isRecord(parsed)) return '存档必须是一个 JSON 对象';
+  const version = parsed.version;
+  if (
+    typeof version !== 'number' ||
+    !Number.isInteger(version) ||
+    version < 2 ||
+    version > SAVE_VERSION_V10
+  ) {
+    return '无法识别的存档版本';
+  }
+  if (parsed.farm !== undefined) {
+    if (!isRecord(parsed.farm)) return '农场存档结构损坏';
+    if (parsed.farm.coins !== undefined) {
+      const coins = parsed.farm.coins;
+      if (typeof coins !== 'number' || !Number.isFinite(coins) || coins < 0) {
+        return '金币数值非法';
+      }
+    }
+    if (parsed.farm.day !== undefined) {
+      const day = parsed.farm.day;
+      if (typeof day !== 'number' || !Number.isFinite(day) || day < 1) {
+        return '游玩天数非法';
+      }
+    }
+    if (parsed.farm.plots !== undefined && !Array.isArray(parsed.farm.plots)) {
+      return '农田地块结构损坏';
+    }
+  }
+  if (parsed.fishing !== undefined) {
+    if (!isRecord(parsed.fishing)) return '渔获存档结构损坏';
+    const total = parsed.fishing.totalCaught;
+    if (total !== undefined && (typeof total !== 'number' || !Number.isFinite(total) || total < 0)) {
+      return '渔获总数非法';
+    }
+    if (parsed.fishing.caughtSpecies !== undefined && !Array.isArray(parsed.fishing.caughtSpecies)) {
+      return '鱼类图鉴结构损坏';
+    }
+    if (parsed.fishing.readBottles !== undefined && !Array.isArray(parsed.fishing.readBottles)) {
+      return '漂流瓶记录结构损坏';
+    }
+  }
+  if (parsed.decor !== undefined) {
+    if (!isRecord(parsed.decor)) return '庭院摆件存档结构损坏';
+    if (parsed.decor.placedSlots !== undefined && !Array.isArray(parsed.decor.placedSlots)) {
+      return '摆件槽位结构损坏';
+    }
+  }
+  if (parsed.bottleQuests !== undefined) {
+    if (!isRecord(parsed.bottleQuests)) return '漂流瓶任务结构损坏';
+    if (parsed.bottleQuests.stamps !== undefined && !Array.isArray(parsed.bottleQuests.stamps)) {
+      return '纪念邮票结构损坏';
+    }
+  }
+  if (parsed.onboarding !== undefined && !isRecord(parsed.onboarding)) {
+    return '新手引导结构损坏';
+  }
+  if (parsed.finale !== undefined && !isRecord(parsed.finale)) {
+    return '终章巡礼结构损坏';
+  }
+  return null;
+}
+
 /**
  * Throttled localStorage writer + in-memory progress contract. Every gameplay
  * system writes through this class so a refresh always restores a consistent
- * snapshot. v0.2 ~ v0.7 data is migrated losslessly into v0.8.
+ * snapshot. v0.2 ~ v0.9 data is migrated losslessly into v1.0.
  */
 export class SaveManager {
-  readonly data: SaveDataV09;
+  readonly data: SaveDataV10;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
 
@@ -723,11 +892,32 @@ export class SaveManager {
     }
   }
 
-  private normalize(parsed: LegacySave, base: SaveDataV09): SaveDataV09 {
+  /** Pure-ish migration used by the JSON importer and unit tests. */
+  static migrateImportedSave(parsed: unknown): SaveDataV10 | null {
+    if (!isRecord(parsed)) return null;
+    const probe = Object.create(SaveManager.prototype) as SaveManager;
+    const base = defaultSaveData();
+    try {
+      const legacy = parsed as LegacySave;
+      return probe.applySettings(legacy, probe.normalize(legacy, base), base);
+    } catch {
+      return null;
+    }
+  }
+
+  private normalize(parsed: LegacySave, base: SaveDataV10): SaveDataV10 {
     const fishing = sanitizeFishing(parsed.fishing);
+    const farm = sanitizeFarm(parsed.farm);
+    const isReturningPlayer =
+      (farm.day ?? 1) > 1 ||
+      (fishing.totalCaught ?? 0) > 0 ||
+      farm.plots.some((plot) => plot.cropId !== null) ||
+      (isRecord(parsed.farm) && Array.isArray(parsed.farm.plots) && parsed.farm.plots.length > 0);
+    const legacy = (parsed.version ?? 0) < SAVE_VERSION_V10;
+    const bottleQuests = sanitizeBottleQuests(parsed.bottleQuests, fishing);
     return {
       ...base,
-      version: 9,
+      version: SAVE_VERSION_V10,
       activatedBeacons: unique(
         Array.isArray(parsed.activatedBeacons) ? parsed.activatedBeacons.map(String) : [],
       ),
@@ -771,22 +961,29 @@ export class SaveManager {
           (id) => KNOWN_NPC_IDS.has(id),
         ),
       ),
-      farm: sanitizeFarm(parsed.farm),
+      farm,
       fishing,
       decor: sanitizeDecor(parsed.decor),
       cooking: sanitizeCooking(parsed.cooking),
       buff: sanitizeBuff(parsed.buff),
       homestead: sanitizeHomestead(parsed.homestead),
-      bottleQuests: sanitizeBottleQuests(parsed.bottleQuests, fishing),
+      bottleQuests,
       market: sanitizeMarket(parsed.market),
+      onboarding: sanitizeOnboarding(
+        parsed.onboarding,
+        isReturningPlayer,
+        isRecord(parsed.onboarding),
+        legacy,
+      ),
+      finale: sanitizeFinale(parsed.finale, bottleQuests.stamps),
     };
   }
 
   private applySettings(
     parsed: LegacySave,
-    target: SaveDataV09,
-    base: SaveDataV09,
-  ): SaveDataV09 {
+    target: SaveDataV10,
+    base: SaveDataV10,
+  ): SaveDataV10 {
     target.quality =
       parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
         ? parsed.quality
@@ -808,10 +1005,10 @@ export class SaveManager {
     }
   }
 
-  private read(): SaveDataV09 {
+  private read(): SaveDataV10 {
     const base = defaultSaveData();
     const current = this.readJson(STORAGE_KEY);
-    if (isRecord(current) && current.version === 9) {
+    if (isRecord(current) && current.version === SAVE_VERSION_V10) {
       try {
         const normalized = this.applySettings(
           current as LegacySave,
@@ -822,11 +1019,12 @@ export class SaveManager {
         this.persist(normalized);
         return normalized;
       } catch (error) {
-        console.warn('[Windisle Drift] v0.9 save is malformed, checking legacy keys', error);
+        console.warn('[Windisle Drift] v1.0 save is malformed, checking legacy keys', error);
       }
     }
 
     const legacyKeys: { key: string; version: number; label: string }[] = [
+      { key: LEGACY_V09_KEY, version: 9, label: 'v0.9' },
       { key: LEGACY_V08_KEY, version: 8, label: 'v0.8' },
       { key: LEGACY_V07_KEY, version: 7, label: 'v0.7' },
       { key: LEGACY_V06_KEY, version: 6, label: 'v0.6' },
@@ -846,7 +1044,7 @@ export class SaveManager {
         );
         this.persist(migrated);
         console.info(
-          `[Windisle Drift] ${entry.label} save migrated to v0.9 (cooking + buffs + bottle quests added)`,
+          `[Windisle Drift] ${entry.label} save migrated to v1.0 (onboarding + finale added)`,
         );
         return migrated;
       } catch (error) {
@@ -856,7 +1054,7 @@ export class SaveManager {
     return base;
   }
 
-  private persist(data: SaveDataV09): void {
+  private persist(data: SaveDataV10): void {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -884,6 +1082,34 @@ export class SaveManager {
     }
     this.dirty = false;
     this.persist(this.data);
+  }
+
+  /** Pretty JSON backup, safe to write to a downloaded .json file. */
+  exportSaveJson(): string {
+    return JSON.stringify(this.data, null, 2);
+  }
+
+  /**
+   * Validate + migrate an external JSON backup. Nothing in memory is mutated
+   * until parsing and structural validation have both succeeded.
+   */
+  importSaveJson(rawText: string): SaveImportResult {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText) as unknown;
+    } catch {
+      return { ok: false, message: '存档 JSON 解析失败 · 当前进度未改变' };
+    }
+    const invalid = validateImportedSaveShape(parsed);
+    if (invalid) return { ok: false, message: `${invalid} · 当前进度未改变` };
+    const migrated = SaveManager.migrateImportedSave(parsed);
+    if (!migrated) {
+      return { ok: false, message: '存档迁移失败 · 当前进度未改变' };
+    }
+    Object.assign(this.data, migrated);
+    this.dirty = true;
+    this.flush();
+    return { ok: true, message: '存档已恢复 · 风屿继续向前', data: migrated };
   }
 
   get hasProgress(): boolean {
@@ -1049,6 +1275,55 @@ export class SaveManager {
     this.schedule();
   }
 
+  // ---- v1.0 onboarding + finale -----------------------------------------
+
+  isOnboardingStepDone(id: OnboardingStepId): boolean {
+    return this.data.onboarding.stepsDone.includes(id);
+  }
+
+  markOnboardingStep(id: OnboardingStepId): boolean {
+    if (this.data.onboarding.completed) return false;
+    if (this.data.onboarding.stepsDone.includes(id)) return false;
+    this.data.onboarding.stepsDone = [...this.data.onboarding.stepsDone, id];
+    if (ONBOARDING_STEP_IDS.every((step) => this.data.onboarding.stepsDone.includes(step))) {
+      this.data.onboarding.completed = true;
+    }
+    this.schedule();
+    return true;
+  }
+
+  skipOnboarding(): void {
+    if (this.data.onboarding.completed) return;
+    this.data.onboarding.skipped = true;
+    this.data.onboarding.completed = true;
+    this.schedule();
+  }
+
+  claimOnboardingReward(): boolean {
+    if (this.data.onboarding.rewardClaimed) return false;
+    if (this.data.onboarding.stepsDone.length < ONBOARDING_STEP_IDS.length) return false;
+    this.data.onboarding.rewardClaimed = true;
+    this.data.onboarding.completed = true;
+    this.schedule();
+    return true;
+  }
+
+  syncFinaleUnlock(): void {
+    if (
+      this.data.bottleQuests.stamps.length >= FINALE_UNLOCK_STAMPS &&
+      !this.data.finale.unlocked
+    ) {
+      this.data.finale.unlocked = true;
+      this.schedule();
+    }
+  }
+
+  recordFinaleWatched(): void {
+    this.data.finale.watchedCount += 1;
+    this.data.finale.unlocked = true;
+    this.schedule();
+  }
+
   /** Title-screen "start over": clear journey progress, keep quality/audio. */
   resetJourney(): void {
     const quality = this.data.quality;
@@ -1076,6 +1351,7 @@ export class SaveManager {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_V09_KEY);
       localStorage.removeItem(LEGACY_V08_KEY);
       localStorage.removeItem(LEGACY_V07_KEY);
       localStorage.removeItem(LEGACY_V06_KEY);

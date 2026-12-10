@@ -1,5 +1,6 @@
 import type { QualityLevel, TimeOfDay, WeatherType } from '../core/types';
 import type { JournalSettingsAdapter } from '../ui/TravelJournalUI';
+import { saveFileName } from '../gameplay/SavePortability';
 import type { AppContext } from './AppContext';
 import type { WorldCoordinator } from './WorldCoordinator';
 
@@ -8,6 +9,8 @@ export interface JournalSettingsHooks {
   toggleMusic: (enabled: boolean) => void;
   applyPaperGrain: (value: number) => void;
   startCelebration: () => void;
+  startFinale: () => boolean;
+  isFinaleUnlocked: () => boolean;
 }
 
 /** Builds the G-key settings adapter without bloating UICoordinator. */
@@ -51,5 +54,15 @@ export function createJournalSettings(
       hooks.applyPaperGrain(value);
     },
     onReplayCelebration: () => hooks.startCelebration(),
+    isFinaleUnlocked: () => hooks.isFinaleUnlocked(),
+    onStartFinale: () => {
+      hooks.startFinale();
+    },
+    exportSave: () => ({
+      fileName: saveFileName(),
+      text: ctx.save.exportSaveJson(),
+    }),
+    importSaveText: (rawText) => ctx.save.importSaveJson(rawText),
+    resetSave: () => ctx.save.resetJourney(),
   };
 }

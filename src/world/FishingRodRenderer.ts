@@ -4,6 +4,7 @@ import type { VehicleState } from '../core/types';
 import type { WaterSampler } from './WaterSampler';
 import type { FishingSystem } from '../gameplay/FishingSystem';
 import type { FishShadowTier } from '../config/v09Config';
+import { disposeObject3D } from '../utils/disposeObject3D';
 
 const ROD_LENGTH = 1.9;
 const SHADOW_COLOR = 0x0d2b3e;
@@ -92,6 +93,7 @@ export class FishingRodRenderer {
   private up = new THREE.Vector3(0, 1, 0);
   private quat = new THREE.Quaternion();
   private tmpColor = new THREE.Color();
+  private disposed = false;
 
   constructor(scene: THREE.Scene, water: WaterSampler, events: EventBus) {
     this.water = water;
@@ -406,5 +408,13 @@ export class FishingRodRenderer {
     this.fish.rotation.y = Math.atan2(this.fishTo.x - this.fishFrom.x, this.fishTo.z - this.fishFrom.z);
     this.fish.visible = true;
     void dt;
+  }
+
+  /** Release rod, line, bobber, ripples, fish and all underwater silhouettes. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    disposeObject3D(this.group);
+    this.group.removeFromParent();
   }
 }

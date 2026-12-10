@@ -9,6 +9,7 @@ import {
 } from '../config/v07FarmConfig';
 import { clamp, damp } from '../core/utils';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
+import { disposeObject3D } from '../utils/disposeObject3D';
 import type { LoadedArtTextures } from '../utils/TextureLibrary';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { TerrainSampler } from '../world/TerrainSampler';
@@ -115,8 +116,10 @@ export class FarmBuilder {
   private stoneMat: THREE.MeshToonMaterial;
   private vertexMat: THREE.MeshToonMaterial;
   private signMesh!: THREE.Mesh;
-  private restSign!: THREE.Mesh;
+  private restSignSwing!: THREE.Group;
   private binLid!: THREE.Group;
+  private pathStones: THREE.InstancedMesh | null = null;
+  private pathStoneMat: THREE.MeshToonMaterial | null = null;
   private binLidTimer = 0;
   private scarecrowGroup!: THREE.Group;
   private artisanGroup!: THREE.Group;
@@ -135,6 +138,7 @@ export class FarmBuilder {
   private lastRevision = -1;
   private plotGroundY: number[] = [];
   private lowDetail = false;
+  private disposed = false;
 
   constructor(
     scene: THREE.Scene,
@@ -168,6 +172,7 @@ export class FarmBuilder {
     }
 
     this.buildStatic();
+    this.buildStonePath();
     this.buildUpgrades();
     this.buildWater();
     scene.add(this.group);
@@ -183,7 +188,33 @@ export class FarmBuilder {
     const wood = new ColoredMeshBuilder();
     const stone = new ColoredMeshBuilder();
 
-    // long painted fence, with a 3.6 m opening at the west gate.
+    // Long painted fence, with a 3.6 m opening at the west gate. Every rail is
+    // sampled at both endpoints and pitched to the true terrain slope, so a
+    // horizontal beam can never float or dive into the plateau.
+    const addRail = (
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      yOffset: number,
+    ): void => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const dy = this.terrain.getHeight(x1, z1) - this.terrain.getHeight(x0, z0);
+      const horiz = Math.hypot(dx, dz);
+      if (horiz < 0.001) return;
+      const len = Math.hypot(horiz, dy);
+      const yaw = Math.atan2(dx, dz);
+      const pitch = -Math.atan2(dy, horiz);
+      const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+      const matrix = new THREE.Matrix4().compose(
+        new THREE.Vector3((x0 + x1) * 0.5, (this.terrain.getHeight(x0, z0) + this.terrain.getHeight(x1, z1)) * 0.5 + yOffset, (z0 + z1) * 0.5),
+        quat,
+        new THREE.Vector3(1, 1, 1),
+      );
+      wood.addMatrix(new THREE.BoxGeometry(0.075, 0.09, len), 0xd8bd9b, matrix);
+    };
+
     const fenceSide = (
       x0: number,
       z0: number,
@@ -193,8 +224,6 @@ export class FarmBuilder {
     ): void => {
       const length = Math.hypot(x1 - x0, z1 - z0);
       const count = Math.max(2, Math.round(length / 2.1));
-      const axisX = (x1 - x0) / length;
-      const axisZ = (z1 - z0) / length;
       for (let i = 0; i <= count; i++) {
         const t = i / count;
         const x = x0 + (x1 - x0) * t;
@@ -204,39 +233,23 @@ export class FarmBuilder {
         wood.add(new THREE.CylinderGeometry(0.075, 0.09, 1.05, 6), 0xe8d4b6, x, ground + 0.52, z, 0, 0, 0);
         wood.add(new THREE.SphereGeometry(0.09, 6, 4), 0xc79c70, x, ground + 1.07, z);
       }
+      const spans: [number, number][] = [];
       if (gapCenter === null) {
-        const groundA = this.terrain.getHeight(x0, z0);
-        const groundB = this.terrain.getHeight(x1, z1);
-        const y = (groundA + groundB) * 0.5;
-        const yaw = Math.atan2(axisX, axisZ);
-        for (const offset of [0.38, 0.78]) {
-          wood.add(
-            new THREE.BoxGeometry(0.075, 0.09, length),
-            0xd8bd9b,
-            (x0 + x1) * 0.5,
-            y + offset,
-            (z0 + z1) * 0.5,
-            0,
-            yaw,
-            0,
-          );
-        }
+        spans.push([0, 1]);
       } else {
-        // two short rails flanking the gate
-        const groundA = this.terrain.getHeight(x0, z0);
-        const y = groundA;
-        const yaw = Math.atan2(axisX, axisZ);
-        for (const [t0, t1] of [
+        spans.push(
           [0, (gapCenter - 1.9 - z0) / (z1 - z0)],
           [(gapCenter + 1.9 - z0) / (z1 - z0), 1],
-        ]) {
-          if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) continue;
-          const mx = x0 + (x1 - x0) * ((t0 + t1) * 0.5);
-          const mz = z0 + (z1 - z0) * ((t0 + t1) * 0.5);
-          const len = length * (t1 - t0);
-          for (const offset of [0.38, 0.78]) {
-            wood.add(new THREE.BoxGeometry(0.075, 0.09, len), 0xd8bd9b, mx, y + offset, mz, 0, yaw, 0);
-          }
+        );
+      }
+      for (const [t0, t1] of spans) {
+        if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) continue;
+        const sx0 = x0 + (x1 - x0) * t0;
+        const sz0 = z0 + (z1 - z0) * t0;
+        const sx1 = x0 + (x1 - x0) * t1;
+        const sz1 = z0 + (z1 - z0) * t1;
+        for (const offset of [0.38, 0.78]) {
+          addRail(sx0, sz0, sx1, sz1, offset);
         }
       }
     };
@@ -319,12 +332,34 @@ export class FarmBuilder {
     this.signMesh.rotation.y = -Math.PI / 2;
     this.signMesh.frustumCulled = false;
 
-    // rest sign at the red cottage door
+    // Rest sign at the cottage path entrance. The pole, beam and hanging board
+    // share one rotated parent; only the board swings on a local X pivot, so it
+    // can never cut through the beam.
     const rest = FARM_LAYOUT.restSign;
     const restGround = this.terrain.getHeight(rest.x, rest.z);
-    wood.add(new THREE.CylinderGeometry(0.065, 0.075, 1.65, 6), 0xd9b98f, rest.x, restGround + 0.82, rest.z);
-    wood.add(new THREE.BoxGeometry(0.1, 0.1, 0.98), 0xd9b98f, rest.x, restGround + 1.42, rest.z);
-    this.restSign = new THREE.Mesh(
+    const restGroup = new THREE.Group();
+    restGroup.position.set(rest.x, restGround, rest.z);
+    restGroup.rotation.y = Math.PI / 2 - 0.45;
+    const restWoodMat = new THREE.MeshToonMaterial({ color: 0xd9b98f, gradientMap: this.gradient });
+    const restPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.075, 1.65, 6),
+      restWoodMat,
+    );
+    restPole.position.set(0, 0.82, 0);
+    const restBeam = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.1, 0.1), restWoodMat);
+    restBeam.position.set(0, 1.42, 0);
+    restGroup.add(restPole, restBeam);
+    this.restSignSwing = new THREE.Group();
+    this.restSignSwing.position.set(0, 1.42, 0);
+    for (const side of [-0.38, 0.38]) {
+      const cord = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.01, 0.01, 0.07, 4),
+        restWoodMat,
+      );
+      cord.position.set(side, -0.035, 0.06);
+      this.restSignSwing.add(cord);
+    }
+    const restBoard = new THREE.Mesh(
       new THREE.PlaneGeometry(1.35, 0.64),
       new THREE.MeshBasicMaterial({
         map: makeSignTexture(['睡到清晨'], '#8a6fa8', '🌙 F · 守火待旦'),
@@ -333,10 +368,15 @@ export class FarmBuilder {
         toneMapped: true,
       }),
     );
-    this.restSign.position.set(rest.x + 0.06, restGround + 1.33, rest.z);
-    this.restSign.rotation.y = Math.PI / 2 - 0.45;
-    this.restSign.frustumCulled = false;
-    this.group.add(this.restSign);
+    restBoard.position.set(0, -0.09, 0.06);
+    restBoard.frustumCulled = false;
+    restBoard.userData.sharedResource = false;
+    this.restSignSwing.add(restBoard);
+    restGroup.add(this.restSignSwing);
+    restGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.frustumCulled = false;
+    });
+    this.group.add(restGroup);
 
     // well: painted stone ring, little shingle roof and a hanging bucket
     const well = FARM_LAYOUT.well;
@@ -354,24 +394,57 @@ export class FarmBuilder {
       );
     }
     wood.add(new THREE.BoxGeometry(2.05, 0.12, 0.12), 0xd2ad82, well.x, wellGround + 2.15, well.z);
+    // Ghibli gabled shingle roof: two pitched boards meeting at a capped ridge,
+    // 0.53 m above the crossbeam. The old vertical cylinder disc is gone.
     wood.add(
-      new THREE.CylinderGeometry(0.62, 0.68, 0.12, 8),
+      new THREE.BoxGeometry(1.55, 0.09, 0.88),
       0xb85a4a,
       well.x,
-      wellGround + 2.45,
-      well.z,
-      Math.PI / 2,
+      wellGround + 2.48,
+      well.z - 0.36,
+      -0.52,
       0,
       0,
     );
+    wood.add(
+      new THREE.BoxGeometry(1.55, 0.09, 0.88),
+      0xb85a4a,
+      well.x,
+      wellGround + 2.48,
+      well.z + 0.36,
+      0.52,
+      0,
+      0,
+    );
+    wood.add(new THREE.BoxGeometry(1.62, 0.11, 0.16), 0x8f3f34, well.x, wellGround + 2.69, well.z);
+    for (const side of [-1, 1]) {
+      wood.add(
+        new THREE.BoxGeometry(0.09, 0.42, 0.72),
+        0xd2ad82,
+        well.x + side * 0.66,
+        wellGround + 2.33,
+        well.z,
+      );
+    }
     wood.add(new THREE.CylinderGeometry(0.18, 0.22, 0.2, 7), 0xb98957, well.x, wellGround + 1.48, well.z);
     wood.add(new THREE.CylinderGeometry(0.016, 0.016, 0.66, 4), 0x8b6a49, well.x, wellGround + 1.8, well.z);
 
-    // shipping bin with a hinged lid
+    // Shipping bin: four feet touch the ground, one dynamic lid only (the old
+    // static lid was removed so there is no Z-fighting duplicate).
     const bin = FARM_LAYOUT.shippingBin;
     const binGround = this.terrain.getHeight(bin.x, bin.z);
+    for (const dx of [-0.68, 0.68]) {
+      for (const dz of [-0.46, 0.46]) {
+        wood.add(
+          new THREE.BoxGeometry(0.14, 0.12, 0.14),
+          0x8b6a49,
+          bin.x + dx,
+          binGround + 0.06,
+          bin.z + dz,
+        );
+      }
+    }
     wood.add(new THREE.BoxGeometry(1.6, 0.95, 1.15), 0xd9b98f, bin.x, binGround + 0.55, bin.z);
-    wood.add(new THREE.BoxGeometry(1.75, 0.12, 1.28), 0xc09a6e, bin.x, binGround + 1.05, bin.z, 0.08, 0, 0);
     wood.add(new THREE.BoxGeometry(1.2, 0.38, 0.08), 0x8b6a49, bin.x, binGround + 0.55, bin.z + 0.61);
     wood.add(new THREE.SphereGeometry(0.055, 6, 4), 0xffd15c, bin.x, binGround + 0.67, bin.z + 0.63);
     this.binLid = new THREE.Group();
@@ -379,12 +452,12 @@ export class FarmBuilder {
     lidMaterial.vertexColors = false;
     lidMaterial.color.setHex(0xe8d4b6);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.11, 1.2), lidMaterial);
-    lid.position.set(0, 0.05, 0.55);
+    lid.position.set(0, 0.055, 0.56);
     lid.castShadow = false;
     this.binLid.add(lid);
-    this.binLid.position.set(bin.x, binGround + 1.12, bin.z - 0.55);
+    this.binLid.position.set(bin.x, binGround + 1.03, bin.z - 0.56);
     this.group.add(this.binLid);
-    this.group.add(this.signMesh, this.restSign);
+    this.group.add(this.signMesh);
 
     const woodMesh = wood.build(this.woodMat);
     if (woodMesh) {
@@ -419,6 +492,76 @@ export class FarmBuilder {
     this.physics.addObstacle(bin.x, bin.z, 0.95);
     this.physics.addObstacle(farmSign.x, farmSign.z, 0.4);
     this.physics.addObstacle(rest.x, rest.z, 0.35);
+  }
+
+  /**
+   * One InstancedMesh draws the Y-shaped pebble path: cottage → workshop →
+   * gate, plus branches to the well and shipping bin. 28 slightly irregular
+   * slabs make the whole golden triangle readable in a single draw call.
+   */
+  private buildStonePath(): void {
+    const lines: [number, number][][] = [
+      [
+        [19.2, -0.15],
+        [18.2, 1.6],
+        [19.0, 3.4],
+        [19.6, 6.6],
+        [20.7, 8.4],
+        [22.45, 10.0],
+      ],
+      [
+        [22.45, 10.0],
+        [22.35, 8.7],
+        [22.05, 7.1],
+        [22.2, 5.2],
+      ],
+      [
+        [22.45, 10.0],
+        [22.35, 11.4],
+        [22.2, 12.6],
+        [22.2, 13.8],
+      ],
+    ];
+    const perLine = [13, 7, 8];
+    const total = perLine.reduce((sum, n) => sum + n, 0);
+    const geo = new THREE.CylinderGeometry(0.42, 0.46, 0.06, 7);
+    this.pathStoneMat = new THREE.MeshToonMaterial({
+      color: 0xd8d4c8,
+      map: this.stoneMat.map,
+      gradientMap: this.gradient,
+    });
+    this.pathStones = new THREE.InstancedMesh(geo, this.pathStoneMat, total);
+    this.pathStones.name = 'HomesteadPebblePath';
+    this.pathStones.receiveShadow = true;
+    this.pathStones.frustumCulled = false;
+    this.pathStones.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    const matrix = new THREE.Matrix4();
+    const quat = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    const pos = new THREE.Vector3();
+    let instance = 0;
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      const points = lines[lineIndex].map(([x, z]) => new THREE.Vector3(x, 0, z));
+      const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.35);
+      const count = perLine[lineIndex];
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
+        const point = curve.getPoint(t);
+        const side = (i % 2 === 0 ? 1 : -1) * 0.12;
+        const x = point.x + side * Math.cos(t * Math.PI * 2.3);
+        const z = point.z + side * Math.sin(t * Math.PI * 2.3);
+        const y = this.terrain.getHeight(x, z) + 0.015;
+        pos.set(x, y, z);
+        quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t * 6.2 + lineIndex);
+        const s = 0.88 + (i % 3) * 0.08;
+        scale.set(s, 1, s);
+        matrix.compose(pos, quat, scale);
+        this.pathStones.setMatrixAt(instance, matrix);
+        instance++;
+      }
+    }
+    this.pathStones.instanceMatrix.needsUpdate = true;
+    this.group.add(this.pathStones);
   }
 
   private buildUpgrades(): void {
@@ -669,11 +812,11 @@ export class FarmBuilder {
         0.62 + 0.28 * Math.abs(Math.sin(time * 1.3)) + atm.lampStrength * 0.1;
     }
     this.signMesh.rotation.z = Math.sin(time * 1.1) * 0.008;
-    this.restSign.rotation.z = -0.45 + Math.sin(time * 0.9 + 1.1) * 0.01;
+    this.restSignSwing.rotation.x = Math.sin(time * 0.9 + 1.1) * 0.03;
     if (this.binLidTimer > 0) {
       this.binLidTimer = Math.max(0, this.binLidTimer - dt);
       const open = this.binLidTimer > 0.65 ? 1 : clamp(this.binLidTimer / 0.65, 0, 1);
-      this.binLid.rotation.x = damp(this.binLid.rotation.x, -open * 0.9, 12, dt);
+      this.binLid.rotation.x = damp(this.binLid.rotation.x, -open * 0.95, 12, dt);
     } else {
       this.binLid.rotation.x = damp(this.binLid.rotation.x, 0, 8, dt);
     }
@@ -726,5 +869,16 @@ export class FarmBuilder {
     (geom.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (geom.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true;
     (geom.getAttribute('aSize') as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  /** Release merged wood/stone meshes, sign canvases, particles and materials. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.sprinklers.length = 0;
+    this.waterParticles.length = 0;
+    disposeObject3D(this.group);
+    this.gradient.dispose();
+    this.group.removeFromParent();
   }
 }

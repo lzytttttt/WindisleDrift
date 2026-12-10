@@ -7,6 +7,7 @@ import type { TerrainSampler } from './TerrainSampler';
 import type { WaterSampler } from './WaterSampler';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
+import { disposeObject3D } from '../utils/disposeObject3D';
 
 type MaterialKey =
   | 'wood'
@@ -58,6 +59,7 @@ export class LandmarksBuilder {
   private glowGeos: THREE.BufferGeometry[] = [];
   private windowGeos: THREE.BufferGeometry[] = [];
   private shadowGeos: THREE.BufferGeometry[] = [];
+  private disposed = false;
 
   constructor(
     scene: THREE.Scene,
@@ -293,7 +295,12 @@ export class LandmarksBuilder {
   private buildStation(): void {
     const { x, z } = LANDMARKS.station;
     const y = this.terrain.getHeight(x, z);
-    this.box('stone', 7.4, 0.5, 5.0, x, y - 0.05, z);
+    // Extend the stone plinth down to the lowest footprint corner so the
+    // station never floats over the downhill side of its clearing.
+    const minH = this.terrain.getFootprintMinHeight(x, z, 3.7, 2.5);
+    const baseTop = y + 0.2;
+    const baseBottom = minH - 0.4;
+    this.box('stone', 7.4, baseTop - baseBottom, 5.0, x, (baseTop + baseBottom) * 0.5, z);
     this.box('plank', 7.0, 0.22, 4.6, x, y + 0.25, z);
     // canopy posts
     for (const px of [-3.0, 3.0]) {
@@ -337,13 +344,20 @@ export class LandmarksBuilder {
     // little timetable board
     this.box('woodDark', 0.08, 1.25, 0.9, x - 1.2, y + 1.3, z + 2.0);
     this.box('cream', 0.03, 0.8, 0.6, x - 1.16, y + 1.45, z + 2.0);
-    this.shadow(x, y, z, 4.6);
+    // Outside the 7.4 x 5.0 plinth the contact shadow remains visible instead
+    // of being swallowed by the stone base.
+    this.shadow(x, y, z, 5.4);
   }
 
   private buildCottage(): void {
     const { x, z } = LANDMARKS.cottage;
     const y = this.terrain.getHeight(x, z);
-    this.box('stone', 5.2, 0.55, 4.2, x, y + 0.1, z);
+    // Double insurance: the plateau is level, and the stone skirt still extends
+    // 0.65 m below the lowest footprint corner.
+    const minH = this.terrain.getFootprintMinHeight(x, z, 2.6, 2.1);
+    const baseTop = y + 0.375;
+    const baseBottom = minH - 0.65;
+    this.box('stone', 5.2, baseTop - baseBottom, 4.2, x, (baseTop + baseBottom) * 0.5, z);
     this.box('cream', 4.6, 2.55, 3.5, x, y + 1.6, z);
     this.box('roof', 5.3, 0.16, 2.3, x, y + 3.15, z - 0.9, -0.52, 0, 0);
     this.box('roof', 5.3, 0.16, 2.3, x, y + 3.15, z + 0.9, 0.52, 0, 0);
@@ -415,7 +429,11 @@ export class LandmarksBuilder {
       const t = 0.18 + i * 0.09;
       const river = CREEK[Math.floor(t * (CREEK.length - 1))];
       const rock = new THREE.Mesh(rockGeo, rockMat);
-      rock.position.set(river.x + (i - 1.5) * 1.5, (river.y ?? 0) + 0.8 + i * 0.15, river.z + (i % 2 ? 1.2 : -1.2));
+      const rx = river.x + (i - 1.5) * 1.5;
+      const rz = river.z + (i % 2 ? 1.2 : -1.2);
+      // Half-buried in the real creek bank, never dropped to y = 0.
+      const ry = this.terrain.getHeight(rx, rz) - 0.08;
+      rock.position.set(rx, ry, rz);
       rock.scale.setScalar(0.7 + i * 0.12);
       this.floatingRocks.add(rock);
     }
@@ -425,7 +443,12 @@ export class LandmarksBuilder {
   private buildPavilion(): void {
     const { x, z } = LANDMARKS.pavilion;
     const y = this.terrain.getHeight(x, z);
-    this.cyl('stone', 3.3, 3.6, 0.55, 10, x, y + 0.25, z);
+    // The 7.2 m-diameter stone drum becomes a load-bearing skirt reaching from
+    // the lowest footprint corner up to the original deck height.
+    const minH = this.terrain.getFootprintMinHeight(x, z, 3.6, 3.6);
+    const topY = y + 0.52;
+    const bottomY = minH - 0.4;
+    this.cyl('stone', 3.3, 3.6, topY - bottomY, 10, x, (topY + bottomY) * 0.5, z);
     this.box('plank', 5.5, 0.22, 5.5, x, y + 0.62, z);
     for (const px of [-2.25, 2.25]) {
       for (const pz of [-2.25, 2.25]) {
@@ -722,6 +745,28 @@ export class LandmarksBuilder {
       this.windmillBlades.rotation.y = -0.85;
       this.group.add(this.windmillBlades);
     }
+  }
+
+  /** Idempotent teardown for every merged mesh, sign texture and lamp light. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const entry of this.lampLights) {
+      this.group.remove(entry.light);
+      entry.light.dispose();
+    }
+    this.lampLights.length = 0;
+    for (const geos of this.staticBuckets.values()) for (const geo of geos) geo.dispose();
+    this.staticBuckets.clear();
+    for (const geo of this.glowGeos) geo.dispose();
+    for (const geo of this.windowGeos) geo.dispose();
+    for (const geo of this.shadowGeos) geo.dispose();
+    this.glowGeos.length = 0;
+    this.windowGeos.length = 0;
+    this.shadowGeos.length = 0;
+    disposeObject3D(this.group);
+    this.gradient.dispose();
+    this.group.removeFromParent();
   }
 
   update(dt: number, time: number, atm: AtmosphereState): void {

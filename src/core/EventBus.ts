@@ -140,6 +140,16 @@ export interface GameEvents {
     day: number;
     totalStamps: number;
   };
+  // ---- v1.0 onboarding + finale ---------------------------------------
+  'onboarding:progress': {
+    stepsDone: string[];
+    completed: boolean;
+    skipped: boolean;
+  };
+  'onboarding:step': { id: string; label: string };
+  'onboarding:completed': { rewardGold: number };
+  'finale:started': { watchedCount: number };
+  'finale:ended': { completed: boolean };
 }
 
 type Listener<T> = (payload: T) => void;

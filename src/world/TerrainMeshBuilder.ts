@@ -93,6 +93,17 @@ export class TerrainMeshBuilder {
     scene.add(this.mesh);
   }
 
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    const material = this.mesh.material;
+    if (Array.isArray(material)) {
+      for (const entry of material) entry.dispose();
+    } else {
+      material.dispose();
+    }
+    this.mesh.removeFromParent();
+  }
+
   updateAtmosphere(atm: AtmosphereState, time: number): void {
     const u = this.uniforms;
     u.uSunDir.value.copy(atm.sunDir);

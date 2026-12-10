@@ -30,6 +30,7 @@ import {
   makeStationTimetableTexture,
 } from '../utils/ProceduralSignTexture';
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
+import { disposeObject3D } from '../utils/disposeObject3D';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { TerrainSampler } from './TerrainSampler';
 import type { WaterSampler } from './WaterSampler';
@@ -1237,5 +1238,11 @@ export class SceneDetailsBuilder {
         this.mailboxPosition.y + 1.85 + Math.sin(time * 1.8) * 0.06;
       this.envelopeSprite.visible = this.envelopeMaterial.opacity > 0.01;
     }
+  }
+
+  dispose(): void {
+    disposeObject3D(this.group);
+    this.gradient.dispose();
+    this.group.removeFromParent();
   }
 }

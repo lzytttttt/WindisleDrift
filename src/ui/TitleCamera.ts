@@ -14,7 +14,7 @@ export class TitleCamera {
   }
 
   update(dt: number): void {
-    this.angle += dt * 0.042;
+    this.angle += dt * 0.06;
     const radius = 148;
     this.camera.position.set(26 + Math.cos(this.angle) * radius, 52 + Math.sin(this.angle * 0.73) * 5.5, 38 + Math.sin(this.angle) * radius);
     this.look.set(24 + Math.sin(this.angle * 0.4) * 4, 9.5, 28);

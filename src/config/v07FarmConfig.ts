@@ -274,7 +274,8 @@ export const PAINT_SKIN_IDS = {
 
 // ---------------------------------------------------------------- layout ---
 export const FARM_LAYOUT = {
-  centerX: 31,
+  /** v1.0 黄金三角：农田微东移 0.5m，给西侧操作带留出宽敞通道。 */
+  centerX: 31.5,
   centerZ: 10,
   cols: 6,
   rows: 4,
@@ -282,12 +283,12 @@ export const FARM_LAYOUT = {
   plotSize: 2.2,
   initialCols: 4,
   entrance: { x: 22.45, z: 10.0 },
-  well: { x: 23.3, z: 5.3 },
-  shippingBin: { x: 23.4, z: 13.5 },
-  farmSign: { x: 22.45, z: 7.5 },
-  restSign: { x: 18.1, z: -0.35 },
-  scarecrow: { x: 31.0, z: 4.55 },
-  artisanTable: { x: 37.7, z: 13.4 },
+  well: { x: 22.2, z: 5.2 },
+  shippingBin: { x: 22.2, z: 13.8 },
+  farmSign: { x: 22.2, z: 7.8 },
+  restSign: { x: 17.8, z: 1.4 },
+  scarecrow: { x: 31.5, z: 4.1 },
+  artisanTable: { x: 19.6, z: 6.6 },
   sprinklers: [
     { x: 0, z: 0 },
     { x: 0, z: 0 },

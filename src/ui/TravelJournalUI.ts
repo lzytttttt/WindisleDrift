@@ -55,6 +55,11 @@ export interface JournalSettingsAdapter {
   getPaperGrain(): number;
   setPaperGrain(value: number): void;
   onReplayCelebration?: () => void;
+  isFinaleUnlocked?: () => boolean;
+  onStartFinale?: () => void;
+  exportSave?: () => { fileName: string; text: string };
+  importSaveText?: (rawText: string) => { ok: boolean; message: string };
+  resetSave?: () => void;
 }
 
 /**
@@ -85,6 +90,10 @@ export class TravelJournalUI {
   private openState = false;
   private resetArmed = false;
   private resetTimer: number | null = null;
+  private settingsResetArmed = false;
+  private settingsResetTimer: number | null = null;
+  private saveStatus = '';
+  private saveStatusError = false;
   private stampTimer: number | null = null;
   private events: EventBus;
 
@@ -122,7 +131,7 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v0.9 互联共生 × 烟火风屿</p>
+            <p class="journal-sub">风屿晴航 · v1.0 零穿模 × 黄金三角 × 日落巡礼</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
@@ -354,7 +363,20 @@ export class TravelJournalUI {
         </article>
       `;
     }).join('');
+    const finaleUnlocked = this.settings.isFinaleUnlocked?.() ?? false;
     this.bodyEl.innerHTML = `
+      ${
+        finaleUnlocked
+          ? `<section class="journal-block finale-unlock">
+              <div>
+                <span class="keeper-kicker">GOLD MASTER · 1.0 FINALE</span>
+                <h3>风屿日落巡礼</h3>
+                <p>五枚漂流瓶纪念邮票已经集齐。随时可以再看一次 30 秒的环岛日落，与自己的明信片和庭院重逢。</p>
+              </div>
+              <button type="button" class="finale-open" data-finale>开启风屿日落巡礼</button>
+            </section>`
+          : ''
+      }
       <div class="journal-grid">
         <section class="journal-block">
           <h3>风之邮差</h3>
@@ -396,6 +418,10 @@ export class TravelJournalUI {
         { once: true },
       );
     }
+    this.bodyEl.querySelector<HTMLButtonElement>('button[data-finale]')?.addEventListener('click', () => {
+      this.close();
+      this.settings.onStartFinale?.();
+    });
   }
 
   private renderFarm(): void {
@@ -785,6 +811,17 @@ export class TravelJournalUI {
           <button type="button" class="settings-toggle weather-auto ${this.settings.getWeatherAuto() ? 'active' : ''}" data-toggle="autoweather">${this.settings.getWeatherAuto() ? '自动天气流转 · 开' : '自动天气流转 · 关'}</button>
           <div class="journal-note">随时组合你喜欢的「太阳雨 + 金昏」或「极光 + 星夜」。Y / T 也可快捷切换；自动天气每 3~5 分钟轻柔流转。</div>
         </section>
+        <section class="journal-block settings-wide save-io">
+          <h3>存档备份与恢复</h3>
+          <p class="journal-note">导出一份带 v1.0 迁移信息的 JSON 手账，换设备或清理浏览器前都能随时找回整座风屿。</p>
+          <div class="settings-button-row">
+            <button type="button" class="settings-toggle" data-save-export>导出存档（JSON）</button>
+            <button type="button" class="settings-toggle" data-save-import>导入存档（JSON）</button>
+            <button type="button" class="settings-toggle danger ${this.settingsResetArmed ? 'armed' : ''}" data-save-reset>${this.settingsResetArmed ? '确认清空全部风屿记录？' : '重置存档'}</button>
+          </div>
+          <input type="file" accept=".json,application/json" data-save-file hidden />
+          <div class="journal-note save-io-status ${this.saveStatusError ? 'error' : ''}">${this.saveStatus}</div>
+        </section>
       </div>
     `;
 
@@ -851,6 +888,73 @@ export class TravelJournalUI {
       this.settings.setSfxVolume(Number(sfxSlider.value) / 100);
       const valueEl = this.bodyEl.querySelector('.sfx-value') as HTMLElement | null;
       if (valueEl) valueEl.textContent = `${sfxSlider.value}%`;
+    });
+
+    const statusEl = this.bodyEl.querySelector('.save-io-status') as HTMLElement | null;
+    const setStatus = (text: string, error = false): void => {
+      this.saveStatus = text;
+      this.saveStatusError = error;
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.classList.toggle('error', error);
+    };
+    const exportBtn = this.bodyEl.querySelector('button[data-save-export]') as HTMLButtonElement | null;
+    exportBtn?.addEventListener('click', () => {
+      const backup = this.settings.exportSave?.();
+      if (!backup) {
+        setStatus('导出接口尚未准备好', true);
+        return;
+      }
+      const blob = new Blob([backup.text], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = backup.fileName;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setStatus(`已导出 ${backup.fileName}`);
+    });
+    const fileInput = this.bodyEl.querySelector('input[data-save-file]') as HTMLInputElement | null;
+    const importBtn = this.bodyEl.querySelector('button[data-save-import]') as HTMLButtonElement | null;
+    importBtn?.addEventListener('click', () => fileInput?.click());
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      file
+        .text()
+        .then((text) => {
+          const result = this.settings.importSaveText?.(text);
+          if (!result) {
+            setStatus('导入接口尚未准备好', true);
+            return;
+          }
+          if (!result.ok) {
+            setStatus(result.message, true);
+            return;
+          }
+          setStatus('存档已恢复 · 正在回到风屿…');
+          window.setTimeout(() => window.location.reload(), 520);
+        })
+        .catch(() => setStatus('读取存档失败 · 当前进度未改变', true));
+    });
+    const resetBtn = this.bodyEl.querySelector('button[data-save-reset]') as HTMLButtonElement | null;
+    resetBtn?.addEventListener('click', () => {
+      if (!this.settingsResetArmed) {
+        this.settingsResetArmed = true;
+        resetBtn.textContent = '确认清空全部风屿记录？';
+        resetBtn.classList.add('armed');
+        setStatus('再次点击才会清空存档 · 这一步不可撤销', true);
+        if (this.settingsResetTimer !== null) window.clearTimeout(this.settingsResetTimer);
+        this.settingsResetTimer = window.setTimeout(() => {
+          this.settingsResetArmed = false;
+          resetBtn.textContent = '重置存档';
+          resetBtn.classList.remove('armed');
+          setStatus('');
+        }, 3600);
+        return;
+      }
+      this.settings.resetSave?.();
+      window.location.reload();
     });
   }
 

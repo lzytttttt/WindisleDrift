@@ -12,6 +12,7 @@ import {
 import type { TerrainSampler } from '../world/TerrainSampler';
 import type { FarmSystem } from '../gameplay/FarmSystem';
 import { ColoredMeshBuilder, makeToonGradient } from '../utils/ColoredMeshBuilder';
+import { disposeObject3D } from '../utils/disposeObject3D';
 import { TextureLibrary } from '../utils/TextureLibrary';
 
 const CROP_CAPACITY = 24;
@@ -373,6 +374,7 @@ export class CropRenderer {
   private matureSpots: { x: number; y: number; z: number; cropId: CropId }[] = [];
   private lastRevision = -1;
   private lowDetail = false;
+  private disposed = false;
   private _tmpMat = new THREE.Matrix4();
   private _tmpQuat = new THREE.Quaternion();
   private _tmpPos = new THREE.Vector3();
@@ -615,5 +617,15 @@ export class CropRenderer {
     (geom.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true;
     (geom.getAttribute('aSize') as THREE.BufferAttribute).needsUpdate = true;
     this.sparkles.visible = !this.lowDetail && this.matureSpots.length > 0;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.cropMeshes.clear();
+    this.matureSpots.length = 0;
+    this.sparkleData.length = 0;
+    disposeObject3D(this.group);
+    this.group.removeFromParent();
   }
 }

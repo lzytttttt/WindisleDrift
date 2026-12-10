@@ -263,7 +263,7 @@ export class WorldCoordinator {
     if (this.farmSystem) {
       this.farmBuilder.update(dt, time, atm, this.farmSystem);
       this.cropRenderer.update(dt, time, atm, this.farmSystem);
-      this.decorBuilder.update(dt, time, atm, this.decorSystem!);
+      this.decorBuilder.update(dt, time, atm, this.decorSystem!, state.position);
       this.farmInteraction.update(dt, this.farmSystem);
     }
 

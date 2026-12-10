@@ -4,18 +4,19 @@ import {
   SAVE_V07_KEY,
   SAVE_V08_KEY,
   SAVE_V09_KEY,
+  SAVE_V10_KEY,
   installMemoryStorage,
 } from './testUtils';
 import { SaveManager } from '../src/utils/SaveManager';
 
-describe('SaveManager v0.9', () => {
+describe('SaveManager v1.0', () => {
   beforeEach(() => {
     installMemoryStorage();
   });
 
-  it('creates a fresh v9 journey with 150 coins, 16 plots and all v0.9 blocks', () => {
+  it('creates a fresh v10 journey with 150 coins, 16 plots and all v0.9/v1.0 blocks', () => {
     const save = new SaveManager();
-    expect(save.data.version).toBe(9);
+    expect(save.data.version).toBe(10);
     expect(save.data.farm.coins).toBe(150);
     expect(save.data.farm.seeds.turnip).toBe(4);
     expect(save.data.farm.plots.filter((plot) => plot.unlocked)).toHaveLength(16);
@@ -36,6 +37,9 @@ describe('SaveManager v0.9', () => {
       'unread',
     ]);
     expect(save.data.market.orders).toEqual([]);
+    expect(save.data.onboarding.completed).toBe(false);
+    expect(save.data.onboarding.stepsDone).toEqual([]);
+    expect(save.data.finale).toEqual({ unlocked: false, watchedCount: 0 });
   });
 
   it('migrates v0.2 beacons, shards, paints, postcards and met NPCs losslessly', () => {
@@ -57,7 +61,7 @@ describe('SaveManager v0.9', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(9);
+    expect(save.data.version).toBe(10);
     expect(save.data.activatedBeacons).toEqual(['0', '4']);
     expect(save.data.collectedShards).toEqual([1, 2, 7]);
     expect(save.data.completedDeliveries).toEqual(['sea_reply']);
@@ -70,7 +74,7 @@ describe('SaveManager v0.9', () => {
     expect(save.data.farm.plots).toHaveLength(24);
     expect(save.data.fishing.fishInventory).toEqual({});
     expect(save.data.decor.ownedCounts).toEqual({});
-    expect(storage.getItem(SAVE_V09_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
   });
 
   it('migrates a v0.7 farm save and fills fishing/decor/cooking defaults', () => {
@@ -97,9 +101,11 @@ describe('SaveManager v0.9', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(9);
+    expect(save.data.version).toBe(10);
     expect(save.data.farm.day).toBe(7);
     expect(save.data.farm.coins).toBe(640);
+    expect(save.data.onboarding.completed).toBe(true);
+    expect(save.data.onboarding.rewardClaimed).toBe(true);
     expect(save.data.farm.tomorrowWeather).toBe('MISTY');
     expect(save.data.farm.upgrades.sprinklerCount).toBe(2);
     expect(save.data.farm.npcHearts.nami).toBe(4);
@@ -108,14 +114,14 @@ describe('SaveManager v0.9', () => {
     expect(save.data.fishing.castCount).toBe(0);
     expect(save.data.decor.placedSlots).toHaveLength(8);
     expect(save.data.cooking.unlockedRecipes).toEqual([]);
-    expect(storage.getItem(SAVE_V09_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
   });
 
   it('survives broken JSON and clamps dirty v0.8 fields instead of throwing', () => {
     const storage = installMemoryStorage();
     storage.setItem(SAVE_V08_KEY, '{ definitely not json');
     const broken = new SaveManager();
-    expect(broken.data.version).toBe(9);
+    expect(broken.data.version).toBe(10);
     expect(broken.data.farm.coins).toBe(150);
 
     storage.setItem(
@@ -196,7 +202,7 @@ describe('SaveManager v0.9', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(9);
+    expect(save.data.version).toBe(10);
     expect(save.data.farm.day).toBe(12);
     expect(save.data.farm.coins).toBe(987);
     expect(save.data.farm.artisan.berry_jam).toBe(2);
@@ -213,7 +219,7 @@ describe('SaveManager v0.9', () => {
     expect(save.data.bottleQuests.status.bottle_02).toBe('unread');
     expect(save.data.quality).toBe('medium');
     expect(save.data.paperGrain).toBe(0.12);
-    expect(storage.getItem(SAVE_V09_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
   });
 
   it('round-trips v0.9 cooking, buff, homestead, bottle and market blocks', () => {
@@ -281,5 +287,81 @@ describe('SaveManager v0.9', () => {
     expect(save.data.bottleQuests.completedDay.bottle_01).toBe(6);
     expect(save.data.market.orders).toHaveLength(1);
     expect(save.data.market.orders[0].recipeId).toBe('smoked_creek_fish');
+    // A v0.9 save with day 10 is a returning traveller: no forced tutorial.
+    expect(save.data.onboarding.completed).toBe(true);
+    expect(save.data.onboarding.rewardClaimed).toBe(true);
+    expect(save.data.onboarding.skipped).toBe(false);
+  });
+
+  it('migrates v0.9 to v10 losslessly and unlocks the finale at five stamps', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V09_KEY,
+      JSON.stringify({
+        version: 9,
+        farm: { day: 21, coins: 2048, tomorrowWeather: 'AURORA' },
+        fishing: { caughtSpecies: ['sweetfish', 'moon_jelly'], totalCaught: 33, castCount: 51 },
+        decor: { ownedCounts: { stone_lantern: 3 }, placedSlots: [null, null, 'stone_lantern'] },
+        cooking: { dishes: { starlight_fish_soup: 2 }, unlockedRecipes: ['starlight_fish_soup'] },
+        bottleQuests: {
+          status: {
+            bottle_01: 'completed',
+            bottle_02: 'completed',
+            bottle_03: 'completed',
+            bottle_04: 'completed',
+            bottle_05: 'completed',
+          },
+          stamps: ['橘色站台', '雨夜归灯', '霜羽浮标', '篝火暖汤', '风屿晴航'],
+        },
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.version).toBe(10);
+    expect(save.data.farm.day).toBe(21);
+    expect(save.data.farm.coins).toBe(2048);
+    expect(save.data.fishing.totalCaught).toBe(33);
+    expect(save.data.fishing.castCount).toBe(51);
+    expect(save.data.decor.ownedCounts.stone_lantern).toBe(3);
+    expect(save.data.cooking.dishes.starlight_fish_soup).toBe(2);
+    expect(save.data.bottleQuests.stamps).toHaveLength(5);
+    expect(save.data.onboarding.completed).toBe(true);
+    expect(save.data.finale.unlocked).toBe(true);
+    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
+  });
+
+  it('keeps fresh v10 onboarding progress across a reload', () => {
+    const first = new SaveManager();
+    expect(first.data.onboarding.completed).toBe(false);
+    expect(first.markOnboardingStep('sail_or_glide')).toBe(true);
+    first.flush();
+
+    const reloaded = new SaveManager();
+    expect(reloaded.data.onboarding.completed).toBe(false);
+    expect(reloaded.data.onboarding.stepsDone).toEqual(['sail_or_glide']);
+    expect(reloaded.data.onboarding.rewardClaimed).toBe(false);
+  });
+
+  it('rejects a corrupted import without mutating the current journey', () => {
+    const save = new SaveManager();
+    save.data.farm.coins = 777;
+    save.flush();
+    const before = JSON.stringify(save.data);
+
+    const broken = save.importSaveJson('{ definitely not json');
+    expect(broken.ok).toBe(false);
+    expect(JSON.stringify(save.data)).toBe(before);
+
+    const negative = save.importSaveJson(
+      JSON.stringify({ version: 9, farm: { day: 4, coins: -20 } }),
+    );
+    expect(negative.ok).toBe(false);
+    expect(negative.message).toContain('金币');
+    expect(save.data.farm.coins).toBe(777);
+
+    const wrongType = save.importSaveJson(
+      JSON.stringify({ version: 9, farm: { day: 4, coins: '999' } }),
+    );
+    expect(wrongType.ok).toBe(false);
+    expect(save.data.farm.coins).toBe(777);
   });
 });

@@ -336,15 +336,20 @@ export interface DecorAnchor {
   rotationY: number;
 }
 
+/**
+ * v1.0 黄金三角外扩锚点：距农田边缘 >= 2.0m、距围栏 >= 1.4m、互距 >= 3.2m。
+ * WEST_DECOR_ANCHOR_IDS 依赖 north_west / south_west / well_side / gate_path
+ * 始终位于农庄西侧，因此旧存档里的雨夜石灯笼无需重摆。
+ */
 export const DECOR_ANCHORS: DecorAnchor[] = [
-  { id: 'north_west', label: '西北围栏角', x: 22.8, z: 3.85, rotationY: 0.5 },
-  { id: 'north_east', label: '东北围栏角', x: 39.1, z: 3.85, rotationY: -0.5 },
-  { id: 'south_west', label: '西南围栏角', x: 22.8, z: 16.15, rotationY: 2.4 },
-  { id: 'south_east', label: '东南围栏角', x: 39.1, z: 16.15, rotationY: -2.4 },
-  { id: 'well_side', label: '青石水井旁', x: 25.15, z: 5.35, rotationY: 1.1 },
-  { id: 'shipping_side', label: '出货木箱侧', x: 25.25, z: 14.25, rotationY: -1.2 },
-  { id: 'cottage_front', label: '小红屋前坪', x: 19.2, z: -0.15, rotationY: 1.5 },
-  { id: 'gate_path', label: '农庄门牌旁', x: 20.25, z: 11.55, rotationY: -0.8 },
+  { id: 'north_west', label: '西北围栏外花坪', x: 21.8, z: 2.2, rotationY: 0.5 },
+  { id: 'north_east', label: '东北围栏外花海角', x: 41.2, z: 2.4, rotationY: -0.5 },
+  { id: 'south_west', label: '西南围栏外草坡', x: 22.4, z: 17.8, rotationY: 2.3 },
+  { id: 'south_east', label: '东南围栏外海风角', x: 41.2, z: 17.6, rotationY: -2.3 },
+  { id: 'well_side', label: '小屋与工坊间的开阔坪', x: 18.6, z: 3.2, rotationY: 0.9 },
+  { id: 'shipping_side', label: '出货木箱西南外', x: 19.8, z: 15.8, rotationY: -1.0 },
+  { id: 'cottage_front', label: '小红屋前院休闲区', x: 17.4, z: -0.6, rotationY: 1.2 },
+  { id: 'gate_path', label: '农庄入口南侧迎宾位', x: 19.4, z: 11.8, rotationY: -0.6 },
 ];
 
 export const MARKET = {

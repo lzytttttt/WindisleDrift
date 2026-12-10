@@ -51,6 +51,7 @@ function fallbackTexture(key: TextureKey): THREE.Texture {
   texture.colorSpace = isColorTexture(key) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.needsUpdate = true;
   texture.name = `ArtTextureFallback:${key}`;
+  texture.userData.sharedResource = true;
   fallbackMap[key] = texture;
   return texture;
 }
@@ -85,6 +86,7 @@ function prepareTexture(
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = Math.min(4, Math.max(1, anisotropy));
+  texture.userData.sharedResource = true;
   texture.needsUpdate = true;
   return texture;
 }

@@ -6,6 +6,7 @@ import { DecorSystem } from '../src/gameplay/DecorSystem';
 import type { PaintSystem } from '../src/gameplay/PaintSystem';
 import { SaveManager } from '../src/utils/SaveManager';
 
+export const SAVE_V10_KEY = 'windisle_drift_save_v10';
 export const SAVE_V09_KEY = 'windisle_drift_save_v09';
 export const SAVE_V08_KEY = 'windisle_drift_save_v08';
 export const SAVE_V07_KEY = 'windisle_drift_save_v07';

@@ -13,7 +13,7 @@ import { PhotoModeUI } from '../ui/PhotoModeUI';
 import { DebugPanel } from '../ui/DebugPanel';
 import { DialogueUI } from '../ui/DialogueUI';
 import { TravelJournalUI, type JournalSettingsAdapter } from '../ui/TravelJournalUI';
-import { TitleScreen } from '../ui/TitleScreen';
+import { TitleOverlay } from '../ui/TitleOverlay';
 import { TouchControlsUI } from '../ui/TouchControlsUI';
 import { WorldMapUI } from '../ui/WorldMapUI';
 import { CampfireUI } from '../ui/CampfireUI';
@@ -27,6 +27,7 @@ import { FarmModeController } from './FarmModeController';
 import { createJournalSettings } from './JournalSettings';
 import { CaptureActions } from './CaptureActions';
 import { CampfireActions } from './CampfireActions';
+import { ReleaseController } from './ReleaseController';
 
 interface UICallbacks {
   onStartJourney: () => void;
@@ -41,7 +42,7 @@ export class UICoordinator {
   readonly dialogue: DialogueUI;
   readonly journal: TravelJournalUI;
   readonly hud: HudOverlay;
-  readonly title: TitleScreen;
+  readonly title: TitleOverlay;
   readonly touch: TouchControlsUI;
   readonly photo: PhotoModeUI;
   readonly debug: DebugPanel;
@@ -65,6 +66,7 @@ export class UICoordinator {
   private farmController!: FarmModeController;
   private capture!: CaptureActions;
   private campfireActions!: CampfireActions;
+  private release!: ReleaseController;
 
   constructor(
     ctx: AppContext,
@@ -87,6 +89,8 @@ export class UICoordinator {
       toggleMusic: (enabled) => this.toggleMusic(enabled),
       applyPaperGrain: (value) => this.applyPaperGrain(value),
       startCelebration: () => this.gameplay.startHundredPercentCelebration(),
+      startFinale: () => this.release.startFinale(),
+      isFinaleUnlocked: () => this.release.isFinaleUnlocked,
     });
 
     this.paperOverlay = document.getElementById('paper-overlay');
@@ -126,7 +130,7 @@ export class UICoordinator {
     this.worldMap = new WorldMapUI(world.terrain, ctx.save, (id) => {
       this.gameplay.teleportToLandmark(id);
     });
-    this.title = new TitleScreen(ctx.save, callbacks.onStartJourney, callbacks.onRestartJourney);
+    this.title = new TitleOverlay(ctx.save, { onStart: callbacks.onStartJourney, onRestart: callbacks.onRestartJourney });
     gameplay.bindUI(this);
     this.campfireUI = new CampfireUI({
       onToggleTimeLapse: () => this.toggleCampfireTimeLapse(),
@@ -233,6 +237,7 @@ export class UICoordinator {
       onToggleDebug: () => this.debug.toggle(),
     });
     this.onboarding = new OnboardingHints(ctx.save);
+    this.release = new ReleaseController({ ctx, world, gameplay, cameraRig, hud: this.hud });
 
     ctx.events.on('campfire:toggle', ({ active }) => {
       this.campfireUI.setOpen(active);
@@ -294,8 +299,13 @@ export class UICoordinator {
       this.dialogue.isOpen ||
       this.gameplay.isCamping ||
       this.farmController?.isOpen ||
-      this.gameplay.isFishing
+      this.gameplay.isFishing ||
+      (this.release?.isFinaleActive ?? false)
     );
+  }
+
+  get isFinaleActive(): boolean {
+    return this.release?.isFinaleActive ?? false;
   }
 
   get isWorldPaused(): boolean {
@@ -419,6 +429,7 @@ export class UICoordinator {
   beginJourney(): void {
     this.hud.setTitleMode(false);
     this.onboarding.beginJourney();
+    this.release.beginJourney();
   }
 
   private toggleMap(): void {
@@ -431,6 +442,10 @@ export class UICoordinator {
   handleActions(): void {
     if (this.title.isOpen) return;
     const input = this.ctx.input;
+    if (this.release.isFinaleActive) {
+      if (input.consume('Escape')) this.release.handleEscape();
+      return;
+    }
 
     if (this.campfireActions.isOpen) {
       if (input.consume('Escape') || input.consume('KeyE') || input.consume('KeyF')) {
@@ -576,6 +591,7 @@ export class UICoordinator {
       }
     }
     const state = this.gameplay.physics.state;
+    if (!this.title.isOpen) this.release.update(dt, state);
     this.hud.update(dt, state);
     if (
       !this.title.isOpen &&
