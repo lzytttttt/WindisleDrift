@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { NPCId } from './NPCTypes';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
+import { patchGhibliToonMaterial } from '../shaders/ghibliToonPatch';
 
 export interface NPCVisual {
   root: THREE.Group;
@@ -14,7 +15,12 @@ export interface NPCVisual {
 let sharedMaterial: THREE.MeshToonMaterial | null = null;
 
 function material(): THREE.MeshToonMaterial {
-  if (!sharedMaterial) sharedMaterial = makeToonVertexMaterial(makeToonGradient());
+  if (!sharedMaterial) {
+    sharedMaterial = patchGhibliToonMaterial(
+      makeToonVertexMaterial(makeToonGradient()),
+      { rimScale: 1.25 },
+    );
+  }
   return sharedMaterial;
 }
 

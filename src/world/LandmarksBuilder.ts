@@ -8,6 +8,9 @@ import type { WaterSampler } from './WaterSampler';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import { disposeObject3D } from '../utils/disposeObject3D';
+import { bakeGeometryBottomAO } from '../utils/bakeVertexAO';
+import { applySphericalNormals } from '../utils/sphericalNormals';
+import { patchGhibliToonMaterial } from '../shaders/ghibliToonPatch';
 
 type MaterialKey =
   | 'wood'
@@ -102,11 +105,17 @@ export class LandmarksBuilder {
   }
 
   private toon(color: number): THREE.MeshToonMaterial {
-    return new THREE.MeshToonMaterial({ color, gradientMap: this.gradient });
+    return patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({ color, gradientMap: this.gradient, vertexColors: true }),
+      { rimScale: 0.75 },
+    );
   }
 
   private toonPainted(color: number, map: THREE.Texture): THREE.MeshToonMaterial {
-    return new THREE.MeshToonMaterial({ color, gradientMap: this.gradient, map });
+    return patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({ color, gradientMap: this.gradient, map, vertexColors: true }),
+      { rimScale: 0.75 },
+    );
   }
 
   private createMaterials(): void {
@@ -164,6 +173,7 @@ export class LandmarksBuilder {
     );
     g.applyMatrix4(m);
     g.normalizeNormals();
+    bakeGeometryBottomAO(g, 0.9, 0.2);
     let list = this.staticBuckets.get(key);
     if (!list) {
       list = [];
@@ -258,15 +268,7 @@ export class LandmarksBuilder {
   ): void {
     const geo = new THREE.IcosahedronGeometry(1, 1);
     geo.scale(sx, sy, sz);
-    const pos = geo.getAttribute('position');
-    const normals = geo.getAttribute('normal') as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const nx = pos.getX(i) / sx;
-      const ny = pos.getY(i) / sy;
-      const nz = pos.getZ(i) / sz;
-      const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
-      normals.setXYZ(i, nx * inv, ny * inv, nz * inv);
-    }
+    applySphericalNormals(geo, -0.18, 0.9);
     this.addGeo(key, geo, x, y, z);
   }
 
@@ -584,6 +586,12 @@ export class LandmarksBuilder {
     const capGeo = mergeGeometries(capParts);
     if (!foliageGeo || !capGeo) return;
 
+    // v1.1 puffy cloud-like canopies and baked root contact shade.
+    applySphericalNormals(foliageGeo, -0.22, 0.82);
+    bakeGeometryBottomAO(foliageGeo, 0.85, 0.2);
+    bakeGeometryBottomAO(trunkGeo, 0.7, 0.2);
+    bakeGeometryBottomAO(capGeo, 0.5, 0.18);
+
     const foliageMat = this.mats.pine;
     const trunkMat = this.mats.bark;
     const capMat = this.mats.snow;
@@ -726,6 +734,7 @@ export class LandmarksBuilder {
     }
     const bladeGeo = mergeGeometries(bladeParts);
     if (bladeGeo) {
+      bakeGeometryBottomAO(bladeGeo, 1.2, 0.16);
       const blades = new THREE.Mesh(bladeGeo, this.mats.cream);
       this.windmillBlades.add(blades);
       const tipParts: THREE.BufferGeometry[] = [];
@@ -738,6 +747,7 @@ export class LandmarksBuilder {
       }
       const tipGeo = mergeGeometries(tipParts);
       if (tipGeo) {
+        bakeGeometryBottomAO(tipGeo, 0.6, 0.14);
         const tips = new THREE.Mesh(tipGeo, this.mats.red);
         this.windmillBlades.add(tips);
       }

@@ -1,3 +1,5 @@
+import { CLOUD_SHADOW_GLSL, GHIBLI_ATMOSPHERIC_FOG_GLSL } from './sharedArtUniforms';
+
 /**
  * Continuous biome-blended terrain: beach, meadow, flower-sea ground,
  * creek silt, country roads, rock and sunlit snow with cool blue shadows.
@@ -52,6 +54,14 @@ uniform float uFogDensity;
 uniform float uSunIntensity;
 uniform float uHemiIntensity;
 uniform float uTime;
+uniform float uCloudTime;
+uniform vec2 uWindDir;
+uniform float uCloudShadowStrength;
+uniform float uHeightFogDensity;
+uniform float uHeightFogBaseY;
+uniform float uHeightFogFalloff;
+uniform vec3 uSunScatterColor;
+uniform float uSunScatterStrength;
 
 uniform sampler2D uGrassTex;
 uniform sampler2D uCliffTex;
@@ -86,6 +96,9 @@ float vnoise(vec2 p) {
   float d = hash21(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+
+${CLOUD_SHADOW_GLSL}
+${GHIBLI_ATMOSPHERIC_FOG_GLSL}
 
 void main() {
   vec3 N = normalize(vNormalW);
@@ -251,9 +264,28 @@ void main() {
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.10;
   color += uHemiSky * rim;
 
-  // --- watercolour fog -----------------------------------------------------
-  float fogF = 1.0 - exp(-pow(vViewDepth * uFogDensity, 2.0));
-  color = mix(color, uFogColor, clamp(fogF, 0.0, 1.0));
+  // --- v1.1 drifting cloud shade ------------------------------------------
+  float cloudShade = sampleCloudShadow(vWorldPos.xz) * uCloudShadowStrength;
+  color = mix(
+    color,
+    color * mix(vec3(0.76), uShadowTint * 1.15, 0.55),
+    cloudShade
+  );
+
+  // --- watercolour valley fog + sun scatter -------------------------------
+  color = applyGhibliAtmosphericFog(
+    color,
+    vWorldPos,
+    cameraPosition,
+    uFogColor,
+    uFogDensity,
+    uHeightFogDensity,
+    uHeightFogFalloff,
+    uHeightFogBaseY,
+    uSunDir,
+    uSunScatterColor,
+    uSunScatterStrength
+  );
 
   gl_FragColor = vec4(color, 1.0);
 }

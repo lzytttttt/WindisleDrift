@@ -3,6 +3,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import type { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { createColorGradePass } from '../shaders/colorGradePass';
 import type { QualityLevel } from '../core/types';
 
 /**
@@ -16,6 +18,7 @@ export class Engine {
   readonly camera: THREE.PerspectiveCamera;
   readonly composer: EffectComposer;
   private readonly bloomPass: UnrealBloomPass;
+  private readonly colorGradePass: ShaderPass;
   private readonly canvas: HTMLCanvasElement;
   private resizeHandler: () => void;
   private pixelRatioCap = 2;
@@ -55,6 +58,8 @@ export class Engine {
 
     this.bloomPass = new UnrealBloomPass(size, 0.22, 0.55, 0.9);
     this.composer.addPass(this.bloomPass);
+    this.colorGradePass = createColorGradePass();
+    this.composer.addPass(this.colorGradePass);
     this.composer.addPass(new OutputPass());
 
     this.resizeHandler = () => this.resize();
@@ -104,7 +109,7 @@ export class Engine {
     this.rebuildRenderTargets();
   }
 
-  /** High quality only: local sun shadow map; disabled on medium/low. */
+  /** v1.1: Medium/High get local sun shadows, Low stays shadow-free. */
   setShadowMap(enabled: boolean): void {
     if (this.shadowEnabled === enabled) return;
     this.shadowEnabled = enabled;
@@ -149,7 +154,12 @@ export class Engine {
 
   setQuality(quality: QualityLevel): void {
     this.setMSAASamples(quality === 'low' ? 0 : 4);
-    this.setShadowMap(quality === 'high');
+    this.setShadowMap(quality !== 'low');
+    this.colorGradePass.enabled = quality !== 'low';
+  }
+
+  get isColorGradeEnabled(): boolean {
+    return this.colorGradePass.enabled;
   }
 
   render(): void {
@@ -172,6 +182,7 @@ export class Engine {
 
   dispose(): void {
     window.removeEventListener('resize', this.resizeHandler);
+    this.colorGradePass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }

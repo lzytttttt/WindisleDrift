@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CREEK, DEBUG_TUNING, WORLD } from '../config/worldConfig';
 import type { AtmosphereState } from '../core/Atmosphere';
 import { creekFragmentShader, creekVertexShader, oceanFragmentShader, oceanVertexShader } from '../shaders/waterShader';
+import { SHARED_ART_UNIFORMS } from '../shaders/sharedArtUniforms';
 import type { TerrainSampler } from './TerrainSampler';
 import type { WaterSampler } from './WaterSampler';
 
@@ -26,13 +27,18 @@ export class OceanAndCreekSystem {
       uWaterShallow: { value: new THREE.Color(0x39d6c4) },
       uWaterDeep: { value: new THREE.Color(0x1973b8) },
       uFogColor: { value: new THREE.Color(0xc5ebff) },
-      uSunDir: { value: new THREE.Vector3(0.3, 0.9, 0.2) },
+      uSunDir: SHARED_ART_UNIFORMS.uSunDir,
       uSunColor: { value: new THREE.Color(0xfff7e0) },
       uSkyColor: { value: new THREE.Color(0xb8e6ff) },
       uFogDensity: { value: 0.00185 },
       uSunIntensity: { value: 3.0 },
       uRainIntensity: { value: 0 },
       uDaylightFactor: { value: 1 },
+      uHeightFogDensity: SHARED_ART_UNIFORMS.uHeightFogDensity,
+      uHeightFogBaseY: SHARED_ART_UNIFORMS.uHeightFogBaseY,
+      uHeightFogFalloff: SHARED_ART_UNIFORMS.uHeightFogFalloff,
+      uSunScatterColor: SHARED_ART_UNIFORMS.uSunScatterColor,
+      uSunScatterStrength: SHARED_ART_UNIFORMS.uSunScatterStrength,
     };
     const oceanMat = new THREE.ShaderMaterial({
       vertexShader: oceanVertexShader,
@@ -130,7 +136,6 @@ export class OceanAndCreekSystem {
     o.uWaterShallow.value.copy(atm.waterShallow);
     o.uWaterDeep.value.copy(atm.waterDeep);
     o.uFogColor.value.copy(atm.fogColor);
-    o.uSunDir.value.copy(atm.sunDir);
     o.uSunColor.value.copy(atm.sunColor);
     o.uSkyColor.value.copy(atm.skyHorizon).lerp(atm.skyZenith, 0.24);
     o.uFogDensity.value = atm.fogDensity;

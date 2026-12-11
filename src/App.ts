@@ -150,7 +150,7 @@ export class App {
     );
     (window as unknown as { __bootMs: number }).__bootMs = bootMs;
     console.info(
-      `[boot] v1.0 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
+      `[boot] v1.1 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
     );
   }
 

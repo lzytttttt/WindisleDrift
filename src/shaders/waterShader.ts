@@ -1,3 +1,5 @@
+import { GHIBLI_ATMOSPHERIC_FOG_GLSL } from './sharedArtUniforms';
+
 /**
  * Stylised layered ocean: depth tint from the baked heightmap, hand-painted
  * shoreline foam, sun glints, wave crests and watercolour fog.
@@ -46,6 +48,11 @@ uniform float uSunIntensity;
 uniform float uTime;
 uniform float uRainIntensity;
 uniform float uDaylightFactor;
+uniform float uHeightFogDensity;
+uniform float uHeightFogBaseY;
+uniform float uHeightFogFalloff;
+uniform vec3 uSunScatterColor;
+uniform float uSunScatterStrength;
 
 varying vec3 vWorldPos;
 varying float vFogDepth;
@@ -67,6 +74,8 @@ float vnoise(vec2 p) {
   float d = hash21(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+
+${GHIBLI_ATMOSPHERIC_FOG_GLSL}
 
 void main() {
   vec2 uv = (vWorldPos.xz + uWorldRadius) / (uWorldRadius * 2.0);
@@ -105,6 +114,17 @@ void main() {
   float shallowMask = smoothstep(0.05, 0.4, depth) * (1.0 - smoothstep(1.2, 2.6, depth));
   water += uSunColor * caustic * shallowMask * 0.24 * uDaylightFactor;
 
+  // v1.1 near-shore eco reflection: one extra heightmap tap, no RenderPass.
+  float ecoShoreBand = smoothstep(5.5, 0.35, depth) * smoothstep(0.05, 0.45, depth);
+  vec2 viewFlat = normalize(V.xz + vec2(0.0001, 0.0));
+  vec2 reflSampleUV = clamp(uv + viewFlat * 0.012, 0.0, 1.0);
+  float nearLandH = texture2D(uHeightMap, reflSampleUV).r;
+  float landPresence = smoothstep(0.2, 4.5, nearLandH);
+  float rippleFade = 0.65 + 0.35 * sin(vWorldPos.x * 2.4 + vWorldPos.z * 1.9 + uTime * 2.2);
+  vec3 shoreReflColor = mix(vec3(0.24, 0.44, 0.32), vec3(0.42, 0.36, 0.28), smoothstep(2.5, 8.0, nearLandH));
+  shoreReflColor *= mix(0.25, 1.0, uDaylightFactor);
+  water = mix(water, shoreReflColor, ecoShoreBand * landPresence * fres * rippleFade * 0.42);
+
   // layered hand-painted foam, only along the shore
   float n = vnoise(vWorldPos.xz * 0.6 + uTime * 0.12);
   float n2 = vnoise(vWorldPos.xz * 1.7 - uTime * 0.2);
@@ -139,8 +159,19 @@ void main() {
   // shore-edge darkening to give the water body weight
   water *= 0.92 + deepMix * 0.08;
 
-  float fogF = 1.0 - exp(-pow(vFogDepth * uFogDensity, 2.0));
-  water = mix(water, uFogColor, clamp(fogF, 0.0, 1.0));
+  water = applyGhibliAtmosphericFog(
+    water,
+    vWorldPos,
+    cameraPosition,
+    uFogColor,
+    uFogDensity,
+    uHeightFogDensity,
+    uHeightFogFalloff,
+    uHeightFogBaseY,
+    uSunDir,
+    uSunScatterColor,
+    uSunScatterStrength
+  );
 
   gl_FragColor = vec4(water, 1.0);
 }

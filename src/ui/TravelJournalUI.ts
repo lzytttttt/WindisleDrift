@@ -131,7 +131,7 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v1.0 零穿模 × 黄金三角 × 日落巡礼</p>
+            <p class="journal-sub">风屿晴航 · v1.1 光影绘本 × 空气层次 × 破边融合</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
@@ -369,7 +369,7 @@ export class TravelJournalUI {
         finaleUnlocked
           ? `<section class="journal-block finale-unlock">
               <div>
-                <span class="keeper-kicker">GOLD MASTER · 1.0 FINALE</span>
+                <span class="keeper-kicker">GHIBLI ART BOOK · 1.1 FINALE</span>
                 <h3>风屿日落巡礼</h3>
                 <p>五枚漂流瓶纪念邮票已经集齐。随时可以再看一次 30 秒的环岛日落，与自己的明信片和庭院重逢。</p>
               </div>

@@ -1,3 +1,5 @@
+import { CLOUD_SHADOW_GLSL, GHIBLI_ATMOSPHERIC_FOG_GLSL } from './sharedArtUniforms';
+
 /**
  * 25k instanced wind-swept grass blades. The vertex shader rolls a travelling
  * wave field across the world and parts blades around the amphibious rover.
@@ -70,6 +72,15 @@ uniform float uFogDensity;
 uniform float uTime;
 uniform sampler2D uSunShadowMap;
 uniform float uReceiveShadow;
+uniform vec3 uSunDir;
+uniform float uCloudTime;
+uniform vec2 uWindDir;
+uniform float uCloudShadowStrength;
+uniform float uHeightFogDensity;
+uniform float uHeightFogBaseY;
+uniform float uHeightFogFalloff;
+uniform vec3 uSunScatterColor;
+uniform float uSunScatterStrength;
 
 varying vec3 vWorldPos;
 varying vec3 vTint;
@@ -77,6 +88,9 @@ varying float vH;
 varying float vRootTint;
 varying float vFogDepth;
 varying vec4 vShadowCoord;
+
+${CLOUD_SHADOW_GLSL}
+${GHIBLI_ATMOSPHERIC_FOG_GLSL}
 
 void main() {
   vec3 col = mix(uGrassBase, uGrassTip, smoothstep(0.03, 0.96, vH));
@@ -105,8 +119,23 @@ void main() {
   }
   col = mix(col * uShadowTint * 1.35, col, shadowFactor);
 
-  float fogF = 1.0 - exp(-pow(vFogDepth * uFogDensity, 2.0));
-  col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
+  // v1.1: same world-XZ cloud shadow field as the terrain beneath the blades.
+  float cloudShade = sampleCloudShadow(vWorldPos.xz) * uCloudShadowStrength;
+  col = mix(col, col * mix(vec3(0.76), uShadowTint * 1.15, 0.55), cloudShade);
+
+  col = applyGhibliAtmosphericFog(
+    col,
+    vWorldPos,
+    cameraPosition,
+    uFogColor,
+    uFogDensity,
+    uHeightFogDensity,
+    uHeightFogFalloff,
+    uHeightFogBaseY,
+    uSunDir,
+    uSunScatterColor,
+    uSunScatterStrength
+  );
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -126,6 +155,7 @@ attribute float aPhase;
 
 varying vec2 vUv;
 varying vec3 vTint;
+varying vec3 vWorldPos;
 varying float vH;
 varying float vFogDepth;
 varying vec4 vShadowCoord;
@@ -157,6 +187,7 @@ void main() {
   vUv = uv;
   vH = h;
   vTint = vec3(1.0);
+  vWorldPos = world;
   vShadowCoord = uSunShadowMatrix * vec4(world, 1.0);
   #ifdef USE_INSTANCING_COLOR
     vTint = instanceColor;
@@ -179,12 +210,18 @@ uniform float uFogDensity;
 uniform float uTime;
 uniform sampler2D uSunShadowMap;
 uniform float uReceiveShadow;
+uniform float uCloudTime;
+uniform vec2 uWindDir;
+uniform float uCloudShadowStrength;
 
 varying vec2 vUv;
 varying vec3 vTint;
+varying vec3 vWorldPos;
 varying float vH;
 varying float vFogDepth;
 varying vec4 vShadowCoord;
+
+${CLOUD_SHADOW_GLSL}
 
 float blossom(vec2 p, vec2 c, float radius, out float core) {
   vec2 d = p - c;
@@ -247,6 +284,10 @@ void main() {
     }
   }
   col = mix(col * uShadowTint * 1.35, col, shadowFactor);
+
+  // v1.1 cloud shade matches the terrain and grass word-for-word.
+  float cloudShade = sampleCloudShadow(vWorldPos.xz) * uCloudShadowStrength;
+  col = mix(col, col * mix(vec3(0.76), uShadowTint * 1.15, 0.55), cloudShade);
 
   float fogF = 1.0 - exp(-pow(vFogDepth * uFogDensity, 2.0));
   col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));

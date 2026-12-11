@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { DEBUG_TUNING } from '../config/worldConfig';
-import { QUALITY_PRESETS } from '../config/v03Config';
 import type { QualityLevel, VehicleState } from '../core/types';
 import type { AppContext } from './AppContext';
 import { TerrainSampler } from '../world/TerrainSampler';
@@ -27,6 +26,7 @@ import { GodRaySystem } from '../world/GodRaySystem';
 import { FarmBuilder } from '../world/FarmBuilder';
 import { CropRenderer } from '../world/CropRenderer';
 import { DecorBuilder } from '../world/DecorBuilder';
+import { EdgeClutterBuilder } from '../world/EdgeClutterBuilder';
 import { FarmInteractionController } from '../world/FarmInteractionController';
 import type { FarmSystem } from '../gameplay/FarmSystem';
 import type { DecorSystem } from '../gameplay/DecorSystem';
@@ -66,6 +66,7 @@ export class WorldCoordinator {
   farmBuilder!: FarmBuilder;
   cropRenderer!: CropRenderer;
   decorBuilder!: DecorBuilder;
+  edgeClutter!: EdgeClutterBuilder;
   farmInteraction!: FarmInteractionController;
   /** v0.7 shared painted textures; neutral fallbacks until the async load lands. */
   artTextures: LoadedArtTextures = TextureLibrary.textures;
@@ -159,6 +160,7 @@ export class WorldCoordinator {
       this.artTextures,
       decor,
     );
+    this.edgeClutter = new EdgeClutterBuilder(this.ctx.engine.scene, this.terrain);
     this.farmInteraction = new FarmInteractionController(
       this.ctx.engine.scene,
       this.ctx.engine.camera,
@@ -208,12 +210,10 @@ export class WorldCoordinator {
   }
 
   applyShadowQuality(quality: QualityLevel): void {
-    const preset = QUALITY_PRESETS[quality];
-    const high = quality === 'high';
     const low = quality === 'low';
-    this.ctx.engine.setShadowMap(high);
-    this.sky.setShadowEnabled(high, preset.shadowMapSize);
-    this.shadowCasters.setEnabled(high);
+    this.ctx.engine.setShadowMap(!low);
+    this.sky.applyShadowQuality(quality);
+    this.shadowCasters?.setEnabled(!low);
     // Low keeps every gameplay system but hides purely cosmetic ambience.
     this.ambient.group.visible = !low;
     this.wildlife.group.visible = !low;
@@ -230,7 +230,12 @@ export class WorldCoordinator {
   /** First frame atmosphere upload before the title screen paints. */
   prime(state: VehicleState): void {
     const frame = this.weatherSystem.update(0, 0, state);
-    this.sky.setWeatherModifiers(frame.fogScale, frame.sunScale, frame.lampBoost);
+    this.sky.setWeatherModifiers(
+      frame.fogScale,
+      frame.sunScale,
+      frame.lampBoost,
+      frame.rainIntensity,
+    );
     this.sky.update(0, 0);
     this.terrainMesh.updateAtmosphere(this.sky.atmosphere, 0);
     this.ocean.update(0, 0, this.sky.atmosphere);
@@ -240,7 +245,12 @@ export class WorldCoordinator {
 
   update(dt: number, time: number, state: VehicleState): WeatherFrame {
     const frame = this.weatherSystem.update(dt, time, state);
-    this.sky.setWeatherModifiers(frame.fogScale, frame.sunScale, frame.lampBoost);
+    this.sky.setWeatherModifiers(
+      frame.fogScale,
+      frame.sunScale,
+      frame.lampBoost,
+      frame.rainIntensity,
+    );
     this.sky.update(dt * DEBUG_TUNING.timeFlow * this.timeFlowScale, time);
     const atm = this.sky.atmosphere;
     this.terrainMesh.updateAtmosphere(atm, time);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD } from '../config/worldConfig';
 import type { AtmosphereState } from '../core/Atmosphere';
 import { terrainFragmentShader, terrainVertexShader } from '../shaders/terrainBiomeShader';
+import { SHARED_ART_UNIFORMS } from '../shaders/sharedArtUniforms';
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import type { TerrainSampler } from './TerrainSampler';
 import type { BiomeWeights } from '../core/types';
@@ -77,6 +78,17 @@ export class TerrainMeshBuilder {
     this.uniforms.uGrassTex = { value: art.paintedGrass };
     this.uniforms.uCliffTex = { value: art.paintedCliff };
     this.uniforms.uPaperTex = { value: art.paperGrain };
+    // v1.1: mount the shared art singletons after the UniformsUtils merge.
+    this.uniforms.uSunDir = SHARED_ART_UNIFORMS.uSunDir;
+    this.uniforms.uShadowTint = SHARED_ART_UNIFORMS.uShadowTint;
+    this.uniforms.uCloudTime = SHARED_ART_UNIFORMS.uCloudTime;
+    this.uniforms.uWindDir = SHARED_ART_UNIFORMS.uWindDir;
+    this.uniforms.uCloudShadowStrength = SHARED_ART_UNIFORMS.uCloudShadowStrength;
+    this.uniforms.uHeightFogDensity = SHARED_ART_UNIFORMS.uHeightFogDensity;
+    this.uniforms.uHeightFogBaseY = SHARED_ART_UNIFORMS.uHeightFogBaseY;
+    this.uniforms.uHeightFogFalloff = SHARED_ART_UNIFORMS.uHeightFogFalloff;
+    this.uniforms.uSunScatterColor = SHARED_ART_UNIFORMS.uSunScatterColor;
+    this.uniforms.uSunScatterStrength = SHARED_ART_UNIFORMS.uSunScatterStrength;
 
     const material = new THREE.ShaderMaterial({
       vertexShader: terrainVertexShader,
@@ -106,10 +118,10 @@ export class TerrainMeshBuilder {
 
   updateAtmosphere(atm: AtmosphereState, time: number): void {
     const u = this.uniforms;
-    u.uSunDir.value.copy(atm.sunDir);
+    // uSunDir / uShadowTint / fog / cloud uniforms are shared v1.1 singletons
+    // already updated once per frame by SkyAndWeather.
     u.uSunColor.value.copy(atm.sunColor);
     u.uHemiSky.value.copy(atm.hemiSky);
-    u.uShadowTint.value.copy(atm.shadowTint);
     u.uSnowLit.value.copy(atm.snowLit);
     u.uSnowShadow.value.copy(atm.snowShadow);
     u.uGrassBase.value.copy(atm.grassBase);

@@ -31,8 +31,8 @@ export class TitleOverlay {
       <div class="title-vignette"></div>
       <div class="title-horizon"></div>
       <div class="title-center">
-        <span class="title-kicker">WINDISLE DRIFT · GOLD MASTER</span>
-        <span class="title-version">v1.0</span>
+        <span class="title-kicker">WINDISLE DRIFT · GHIBLI ART BOOK</span>
+        <span class="title-version">v1.1</span>
         <h1>风屿晴航</h1>
         <p class="title-sub">风把海与山，写成了一封慢慢打开的信</p>
         <button type="button" class="title-start">${hasSave ? '继续航行' : '启航'}</button>

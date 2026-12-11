@@ -96,7 +96,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
   low: {
     id: 'low',
     name: '流畅',
-    description: '手机浏览器 · 关 Bloom · 8k 草 / 4k 花',
+    description: '手机浏览器 · 关阴影/分级 · 8k 草 / 4k 花',
     pixelRatio: 1.25,
     grass: 8000,
     flowers: 4000,
@@ -106,7 +106,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
   medium: {
     id: 'medium',
     name: '均衡',
-    description: '轻薄本 / 平板 · 16k 草 / 8k 花',
+    description: '轻薄本 / 平板 · 1024 柔影 + 绘本分级 · 16k 草',
     pixelRatio: 1.5,
     grass: 16000,
     flowers: 8000,

@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { PALETTES, TIME_ORDER } from '../config/palettes';
-import type { TimeOfDay } from '../core/types';
+import { ART_PALETTES } from '../config/v11ArtConfig';
+import type { QualityLevel, TimeOfDay } from '../core/types';
 import { createRng } from '../core/utils';
 import type { AtmosphereState } from '../core/Atmosphere';
+import { COLOR_GRADE_UNIFORMS } from '../shaders/colorGradePass';
+import { SHARED_ART_UNIFORMS } from '../shaders/sharedArtUniforms';
 import { cloudFragmentShader, cloudVertexShader } from '../shaders/skyShader';
 import { skyFragmentShader, skyVertexShader } from '../shaders/skyShader';
 
@@ -29,10 +32,21 @@ interface PaletteState {
   fogDensity: number;
   starStrength: number;
   lampStrength: number;
+  artShadowTint: THREE.Color;
+  artRimColor: THREE.Color;
+  artSunScatterColor: THREE.Color;
+  artShadowLift: THREE.Color;
+  artHighlightGain: THREE.Color;
+  rimStrength: number;
+  sunScatterStrength: number;
+  heightFogFalloff: number;
+  saturation: number;
+  vignetteStrength: number;
 }
 
 function createPaletteState(time: TimeOfDay): PaletteState {
   const p = PALETTES[time];
+  const art = ART_PALETTES[time];
   return {
     sunDir: new THREE.Vector3(...p.sunDir).normalize(),
     sunColor: new THREE.Color(p.sunColor),
@@ -53,6 +67,16 @@ function createPaletteState(time: TimeOfDay): PaletteState {
     fogDensity: p.fogDensity,
     starStrength: p.starStrength,
     lampStrength: p.lampStrength,
+    artShadowTint: new THREE.Color(art.shadowTint),
+    artRimColor: new THREE.Color(art.rimColor),
+    artSunScatterColor: new THREE.Color(art.sunScatterColor),
+    artShadowLift: new THREE.Color(art.shadowLift),
+    artHighlightGain: new THREE.Color(art.highlightGain),
+    rimStrength: art.rimStrength,
+    sunScatterStrength: art.sunScatterStrength,
+    heightFogFalloff: art.heightFogFalloff,
+    saturation: art.saturation,
+    vignetteStrength: art.vignetteStrength,
   };
 }
 
@@ -76,6 +100,16 @@ function clonePalette(src: PaletteState, dst: PaletteState): void {
   dst.fogDensity = src.fogDensity;
   dst.starStrength = src.starStrength;
   dst.lampStrength = src.lampStrength;
+  dst.artShadowTint.copy(src.artShadowTint);
+  dst.artRimColor.copy(src.artRimColor);
+  dst.artSunScatterColor.copy(src.artSunScatterColor);
+  dst.artShadowLift.copy(src.artShadowLift);
+  dst.artHighlightGain.copy(src.artHighlightGain);
+  dst.rimStrength = src.rimStrength;
+  dst.sunScatterStrength = src.sunScatterStrength;
+  dst.heightFogFalloff = src.heightFogFalloff;
+  dst.saturation = src.saturation;
+  dst.vignetteStrength = src.vignetteStrength;
 }
 
 function lerpPalette(a: PaletteState, b: PaletteState, t: number, out: PaletteState): void {
@@ -98,6 +132,16 @@ function lerpPalette(a: PaletteState, b: PaletteState, t: number, out: PaletteSt
   out.fogDensity = a.fogDensity + (b.fogDensity - a.fogDensity) * t;
   out.starStrength = a.starStrength + (b.starStrength - a.starStrength) * t;
   out.lampStrength = a.lampStrength + (b.lampStrength - a.lampStrength) * t;
+  out.artShadowTint.copy(a.artShadowTint).lerp(b.artShadowTint, t);
+  out.artRimColor.copy(a.artRimColor).lerp(b.artRimColor, t);
+  out.artSunScatterColor.copy(a.artSunScatterColor).lerp(b.artSunScatterColor, t);
+  out.artShadowLift.copy(a.artShadowLift).lerp(b.artShadowLift, t);
+  out.artHighlightGain.copy(a.artHighlightGain).lerp(b.artHighlightGain, t);
+  out.rimStrength = a.rimStrength + (b.rimStrength - a.rimStrength) * t;
+  out.sunScatterStrength = a.sunScatterStrength + (b.sunScatterStrength - a.sunScatterStrength) * t;
+  out.heightFogFalloff = a.heightFogFalloff + (b.heightFogFalloff - a.heightFogFalloff) * t;
+  out.saturation = a.saturation + (b.saturation - a.saturation) * t;
+  out.vignetteStrength = a.vignetteStrength + (b.vignetteStrength - a.vignetteStrength) * t;
 }
 
 function makeAtmosphere(): { state: AtmosphereState; palette: PaletteState } {
@@ -125,6 +169,16 @@ function makeAtmosphere(): { state: AtmosphereState; palette: PaletteState } {
     fogDensity: palette.fogDensity,
     starStrength: palette.starStrength,
     lampStrength: palette.lampStrength,
+    artShadowTint: palette.artShadowTint,
+    artRimColor: palette.artRimColor,
+    artSunScatterColor: palette.artSunScatterColor,
+    artShadowLift: palette.artShadowLift,
+    artHighlightGain: palette.artHighlightGain,
+    rimStrength: palette.rimStrength,
+    sunScatterStrength: palette.sunScatterStrength,
+    heightFogFalloff: palette.heightFogFalloff,
+    saturation: palette.saturation,
+    vignetteStrength: palette.vignetteStrength,
   };
   return { state, palette };
 }
@@ -154,8 +208,14 @@ export class SkyAndWeather {
   private weatherFogScale = 1;
   private weatherSunScale = 1;
   private weatherLampBoost = 0;
+  private weatherRain = 0;
   private shadowEnabled = false;
   private shadowFocus = new THREE.Vector3();
+  private shadowMapSize = 2048;
+  private shadowExtent = 72;
+  private shadowRadius = 3.2;
+  private shadowNormalBias = 0.04;
+  private shadowSnap = 1;
   private naturalDawnFlag = false;
 
   constructor(scene: THREE.Scene) {
@@ -225,34 +285,63 @@ export class SkyAndWeather {
   }
 
   /**
-   * V4.2 high quality only: a tight ±72 m sun shadow camera that follows the
-   * Gull. Shadow-casting proxies live on layer 1 so the main view stays clean.
+   * v1.1 three-tier shadow matrix:
+   * Medium 1024² / ±52 m / radius 2.4 / 1.5 m snap, High 2048² / ±72 m.
+   * Shadow-casting proxies live on layer 1 so the main view stays clean.
    */
-  setShadowEnabled(enabled: boolean, mapSize = 2048): void {
+  applyShadowQuality(quality: QualityLevel): void {
+    if (quality === 'low') {
+      this.setShadowEnabled(false);
+      return;
+    }
+    const medium = quality === 'medium';
+    this.shadowMapSize = medium ? 1024 : 2048;
+    this.shadowExtent = medium ? 52 : 72;
+    this.shadowRadius = medium ? 2.4 : 3.2;
+    this.shadowNormalBias = medium ? 0.045 : 0.04;
+    this.shadowSnap = medium ? 1.5 : 1;
+    this.setShadowEnabled(true);
+  }
+
+  setShadowEnabled(enabled: boolean, mapSize = this.shadowMapSize): void {
     this.shadowEnabled = enabled;
     this.sunLight.castShadow = enabled;
     const shadow = this.sunLight.shadow;
     if (enabled) {
+      // Changing map size needs a fresh render target; otherwise stale depth
+      // attachments keep the old resolution around.
+      if (shadow.map) {
+        shadow.map.dispose();
+        shadow.map = null;
+      }
+      this.shadowMapSize = mapSize;
       shadow.mapSize.set(mapSize, mapSize);
-      shadow.camera.left = -72;
-      shadow.camera.right = 72;
-      shadow.camera.top = 72;
-      shadow.camera.bottom = -72;
+      shadow.camera.left = -this.shadowExtent;
+      shadow.camera.right = this.shadowExtent;
+      shadow.camera.top = this.shadowExtent;
+      shadow.camera.bottom = -this.shadowExtent;
       shadow.camera.near = 1;
       shadow.camera.far = 320;
       shadow.camera.layers.set(1);
       shadow.bias = -0.0005;
-      shadow.normalBias = 0.04;
-      shadow.radius = 3.2;
+      shadow.normalBias = this.shadowNormalBias;
+      shadow.radius = this.shadowRadius;
       shadow.camera.updateProjectionMatrix();
+    } else if (shadow.map) {
+      shadow.map.dispose();
+      shadow.map = null;
     }
     this.apply();
   }
 
   updateShadowFocus(x: number, y: number, z: number): void {
     if (!this.shadowEnabled) return;
-    // 1 m snapping keeps the shadow edge stable while gliding at speed.
-    this.shadowFocus.set(Math.round(x), Math.round(y), Math.round(z));
+    const snap = this.shadowSnap;
+    this.shadowFocus.set(
+      Math.round(x / snap) * snap,
+      Math.round(y / snap) * snap,
+      Math.round(z / snap) * snap,
+    );
     this.positionSun();
   }
 
@@ -277,10 +366,16 @@ export class SkyAndWeather {
   }
 
   /** v0.3 weather blend: fog thickness, sunlight softening, early lamps. */
-  setWeatherModifiers(fogScale: number, sunScale: number, lampBoost: number): void {
+  setWeatherModifiers(
+    fogScale: number,
+    sunScale: number,
+    lampBoost: number,
+    rainIntensity = 0,
+  ): void {
     this.weatherFogScale = fogScale;
     this.weatherSunScale = sunScale;
     this.weatherLampBoost = lampBoost;
+    this.weatherRain = Math.min(1, Math.max(0, rainIntensity));
   }
 
   nextTime(): TimeOfDay {
@@ -343,6 +438,7 @@ export class SkyAndWeather {
     this.atmosphere.cloudShadow.copy(this.atmosphere.hemiSky).lerp(this.atmosphere.shadowTint, 0.42).multiplyScalar(0.78);
 
     this.apply();
+    SHARED_ART_UNIFORMS.uCloudTime.value += dt;
     this.skyUniforms.uTime.value = elapsed;
     this.cloudUniforms.uTime.value = elapsed;
     this.cloudGroup.position.x = Math.sin(elapsed * 0.006) * 30;
@@ -377,6 +473,24 @@ export class SkyAndWeather {
     this.cloudUniforms.uCloudShadow.value.copy(a.cloudShadow);
     this.cloudUniforms.uFogColor.value.copy(a.fogColor);
     this.cloudUniforms.uFogDensity.value = a.fogDensity;
+
+    // ---- v1.1 shared Ghibli art pass (one write, every shader syncs) ------
+    const art = SHARED_ART_UNIFORMS;
+    art.uSunDir.value.copy(a.sunDir);
+    art.uShadowTint.value.copy(a.artShadowTint);
+    art.uRimColor.value.copy(a.artRimColor);
+    art.uRimStrength.value = a.rimStrength;
+    art.uSunScatterColor.value.copy(a.artSunScatterColor);
+    art.uSunScatterStrength.value = a.sunScatterStrength;
+    art.uHeightFogFalloff.value = a.heightFogFalloff;
+    // Night removes cloud shade entirely; rain keeps only a whisper.
+    art.uCloudShadowStrength.value =
+      0.22 * Math.max(0, 1 - a.starStrength) * (1 - this.weatherRain * 0.727);
+
+    COLOR_GRADE_UNIFORMS.uShadowLift.value.copy(a.artShadowLift);
+    COLOR_GRADE_UNIFORMS.uHighlightGain.value.copy(a.artHighlightGain);
+    COLOR_GRADE_UNIFORMS.uSaturation.value = a.saturation;
+    COLOR_GRADE_UNIFORMS.uVignetteStrength.value = a.vignetteStrength;
   }
 
   private buildClouds(): THREE.InstancedMesh {

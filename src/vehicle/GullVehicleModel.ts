@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp } from '../core/utils';
 import type { VehicleState } from '../core/types';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
+import { patchGhibliToonMaterial } from '../shaders/ghibliToonPatch';
 
 const CREAM = 0xfff6e5;
 const CREAM_DARK = 0xf3e3c8;
@@ -21,7 +22,10 @@ interface WheelRig {
 }
 
 function toon(color: number, gradientMap: THREE.Texture): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color, gradientMap });
+  return patchGhibliToonMaterial(
+    new THREE.MeshToonMaterial({ color, gradientMap }),
+    { rimScale: 1.25 },
+  );
 }
 
 function makeGradientMap(): THREE.Texture {
@@ -391,11 +395,14 @@ export class GullVehicleModel {
     wingGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     wingGeo.setIndex(indices);
     wingGeo.computeVertexNormals();
-    const wingMat = new THREE.MeshToonMaterial({
-      vertexColors: true,
-      side: THREE.DoubleSide,
-      gradientMap: this.gradient,
-    });
+    const wingMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        gradientMap: this.gradient,
+      }),
+      { rimScale: 1.25 },
+    );
 
     const tintGeometry = (geo: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry => {
       geo.deleteAttribute('uv');

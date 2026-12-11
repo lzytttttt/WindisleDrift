@@ -10,6 +10,8 @@ import {
 import { clamp, damp } from '../core/utils';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
 import { disposeObject3D } from '../utils/disposeObject3D';
+import { bakeGeometryBottomAO } from '../utils/bakeVertexAO';
+import { patchGhibliToonMaterial } from '../shaders/ghibliToonPatch';
 import type { LoadedArtTextures } from '../utils/TextureLibrary';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { TerrainSampler } from '../world/TerrainSampler';
@@ -153,19 +155,28 @@ export class FarmBuilder {
     this.focus.set(FARM_LAYOUT.centerX, 0, FARM_LAYOUT.centerZ);
     this.focus.y = terrain.getHeight(FARM_LAYOUT.centerX, FARM_LAYOUT.centerZ);
 
-    this.woodMat = new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: art.paintedWood,
-      vertexColors: true,
-      gradientMap: this.gradient,
-    });
-    this.stoneMat = new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: art.paintedCliff,
-      vertexColors: true,
-      gradientMap: this.gradient,
-    });
-    this.vertexMat = makeToonVertexMaterial(this.gradient);
+    this.woodMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        map: art.paintedWood,
+        vertexColors: true,
+        gradientMap: this.gradient,
+      }),
+      { rimScale: 0.75 },
+    );
+    this.stoneMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        map: art.paintedCliff,
+        vertexColors: true,
+        gradientMap: this.gradient,
+      }),
+      { rimScale: 0.75 },
+    );
+    this.vertexMat = patchGhibliToonMaterial(
+      makeToonVertexMaterial(this.gradient),
+      { rimScale: 0.9 },
+    );
 
     for (const plot of FARM_PLOTS) {
       this.plotGroundY[plot.index] = terrain.getHeight(plot.x, plot.z);
@@ -230,7 +241,16 @@ export class FarmBuilder {
         const z = z0 + (z1 - z0) * t;
         if (gapCenter !== null && Math.abs(z - gapCenter) < 1.9) continue;
         const ground = this.terrain.getHeight(x, z);
-        wood.add(new THREE.CylinderGeometry(0.075, 0.09, 1.05, 6), 0xe8d4b6, x, ground + 0.52, z, 0, 0, 0);
+        wood.add(
+          bakeGeometryBottomAO(new THREE.CylinderGeometry(0.075, 0.09, 1.05, 6), 0.45, 0.18),
+          0xe8d4b6,
+          x,
+          ground + 0.52,
+          z,
+          0,
+          0,
+          0,
+        );
         wood.add(new THREE.SphereGeometry(0.09, 6, 4), 0xc79c70, x, ground + 1.07, z);
       }
       const spans: [number, number][] = [];
@@ -340,7 +360,10 @@ export class FarmBuilder {
     const restGroup = new THREE.Group();
     restGroup.position.set(rest.x, restGround, rest.z);
     restGroup.rotation.y = Math.PI / 2 - 0.45;
-    const restWoodMat = new THREE.MeshToonMaterial({ color: 0xd9b98f, gradientMap: this.gradient });
+    const restWoodMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({ color: 0xd9b98f, gradientMap: this.gradient }),
+      { rimScale: 0.75 },
+    );
     const restPole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.075, 1.65, 6),
       restWoodMat,
@@ -381,7 +404,13 @@ export class FarmBuilder {
     // well: painted stone ring, little shingle roof and a hanging bucket
     const well = FARM_LAYOUT.well;
     const wellGround = this.terrain.getHeight(well.x, well.z);
-    stone.add(new THREE.CylinderGeometry(0.82, 0.9, 0.72, 10), 0xd6d2c5, well.x, wellGround + 0.36, well.z);
+    stone.add(
+      bakeGeometryBottomAO(new THREE.CylinderGeometry(0.82, 0.9, 0.72, 10), 0.55, 0.22),
+      0xd6d2c5,
+      well.x,
+      wellGround + 0.36,
+      well.z,
+    );
     stone.add(new THREE.TorusGeometry(0.72, 0.14, 5, 12), 0xb9b5a8, well.x, wellGround + 0.72, well.z, Math.PI / 2);
     stone.add(new THREE.CylinderGeometry(0.62, 0.62, 0.02, 12), 0x5e8ea0, well.x, wellGround + 0.55, well.z);
     for (const side of [-1, 1]) {
@@ -525,11 +554,14 @@ export class FarmBuilder {
     const perLine = [13, 7, 8];
     const total = perLine.reduce((sum, n) => sum + n, 0);
     const geo = new THREE.CylinderGeometry(0.42, 0.46, 0.06, 7);
-    this.pathStoneMat = new THREE.MeshToonMaterial({
-      color: 0xd8d4c8,
-      map: this.stoneMat.map,
-      gradientMap: this.gradient,
-    });
+    this.pathStoneMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({
+        color: 0xd8d4c8,
+        map: this.stoneMat.map,
+        gradientMap: this.gradient,
+      }),
+      { rimScale: 0.65 },
+    );
     this.pathStones = new THREE.InstancedMesh(geo, this.pathStoneMat, total);
     this.pathStones.name = 'HomesteadPebblePath';
     this.pathStones.receiveShadow = true;

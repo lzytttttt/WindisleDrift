@@ -31,6 +31,7 @@ import {
 } from '../utils/ProceduralSignTexture';
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import { disposeObject3D } from '../utils/disposeObject3D';
+import { applySphericalNormals } from '../utils/sphericalNormals';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { TerrainSampler } from './TerrainSampler';
 import type { WaterSampler } from './WaterSampler';
@@ -295,6 +296,23 @@ export class SceneDetailsBuilder {
     this.staticBuilder.add(new THREE.IcosahedronGeometry(r, 1), color, x, y, z, 0, 0, 0, sx, sy, sz);
   }
 
+  /** v1.1 soft-canopy bush: radial normals hide the low-poly facets. */
+  private bush(
+    color: number,
+    r: number,
+    x: number,
+    y: number,
+    z: number,
+    sx = 1,
+    sy = 1,
+    sz = 1,
+  ): void {
+    const geo = new THREE.IcosahedronGeometry(r, 1);
+    geo.scale(sx, sy, sz);
+    applySphericalNormals(geo, -0.16, 0.9);
+    this.staticBuilder.add(geo, color, x, y, z);
+  }
+
   private glowBox(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0): void {
     this.glowBuilder.add(new THREE.BoxGeometry(w, h, d), 0xffe3a0, x, y, z, 0, ry, 0);
   }
@@ -357,8 +375,8 @@ export class SceneDetailsBuilder {
     this.sphere(STONE, 0.3, jx, jy + 0.25, jz, 1, 1.2, 0.9);
     this.sphere(STONE_DARK, 0.19, jx, jy + 0.65, jz);
     this.box(RED, 0.36, 0.24, 0.05, jx, jy + 0.42, jz + 0.24);
-    this.sphere(MOSS, 0.2, jx + 0.2, jy + 0.78, jz - 0.05, 1, 0.5, 1);
-    this.sphere(MOSS, 0.22, jx - 0.22, jy + 0.12, jz + 0.1, 1, 0.5, 1);
+    this.bush(MOSS, 0.2, jx + 0.2, jy + 0.78, jz - 0.05, 1, 0.5, 1);
+    this.bush(MOSS, 0.22, jx - 0.22, jy + 0.12, jz + 0.1, 1, 0.5, 1);
     // tiny stone lantern beside jizo
     this.cyl(STONE, 0.06, 0.09, 0.38, 6, jx + 0.62, jy + 0.19, jz);
     this.box(STONE_DARK, 0.24, 0.2, 0.24, jx + 0.62, jy + 0.46, jz);
@@ -656,7 +674,7 @@ export class SceneDetailsBuilder {
       const z = hz + 2.2;
       const y = this.terrain.getHeight(x, z);
       this.box(0xa78154, 0.62, 0.36, 0.62, x, y + 0.18, z);
-      this.sphere(0xff9fbe, 0.26, x, y + 0.47, z, 1, 0.7, 1);
+      this.bush(0xff9fbe, 0.26, x, y + 0.47, z, 1, 0.7, 1);
     }
   }
 
@@ -673,8 +691,8 @@ export class SceneDetailsBuilder {
       const sz = wz - 0.6 - (i % 2) * 0.4;
       this.sphere(i % 2 ? STONE : STONE_DARK, 1.5, sx, sy, sz, 1.4, 1.6, 0.9);
     }
-    this.sphere(MOSS, 0.8, wx - 2.4, baseY + 1.0, wz + 0.5, 1.4, 0.6, 1);
-    this.sphere(MOSS, 0.7, wx + 2.2, baseY + 1.3, wz + 0.3, 1.2, 0.5, 1);
+    this.bush(MOSS, 0.8, wx - 2.4, baseY + 1.0, wz + 0.5, 1.4, 0.6, 1);
+    this.bush(MOSS, 0.7, wx + 2.2, baseY + 1.3, wz + 0.3, 1.2, 0.5, 1);
 
     const fallGeo = new THREE.PlaneGeometry(6, 11, 1, 16);
     const fallMat = new THREE.ShaderMaterial({

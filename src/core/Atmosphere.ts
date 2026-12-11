@@ -25,4 +25,15 @@ export interface AtmosphereState {
   fogDensity: number;
   starStrength: number;
   lampStrength: number;
+  /** v1.1 shared art palette, interpolated with the four day phases. */
+  artShadowTint: THREE.Color;
+  artRimColor: THREE.Color;
+  artSunScatterColor: THREE.Color;
+  artShadowLift: THREE.Color;
+  artHighlightGain: THREE.Color;
+  rimStrength: number;
+  sunScatterStrength: number;
+  heightFogFalloff: number;
+  saturation: number;
+  vignetteStrength: number;
 }

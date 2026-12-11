@@ -1,10 +1,10 @@
 {
   "name": "windisle-drift",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "type": "module",
-  "description": "Windisle Drift v1.0 Gold Master - a Ghibli-inspired land/sea/air open-world micro adventure with a level homestead plateau, golden-triangle farm loop, 3-step onboarding, portable JSON saves and a 30-second sunset finale tour",
+  "description": "Windisle Drift v1.1 Ghibli Art Book - a hand-painted land/sea/air open-world micro adventure with toon rim light, drifting cloud shadows, valley height fog, painterly colour grading and edge-blending homestead clutter",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

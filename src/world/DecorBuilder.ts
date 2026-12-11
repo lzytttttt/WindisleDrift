@@ -5,6 +5,7 @@ import { DECOR_LIGHT_BUDGET } from '../config/v10Config';
 import type { DecorSystem } from '../gameplay/DecorSystem';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
 import { disposeObject3D } from '../utils/disposeObject3D';
+import { patchGhibliToonMaterial } from '../shaders/ghibliToonPatch';
 import type { LoadedArtTextures } from '../utils/TextureLibrary';
 import type { TerrainSampler } from './TerrainSampler';
 
@@ -70,19 +71,28 @@ export class DecorBuilder {
     this.terrain = terrain;
     this.group.name = 'HomesteadDecor';
     this.gradient = makeToonGradient();
-    this.woodMat = new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: art.paintedWood,
-      vertexColors: true,
-      gradientMap: this.gradient,
-    });
-    this.stoneMat = new THREE.MeshToonMaterial({
-      color: 0xffffff,
-      map: art.paintedCliff,
-      vertexColors: true,
-      gradientMap: this.gradient,
-    });
-    this.colorMat = makeToonVertexMaterial(this.gradient);
+    this.woodMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        map: art.paintedWood,
+        vertexColors: true,
+        gradientMap: this.gradient,
+      }),
+      { rimScale: 0.75 },
+    );
+    this.stoneMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        map: art.paintedCliff,
+        vertexColors: true,
+        gradientMap: this.gradient,
+      }),
+      { rimScale: 0.75 },
+    );
+    this.colorMat = patchGhibliToonMaterial(
+      makeToonVertexMaterial(this.gradient),
+      { rimScale: 0.85 },
+    );
     this.glowMat = new THREE.MeshBasicMaterial({
       color: 0xffb45e,
       transparent: true,
@@ -96,7 +106,10 @@ export class DecorBuilder {
       opacity: 0.64,
       depthWrite: false,
     });
-    this.ropeMat = new THREE.MeshToonMaterial({ color: 0xb49a71, gradientMap: this.gradient });
+    this.ropeMat = patchGhibliToonMaterial(
+      new THREE.MeshToonMaterial({ color: 0xb49a71, gradientMap: this.gradient }),
+      { rimScale: 0.65 },
+    );
     this.fireflyGeo = new THREE.SphereGeometry(0.045, 6, 6);
     this.fireflyMat = new THREE.MeshBasicMaterial({
       color: 0xfff1a8,
@@ -364,7 +377,10 @@ export class DecorBuilder {
       bottle.rotation.z = 1.15;
       bottle.position.set(0.86, 1.5, 0);
       group.add(bottle);
-      const tubeMat = new THREE.MeshToonMaterial({ color: 0xd9a74a });
+      const tubeMat = patchGhibliToonMaterial(
+        new THREE.MeshToonMaterial({ color: 0xd9a74a }),
+        { rimScale: 0.65 },
+      );
       for (let i = 0; i < 5; i++) {
         const tube = new THREE.Mesh(
           new THREE.CylinderGeometry(0.022, 0.022, 0.46 + (i % 2) * 0.12, 6),

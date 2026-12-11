@@ -21,6 +21,7 @@ const DISPOSABLE_BUILDERS = [
   'LandmarksBuilder.ts',
   'CropRenderer.ts',
   'FishingRodRenderer.ts',
+  'EdgeClutterBuilder.ts',
 ];
 
 const ALL_BUILDERS_AND_RENDERERS = [
@@ -68,5 +69,45 @@ describe('v1.0 architecture red lines', () => {
     expect(save).toContain("'windisle_drift_save_v09'");
     expect(save).toContain("'windisle_drift_save_v08'");
     expect(save).toContain('migrated to v1.0');
+  });
+});
+
+describe('v1.1 art-upgrade red lines', () => {
+  it('mounts every shared art uniform in one container', () => {
+    const source = readFileSync(resolve('src/shaders/sharedArtUniforms.ts'), 'utf8');
+    for (const key of [
+      'uSunDir',
+      'uShadowTint',
+      'uRimColor',
+      'uRimStrength',
+      'uCloudTime',
+      'uWindDir',
+      'uCloudShadowStrength',
+      'uHeightFogDensity',
+      'uHeightFogBaseY',
+      'uHeightFogFalloff',
+      'uSunScatterColor',
+      'uSunScatterStrength',
+    ]) {
+      expect(source, key).toContain(key);
+    }
+  });
+
+  it('uses a stable toon program cache key and one extra post pass only', () => {
+    const toon = readFileSync(resolve('src/shaders/ghibliToonPatch.ts'), 'utf8');
+    expect(toon).toContain("'ghibli-toon-v11'");
+    const engine = readFileSync(resolve('src/core/Engine.ts'), 'utf8');
+    expect(engine).toContain('createColorGradePass()');
+    expect(engine).toContain('colorGradePass.dispose()');
+    expect(engine).toContain("quality !== 'low'");
+    expect(engine).not.toMatch(/\bSSAOPass\b|\bSSRPass\b|\bOutlinePass\b/);
+  });
+
+  it('keeps EdgeClutter inside two InstancedMesh draw calls', () => {
+    const source = readFileSync(resolve('src/world/EdgeClutterBuilder.ts'), 'utf8');
+    const instanced = source.match(/new THREE\.InstancedMesh/g) ?? [];
+    expect(instanced.length).toBeLessThanOrEqual(2);
+    expect(source).toMatch(/\bdispose\s*\(\s*\)\s*:\s*void/);
+    expect(source).toMatch(/\bdisposed\b/);
   });
 });

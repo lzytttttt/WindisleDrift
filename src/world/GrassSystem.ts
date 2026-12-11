@@ -6,6 +6,7 @@ import type { VehicleState } from '../core/types';
 import { createRng, smoothstep } from '../core/utils';
 import { grassFragmentShader, grassVertexShader } from '../shaders/grassShader';
 import { createSunShadowUniforms } from '../shaders/shadowUniforms';
+import { SHARED_ART_UNIFORMS } from '../shaders/sharedArtUniforms';
 import type { TerrainSampler } from './TerrainSampler';
 
 const TARGET_GRASS = 25000;
@@ -58,9 +59,18 @@ export class GrassSystem {
         uGrassBase: { value: new THREE.Color(0x358246) },
         uGrassTip: { value: new THREE.Color(0xa9e052) },
         uSunColor: { value: new THREE.Color(0xfff7e0) },
-        uShadowTint: { value: new THREE.Color(0x4e74a6) },
+        uSunDir: SHARED_ART_UNIFORMS.uSunDir,
+        uShadowTint: SHARED_ART_UNIFORMS.uShadowTint,
         uFogColor: { value: new THREE.Color(0xc5ebff) },
         uFogDensity: { value: 0.00185 },
+        uCloudTime: SHARED_ART_UNIFORMS.uCloudTime,
+        uWindDir: SHARED_ART_UNIFORMS.uWindDir,
+        uCloudShadowStrength: SHARED_ART_UNIFORMS.uCloudShadowStrength,
+        uHeightFogDensity: SHARED_ART_UNIFORMS.uHeightFogDensity,
+        uHeightFogBaseY: SHARED_ART_UNIFORMS.uHeightFogBaseY,
+        uHeightFogFalloff: SHARED_ART_UNIFORMS.uHeightFogFalloff,
+        uSunScatterColor: SHARED_ART_UNIFORMS.uSunScatterColor,
+        uSunScatterStrength: SHARED_ART_UNIFORMS.uSunScatterStrength,
         ...createSunShadowUniforms(),
       },
       side: THREE.DoubleSide,
@@ -156,7 +166,6 @@ export class GrassSystem {
     (u.uGrassBase.value as THREE.Color).copy(atm.grassBase);
     (u.uGrassTip.value as THREE.Color).copy(atm.grassTip);
     (u.uSunColor.value as THREE.Color).copy(atm.sunColor);
-    (u.uShadowTint.value as THREE.Color).copy(atm.shadowTint);
     (u.uFogColor.value as THREE.Color).copy(atm.fogColor);
     u.uFogDensity.value = atm.fogDensity;
   }

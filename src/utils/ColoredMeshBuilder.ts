@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { patchGhibliToonMaterial } from '../shaders/ghibliToonPatch';
 
 /** Shared 3-band toon ramp used by every v0.2 procedural prop. */
 export function makeToonGradient(): THREE.Texture {
@@ -12,7 +13,9 @@ export function makeToonGradient(): THREE.Texture {
 }
 
 export function makeToonVertexMaterial(gradient: THREE.Texture): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradient, vertexColors: true });
+  return patchGhibliToonMaterial(
+    new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradient, vertexColors: true }),
+  );
 }
 
 const _matrix = new THREE.Matrix4();
@@ -61,13 +64,27 @@ export class ColoredMeshBuilder {
     g.normalizeNormals();
     const count = g.getAttribute('position').count;
     const c = new THREE.Color(color);
-    const colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
+    const existing = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (existing) {
+      // Respect a pre-baked AO gradient while still applying the part tint.
+      for (let i = 0; i < count; i++) {
+        existing.setXYZ(
+          i,
+          existing.getX(i) * c.r,
+          existing.getY(i) * c.g,
+          existing.getZ(i) * c.b,
+        );
+      }
+      existing.needsUpdate = true;
+    } else {
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     }
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.parts.push(g);
   }
 
