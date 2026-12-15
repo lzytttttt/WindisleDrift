@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEBUG_TUNING, WORLD } from '../config/worldConfig';
 import { isInsideFarm } from '../config/v07FarmConfig';
+import { isInsideTownPaved } from '../config/v13Config';
 import type { AtmosphereState } from '../core/Atmosphere';
 import type { VehicleState } from '../core/types';
 import { createRng, smoothstep } from '../core/utils';
@@ -123,6 +124,7 @@ export class GrassSystem {
       if (y < 2.0 || y > 22.5) continue;
       if (terrain.getRoadDistance(x, z) < 1.2) continue;
       if (isInsideFarm(x, z, 0.4)) continue;
+      if (isInsideTownPaved(x, z, 0.5)) continue;
 
       const heightFade = 1 - smoothstep(18.5, 23.0, y) * 0.72;
       const h = (0.5 + rng() * 0.74) * heightFade;

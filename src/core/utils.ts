@@ -167,6 +167,7 @@ export const REGION_LABEL: Record<RegionId, string> = {
   SNOW_MOUNTAIN: '白雪云顶山',
   STARLIGHT_ISLE: '星潮孤岛',
   SKY_ISLAND: '天空浮石秘境',
+  WINDISLE_TOWN: '晴风小镇',
   OPEN_SEA: '远海',
 };
 
@@ -177,6 +178,7 @@ export const REGION_POETIC: Record<RegionId, string> = {
   SNOW_MOUNTAIN: '云在脚下，风里带着干净的凉意',
   STARLIGHT_ISLE: '灯塔把潮声，一圈一圈推向远方',
   SKY_ISLAND: '浮石停在云上，整片大陆都成了脚下的花园',
+  WINDISLE_TOWN: '钟楼敲响时，面包香和海风一起拐过街角',
   OPEN_SEA: '海面很宽，慢一点也没有关系',
 };
 

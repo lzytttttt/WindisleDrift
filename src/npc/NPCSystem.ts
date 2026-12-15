@@ -22,6 +22,10 @@ const HORN_EMOTES: Record<string, NPCMood[]> = {
   nami: ['happy', 'splash'],
   shiro: ['surprise', 'happy'],
   tomo: ['love', 'wave'],
+  mugi: ['wave', 'happy'],
+  guyu: ['happy', 'surprise'],
+  qinghe: ['wave', 'love'],
+  doudou: ['surprise', 'wave'],
 };
 
 /**

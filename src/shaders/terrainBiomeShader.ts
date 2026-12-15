@@ -268,7 +268,7 @@ void main() {
   float cloudShade = sampleCloudShadow(vWorldPos.xz) * uCloudShadowStrength;
   color = mix(
     color,
-    color * mix(vec3(0.76), uShadowTint * 1.15, 0.55),
+    color * mix(vec3(0.45, 0.55, 0.75), uShadowTint, 0.5),
     cloudShade
   );
 

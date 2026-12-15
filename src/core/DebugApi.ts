@@ -42,6 +42,9 @@ export class DebugApi {
 
   surfaceAtRover = (): string => this.deps.gameplay.surfaceDebug;
 
+  /** Terrain elevation probe used by visual acceptance captures. */
+  heightAtDebug = (x: number, z: number): number => this.deps.terrain.getHeight(x, z);
+
   teleport = (x: number, z: number): void => {
     const h = this.deps.terrain.getHeight(x, z);
     this.deps.gameplay.physics.teleport(x, h + VEHICLE.rideHeight, z);
@@ -465,6 +468,7 @@ export function installDebugSurface(target: object, api: DebugApi): void {
     v02Debug: { get: () => api.v02Debug, configurable: true },
     titleOpen: { get: () => api.titleOpen, configurable: true },
     surfaceAtRover: { value: api.surfaceAtRover, configurable: true },
+    heightAtDebug: { value: api.heightAtDebug, configurable: true },
     teleport: { value: api.teleport, configurable: true },
     viewFrom: { value: api.viewFrom, configurable: true },
     clearViewOverride: { value: api.clearViewOverride, configurable: true },

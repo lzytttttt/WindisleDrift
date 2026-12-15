@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LANDMARKS } from '../config/worldConfig';
 import { BELL_POS, TORII_POS } from '../config/v02Config';
+import { TOWN_LAYOUT } from '../config/v13Config';
 import type { NPCSystem } from '../npc/NPCSystem';
 import type { SeaTramSystem } from './SeaTramSystem';
 import type { SkyIslandBuilder } from './SkyIslandBuilder';
@@ -105,6 +106,25 @@ export class ShadowCasterSystem {
     add(new THREE.BoxGeometry(0.45, 4.2, 0.45), TORII_POS.x + 2.4, TORII_POS.z, 2.1);
     add(new THREE.BoxGeometry(6.2, 0.5, 0.6), TORII_POS.x, TORII_POS.z, 4.1);
     add(new THREE.CylinderGeometry(0.9, 1.1, 2.8, 7), BELL_POS.x, BELL_POS.z, 1.5);
+
+    // v1.3 Windisle Town silhouettes (low-poly proxy shadows on High/Medium).
+    const th = TOWN_LAYOUT.townHall;
+    add(new THREE.BoxGeometry(th.width + 0.3, 4.6, th.depth + 0.3), th.x, th.z, 2.2, th.rotation);
+    const ct = TOWN_LAYOUT.clockTower;
+    add(new THREE.BoxGeometry(2.1, 10.6, 2.4), ct.x, ct.z, 5.2);
+    add(new THREE.ConeGeometry(1.85, 1.9, 4), ct.x, ct.z, 10.3, Math.PI / 4);
+    const bk = TOWN_LAYOUT.bakery;
+    add(new THREE.BoxGeometry(bk.width + 0.2, 4.4, bk.depth + 0.2), bk.x, bk.z, 2.2, bk.rotation);
+    const bs = TOWN_LAYOUT.bookshop;
+    add(new THREE.BoxGeometry(bs.width + 0.2, 4.3, bs.depth + 0.2), bs.x, bs.z, 2.1, bs.rotation);
+    const tea = TOWN_LAYOUT.teahouse;
+    add(new THREE.BoxGeometry(tea.width + 0.2, 6.1, tea.depth + 0.2), tea.x, tea.z, 2.9, tea.rotation);
+    const gate = TOWN_LAYOUT.gate;
+    add(new THREE.BoxGeometry(0.5, 4.3, 0.5), gate.x - gate.halfSpan, gate.z, 2.1);
+    add(new THREE.BoxGeometry(0.5, 4.3, 0.5), gate.x + gate.halfSpan, gate.z, 2.1);
+    add(new THREE.BoxGeometry(gate.halfSpan * 2 + 0.8, 0.4, 0.5), gate.x, gate.z, 4.1);
+    const fountain = TOWN_LAYOUT.fountain;
+    add(new THREE.CylinderGeometry(2.2, 2.4, 1.2, 12), fountain.x, fountain.z, 0.6);
 
     const merged = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();

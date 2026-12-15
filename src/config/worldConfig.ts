@@ -8,7 +8,14 @@ export interface RoutePoint {
 }
 
 export interface RegionDef {
-  id: 'BUS_STOP_MEADOW' | 'FLOWER_SEA' | 'MISTY_CREEK' | 'SNOW_MOUNTAIN' | 'STARLIGHT_ISLE' | 'OPEN_SEA';
+  id:
+    | 'BUS_STOP_MEADOW'
+    | 'FLOWER_SEA'
+    | 'MISTY_CREEK'
+    | 'SNOW_MOUNTAIN'
+    | 'STARLIGHT_ISLE'
+    | 'WINDISLE_TOWN'
+    | 'OPEN_SEA';
   name: string;
   centerX: number;
   centerZ: number;
@@ -87,12 +94,21 @@ export const WEST_ROAD: RoutePoint[] = [
   { x: -68, z: 4 },
 ];
 
+/** v1.3 town spur: leaves the west lane and climbs gently to the town gate. */
+export const TOWN_ROAD: RoutePoint[] = [
+  { x: -42, z: 15 },
+  { x: -40.2, z: 19 },
+  { x: -38.2, z: 23.2 },
+  { x: -36.6, z: 28.3 },
+];
+
 /** Visual + biome roads. */
 export const ROADS: { points: RoutePoint[]; width: number }[] = [
   { points: SOUTH_ROAD, width: 2.2 },
   { points: EAST_ROAD, width: 2.2 },
   { points: WEST_ROAD, width: 1.8 },
   { points: MOUNTAIN_ROAD, width: 3.4 },
+  { points: TOWN_ROAD, width: 2.4 },
 ];
 
 /**
@@ -117,6 +133,7 @@ export const REGIONS: RegionDef[] = [
   { id: 'MISTY_CREEK', name: '林雾溪谷与遗迹浅滩', centerX: -76, centerZ: 14, radius: 52 },
   { id: 'SNOW_MOUNTAIN', name: '白雪云顶山', centerX: -12, centerZ: -108, radius: 70 },
   { id: 'STARLIGHT_ISLE', name: '星潮孤岛', centerX: 25, centerZ: 168, radius: 72 },
+  { id: 'WINDISLE_TOWN', name: '晴风小镇', centerX: -37, centerZ: 35.5, radius: 30 },
   { id: 'OPEN_SEA', name: '远海', centerX: 0, centerZ: 0, radius: 260 },
 ];
 
@@ -160,6 +177,7 @@ export const RESET_SPOTS: { x: number; z: number }[] = [
   { x: 16, z: -78 },
   { x: -9, z: -128 },
   { x: 10, z: 190 },
+  { x: -36.6, z: 27.9 },
 ];
 
 export const DEBUG_TUNING = {
@@ -167,7 +185,7 @@ export const DEBUG_TUNING = {
   flowerWind: 1.0,
   waveHeight: 1.0,
   exposure: 0.95,
-  bloomStrength: 0.22,
+  bloomStrength: 0.13,
   cameraDistance: 8.8,
   timeFlow: 1.0,
 };

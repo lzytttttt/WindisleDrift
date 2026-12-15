@@ -32,7 +32,7 @@ export class TitleOverlay {
       <div class="title-horizon"></div>
       <div class="title-center">
         <span class="title-kicker">WINDISLE DRIFT · GHIBLI ART BOOK</span>
-        <span class="title-version">v1.1</span>
+        <span class="title-version">v1.3 · Township</span>
         <h1>风屿晴航</h1>
         <p class="title-sub">风把海与山，写成了一封慢慢打开的信</p>
         <button type="button" class="title-start">${hasSave ? '继续航行' : '启航'}</button>
@@ -41,7 +41,7 @@ export class TitleOverlay {
         <p class="title-error" role="status"></p>
       </div>
       <div class="title-foot">
-        <span>海陆空三栖漫游 · 手绘水粉 · 3 步轻引导 · 日落巡礼终章</span>
+        <span>海陆空三栖漫游 · 晴风小镇 · 九位居民 · 顺滑驾驶手感</span>
         <span class="title-keys">WASD 驾驶 / Tab 地图 / B 露营 / U 巡游</span>
       </div>
       <input class="title-file" type="file" accept=".json,application/json" hidden />

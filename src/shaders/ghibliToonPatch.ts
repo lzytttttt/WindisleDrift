@@ -79,12 +79,12 @@ float ghibliNdotL = dot(ghibliN, normalize(uSunDir));
 float ghibliShadowMask = 1.0 - smoothstep(-0.18, 0.22, ghibliNdotL);
 gl_FragColor.rgb = mix(
   gl_FragColor.rgb,
-  gl_FragColor.rgb * uShadowTint * 1.45,
+  gl_FragColor.rgb * uShadowTint * 0.82,
   ghibliShadowMask * uShadowTintStrength
 );
 
 // 2) Fresnel rim only where the surface still catches the sun.
-float ghibliFresnel = pow(1.0 - max(dot(ghibliN, ghibliV), 0.0), 3.2);
+float ghibliFresnel = pow(1.0 - max(dot(ghibliN, ghibliV), 0.0), 2.2);
 float ghibliSunWrap = smoothstep(-0.25, 0.55, ghibliNdotL);
 gl_FragColor.rgb += uRimColor * ghibliFresnel * ghibliSunWrap * uRimStrength * uLocalRimScale;`,
         );

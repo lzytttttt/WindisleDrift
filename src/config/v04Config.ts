@@ -74,6 +74,15 @@ export const FAST_TRAVEL_SPOTS: FastTravelSpot[] = [
     skyIsland: true,
     unlockRadius: 26,
   },
+  {
+    id: 'town',
+    name: '晴风小镇',
+    subtitle: '晴风小镇 · 钟楼、面包房与喷泉广场',
+    x: -36.6,
+    z: 27.9,
+    region: 'WINDISLE_TOWN',
+    unlockRadius: 34,
+  },
 ];
 
 export const DEFAULT_UNLOCKED_LANDMARKS = ['station'];

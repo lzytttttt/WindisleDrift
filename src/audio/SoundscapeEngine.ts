@@ -100,6 +100,7 @@ export class SoundscapeEngine {
     events.on('bottle:quest_completed', () => this.playBottleStamp());
     events.on('market:special_order_fulfilled', () => this.playFarmCoin(180));
     events.on('homestead:visit_gift', () => this.playDecorChime());
+    events.on('town:bell', () => this.playTownBell());
   }
 
   get isMuted(): boolean {
@@ -736,6 +737,19 @@ export class SoundscapeEngine {
     gain.connect(this.master);
     src.start(t);
     src.stop(t + 0.85);
+  }
+
+  /** v1.3: warm three-note clock tower chime for Windisle Town. */
+  private playTownBell(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.02;
+    const notes = [392.0, 493.88, 587.33];
+    notes.forEach((freq, i) => {
+      const when = t + i * 0.62;
+      this.bell(freq, when, 0.075);
+      this.bell(freq * 2, when + 0.04, 0.026);
+    });
   }
 
   private playSkyChime(): void {

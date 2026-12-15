@@ -121,7 +121,7 @@ void main() {
 
   // v1.1: same world-XZ cloud shadow field as the terrain beneath the blades.
   float cloudShade = sampleCloudShadow(vWorldPos.xz) * uCloudShadowStrength;
-  col = mix(col, col * mix(vec3(0.76), uShadowTint * 1.15, 0.55), cloudShade);
+  col = mix(col, col * mix(vec3(0.45, 0.55, 0.75), uShadowTint, 0.5), cloudShade);
 
   col = applyGhibliAtmosphericFog(
     col,
@@ -287,7 +287,7 @@ void main() {
 
   // v1.1 cloud shade matches the terrain and grass word-for-word.
   float cloudShade = sampleCloudShadow(vWorldPos.xz) * uCloudShadowStrength;
-  col = mix(col, col * mix(vec3(0.76), uShadowTint * 1.15, 0.55), cloudShade);
+  col = mix(col, col * mix(vec3(0.45, 0.55, 0.75), uShadowTint, 0.5), cloudShade);
 
   float fogF = 1.0 - exp(-pow(vFogDepth * uFogDensity, 2.0));
   col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));

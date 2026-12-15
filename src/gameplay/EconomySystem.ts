@@ -429,7 +429,8 @@ export class EconomySystem {
 
   rollDailyOrders(day: number): DailyOrder[] {
     const rng = createRng(day * 7919 + 1301);
-    const npcIds: NPCId[] = ['okusu', 'aoi', 'nami', 'shiro', 'tomo'];
+    // v1.3: every island resident (including Windisle Town) can post orders.
+    const npcIds = Object.keys(NPC_FARM_PROFILES) as NPCId[];
     const shuffled = [...npcIds];
     // Unbiased Fisher-Yates instead of sort(() => rng() - 0.5).
     for (let i = shuffled.length - 1; i > 0; i--) {
@@ -523,7 +524,15 @@ export class EconomySystem {
     if (this.heartsFor(npcId) < 3) return;
     if (this.farm.npcGiftsClaimed.includes(npcId)) return;
     this.farm.npcGiftsClaimed.push(npcId);
-    if (npcId === 'okusu') this.addSeed('sky_lotus', 2);
+    const seedGift: Partial<Record<NPCId, [CropId, number]>> = {
+      okusu: ['sky_lotus', 2],
+      mugi: ['dewberry', 2],
+      guyu: ['frost_mint', 2],
+      qinghe: ['sunflower', 2],
+      doudou: ['glow_melon', 1],
+    };
+    const gift = seedGift[npcId];
+    if (gift) this.addSeed(gift[0], gift[1]);
     this.save.touch();
     const profile = NPC_FARM_PROFILES[npcId];
     this.events.emit('farm:gift', { npcId, message: profile.giftLine });

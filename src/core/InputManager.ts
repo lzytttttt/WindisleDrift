@@ -1,4 +1,5 @@
 import type { DriveInput } from './types';
+import { shapeSteerCurve } from '../vehicle/driveFeel';
 
 type InteractionListener = () => void;
 
@@ -199,7 +200,8 @@ export class InputManager {
     if (!pad) return;
 
     const axes = pad.axes;
-    this.gamepadSteer = this.deadzone(axes[0] ?? 0);
+    // v1.3: non-linear stick response for finer mid-range steering.
+    this.gamepadSteer = shapeSteerCurve(this.deadzone(axes[0] ?? 0));
     const rt = pad.buttons[7]?.value ?? 0;
     const lt = pad.buttons[6]?.value ?? 0;
     const stickThrottle = this.deadzone(-(axes[1] ?? 0));

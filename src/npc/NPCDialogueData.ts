@@ -22,6 +22,14 @@ export function buildDialogue(id: NPCId, ctx: DialogueContext): DialoguePage[] {
       return shiroDialogue(ctx);
     case 'tomo':
       return tomoDialogue(ctx);
+    case 'mugi':
+      return mugiDialogue(ctx);
+    case 'guyu':
+      return guyuDialogue(ctx);
+    case 'qinghe':
+      return qingheDialogue(ctx);
+    case 'doudou':
+      return doudouDialogue(ctx);
   }
 }
 
@@ -364,6 +372,102 @@ function tomoDialogue(ctx: DialogueContext): DialoguePage[] {
       speaker: '灯叔',
       text: '岛上的风比大陆更咸一点。你要是有空，就坐在堤岸上听听潮声再走。',
       choices: [{ label: '摸摸小柑', action: 'CLOSE' }, bye],
+    },
+  ];
+}
+
+// ------------------------------------------------------- v1.3 town residents
+
+function mugiDialogue(ctx: DialogueContext): DialoguePage[] {
+  const line =
+    ctx.completedDeliveries.length > 0
+      ? `风之邮差已经点亮了 ${completedCount(ctx)} 段旅程，小镇的烤箱也替你多预热了一会儿。`
+      : '面包房的炉火天没亮就生起来了，第一炉小圆面包要配上花海磨坊的面粉才够香。';
+  return [
+    {
+      speaker: '麦穗',
+      text: '欢迎来到晴风小镇！你闻到了吗？这条路一拐进广场，先撞进鼻子里的总是麦香。',
+      emote: 'happy',
+    },
+    {
+      speaker: '麦穗',
+      text: line,
+      emote: 'think',
+    },
+    {
+      speaker: '麦穗',
+      text: '要是农庄里有新鲜的星露草莓或者萤火瓜，记得给面包房留一份。我可以把它们做成小镇最受欢迎的早晨。',
+      choices: [{ label: '闻着香味逛逛小镇', action: 'CLOSE' }, bye],
+    },
+  ];
+}
+
+function guyuDialogue(ctx: DialogueContext): DialoguePage[] {
+  return [
+    {
+      speaker: '谷雨',
+      text: '轻一点脚步——钟楼里的齿轮正在对时。镇公所的钟面，是我爷爷那辈人亲手镶上去的。',
+      emote: 'think',
+    },
+    {
+      speaker: '谷雨',
+      text:
+        ctx.shardCount > 0
+          ? `你收集了 ${ctx.shardCount} 枚晴风星屑？怪不得走进广场时，钟摆好像比平时快了一拍。`
+          : '钟楼每天随着晨昏慢慢走。走到钟楼下面抬头看，分针会告诉你今天还剩多少风景。',
+      emote: 'happy',
+    },
+    {
+      speaker: '谷雨',
+      text: '走到钟楼脚下按 F，就能敲响小镇的铜钟。钟声一响，广场上的居民都会停下手里的活儿朝你挥手。',
+      choices: [{ label: '去钟楼试试敲钟', action: 'CLOSE' }, bye],
+    },
+  ];
+}
+
+function qingheDialogue(ctx: DialogueContext): DialoguePage[] {
+  return [
+    {
+      speaker: '青禾',
+      text: '欢迎光临风铃书店。门口的风铃是用海边的旧铜片做的，风一大，书页就会自己翻到有趣的那一页。',
+      emote: 'happy',
+    },
+    {
+      speaker: '青禾',
+      text:
+        ctx.postcardCount > 0
+          ? `你已经拍下了 ${ctx.postcardCount} 张晴风明信片？我最喜欢收集这些——每张都像夹在书里的一个晴天。`
+          : '书架上有一本《晴风列岛风物志》，写着古樟、风车、雪山和灯塔的故事。等你去过那些地方，再回来读会更有味道。',
+      emote: 'think',
+    },
+    {
+      speaker: '青禾',
+      text: '要是农庄里开了海风向日葵或天空星铃花，可以带一束来书店。干花夹进书里，就像把那一阵风也留住了。',
+      choices: [{ label: '翻翻门口的新书', action: 'CLOSE' }, bye],
+    },
+  ];
+}
+
+function doudouDialogue(ctx: DialogueContext): DialoguePage[] {
+  const met = ctx.completedDeliveries.length + (ctx.bellRungForQuest2 ? 1 : 0);
+  return [
+    {
+      speaker: '豆豆',
+      text: '哇！是海鸥号！车斗里能装下好多信吧？我长大了也要像你一样，把风屿的问候送到每一户门口！',
+      emote: 'wave',
+    },
+    {
+      speaker: '豆豆',
+      text:
+        met > 0
+          ? '我知道车站的大樟伯、花海的小葵、溪谷的波叔、雪山的白羽、孤岛的灯叔……现在小镇又多了麦穗姐、谷雨哥、青禾姐和我！'
+          : '我还在跟车站的红邮筒学认路。大樟伯在车站，小葵在花海风车，波叔在溪谷石桥，白羽在雪山云顶，灯叔在孤岛灯塔。',
+      emote: 'happy',
+    },
+    {
+      speaker: '豆豆',
+      text: '小镇广场的喷泉边最好认路啦！沿着拱门一直往里走，面包香在左边，钟楼在右手边，书店和茶屋就在南边。',
+      choices: [{ label: '谢谢小邮差', action: 'CLOSE' }, bye],
     },
   ];
 }

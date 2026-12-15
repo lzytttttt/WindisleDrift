@@ -10,12 +10,12 @@ import * as THREE from 'three';
 export const SHARED_ART_UNIFORMS = {
   uSunDir: { value: new THREE.Vector3(0.45, 0.72, 0.52).normalize() },
   uShadowTint: { value: new THREE.Color(0x6792c2) },
-  uShadowTintStrength: { value: 0.34 },
+  uShadowTintStrength: { value: 0.62 },
   uRimColor: { value: new THREE.Color(0xfff1c9) },
-  uRimStrength: { value: 0.28 },
+  uRimStrength: { value: 0.58 },
   uCloudTime: { value: 0 },
   uWindDir: { value: new THREE.Vector2(0.82, 0.57) },
-  uCloudShadowStrength: { value: 0.22 },
+  uCloudShadowStrength: { value: 0.6 },
   uHeightFogDensity: { value: 0.018 },
   uHeightFogBaseY: { value: 2.0 },
   uHeightFogFalloff: { value: 0.065 },
@@ -44,12 +44,12 @@ float cloudValueNoise(vec2 p) {
 
 /** 0.0 = direct sun, 1.0 = soft drifting cloud shade. */
 float sampleCloudShadow(vec2 worldXZ) {
-  vec2 drift = uWindDir * (uCloudTime * 0.012);
+  vec2 drift = uWindDir * (uCloudTime * 0.022);
   vec2 uv = worldXZ * 0.011 + drift;
   float n1 = cloudValueNoise(uv);
   float n2 = cloudValueNoise(uv * 2.15 - drift * 0.45);
   float cloud = n1 * 0.68 + n2 * 0.32;
-  return smoothstep(0.54, 0.80, cloud);
+  return smoothstep(0.40, 0.70, cloud);
 }
 `;
 
@@ -77,8 +77,7 @@ vec3 applyGhibliAtmosphericFog(
 
   float distFog = 1.0 - exp(-pow(dist * baseDensity, 1.35));
   float heightFactor = exp(-max(worldPos.y - heightBaseY, 0.0) * heightFalloff);
-  // 0.22 keeps the haze a soft valley veil instead of a full-screen wash.
-  float heightFog = (1.0 - exp(-dist * heightDensity * 1.45)) * heightFactor * 0.22;
+  float heightFog = (1.0 - exp(-dist * heightDensity * 1.45)) * heightFactor * 0.68;
   float totalFog = clamp(max(distFog, heightFog), 0.0, 0.96);
 
   float sunAlign = max(dot(viewDir, normalize(sunDir)), 0.0);

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { PALETTES, TIME_ORDER } from '../config/palettes';
 import { ART_PALETTES } from '../config/v11ArtConfig';
+import { DRIVE_FEEL } from '../config/v13Config';
 import type { QualityLevel, TimeOfDay } from '../core/types';
 import { createRng } from '../core/utils';
 import type { AtmosphereState } from '../core/Atmosphere';
-import { COLOR_GRADE_UNIFORMS } from '../shaders/colorGradePass';
+import { COLOR_GRADE_UNIFORMS, makeColorGradeColor } from '../shaders/colorGradePass';
 import { SHARED_ART_UNIFORMS } from '../shaders/sharedArtUniforms';
 import { cloudFragmentShader, cloudVertexShader } from '../shaders/skyShader';
 import { skyFragmentShader, skyVertexShader } from '../shaders/skyShader';
@@ -40,7 +41,11 @@ interface PaletteState {
   rimStrength: number;
   sunScatterStrength: number;
   heightFogFalloff: number;
+  heightFogBaseY: number;
+  heightFogDensity: number;
   saturation: number;
+  contrast: number;
+  vibrance: number;
   vignetteStrength: number;
 }
 
@@ -70,12 +75,16 @@ function createPaletteState(time: TimeOfDay): PaletteState {
     artShadowTint: new THREE.Color(art.shadowTint),
     artRimColor: new THREE.Color(art.rimColor),
     artSunScatterColor: new THREE.Color(art.sunScatterColor),
-    artShadowLift: new THREE.Color(art.shadowLift),
-    artHighlightGain: new THREE.Color(art.highlightGain),
+    artShadowLift: makeColorGradeColor(art.shadowLift),
+    artHighlightGain: makeColorGradeColor(art.highlightGain),
     rimStrength: art.rimStrength,
     sunScatterStrength: art.sunScatterStrength,
     heightFogFalloff: art.heightFogFalloff,
+    heightFogBaseY: art.heightFogBaseY,
+    heightFogDensity: art.heightFogDensity,
     saturation: art.saturation,
+    contrast: art.contrast,
+    vibrance: art.vibrance,
     vignetteStrength: art.vignetteStrength,
   };
 }
@@ -108,7 +117,11 @@ function clonePalette(src: PaletteState, dst: PaletteState): void {
   dst.rimStrength = src.rimStrength;
   dst.sunScatterStrength = src.sunScatterStrength;
   dst.heightFogFalloff = src.heightFogFalloff;
+  dst.heightFogBaseY = src.heightFogBaseY;
+  dst.heightFogDensity = src.heightFogDensity;
   dst.saturation = src.saturation;
+  dst.contrast = src.contrast;
+  dst.vibrance = src.vibrance;
   dst.vignetteStrength = src.vignetteStrength;
 }
 
@@ -140,7 +153,11 @@ function lerpPalette(a: PaletteState, b: PaletteState, t: number, out: PaletteSt
   out.rimStrength = a.rimStrength + (b.rimStrength - a.rimStrength) * t;
   out.sunScatterStrength = a.sunScatterStrength + (b.sunScatterStrength - a.sunScatterStrength) * t;
   out.heightFogFalloff = a.heightFogFalloff + (b.heightFogFalloff - a.heightFogFalloff) * t;
+  out.heightFogBaseY = a.heightFogBaseY + (b.heightFogBaseY - a.heightFogBaseY) * t;
+  out.heightFogDensity = a.heightFogDensity + (b.heightFogDensity - a.heightFogDensity) * t;
   out.saturation = a.saturation + (b.saturation - a.saturation) * t;
+  out.contrast = a.contrast + (b.contrast - a.contrast) * t;
+  out.vibrance = a.vibrance + (b.vibrance - a.vibrance) * t;
   out.vignetteStrength = a.vignetteStrength + (b.vignetteStrength - a.vignetteStrength) * t;
 }
 
@@ -177,7 +194,11 @@ function makeAtmosphere(): { state: AtmosphereState; palette: PaletteState } {
     rimStrength: palette.rimStrength,
     sunScatterStrength: palette.sunScatterStrength,
     heightFogFalloff: palette.heightFogFalloff,
+    heightFogBaseY: palette.heightFogBaseY,
+    heightFogDensity: palette.heightFogDensity,
     saturation: palette.saturation,
+    contrast: palette.contrast,
+    vibrance: palette.vibrance,
     vignetteStrength: palette.vignetteStrength,
   };
   return { state, palette };
@@ -215,7 +236,7 @@ export class SkyAndWeather {
   private shadowExtent = 72;
   private shadowRadius = 3.2;
   private shadowNormalBias = 0.04;
-  private shadowSnap = 1;
+  private shadowTexelSnap: number = DRIVE_FEEL.shadowTexelSnap;
   private naturalDawnFlag = false;
 
   constructor(scene: THREE.Scene) {
@@ -299,7 +320,7 @@ export class SkyAndWeather {
     this.shadowExtent = medium ? 52 : 72;
     this.shadowRadius = medium ? 2.4 : 3.2;
     this.shadowNormalBias = medium ? 0.045 : 0.04;
-    this.shadowSnap = medium ? 1.5 : 1;
+    this.shadowTexelSnap = DRIVE_FEEL.shadowTexelSnap;
     this.setShadowEnabled(true);
   }
 
@@ -334,13 +355,46 @@ export class SkyAndWeather {
     this.apply();
   }
 
+  /**
+   * v1.3: snap the shadow focus to whole shadow-map texels in light space
+   * instead of a 1 m world grid. The orthographic frustum now glides smoothly
+   * with the Gull (no once-per-metre shadow jump) while texel alignment keeps
+   * static shadow edges free of shimmer.
+   */
   updateShadowFocus(x: number, y: number, z: number): void {
     if (!this.shadowEnabled) return;
-    const snap = this.shadowSnap;
+    const dx = this.atmosphere.sunDir.x;
+    const dy = this.atmosphere.sunDir.y;
+    const dz = this.atmosphere.sunDir.z;
+    // right = up × dir, upLight = dir × right
+    let rx = dz;
+    let rz = -dx;
+    const rLen = Math.hypot(rx, rz);
+    if (rLen < 1e-5) {
+      rx = 1;
+      rz = 0;
+    } else {
+      rx /= rLen;
+      rz /= rLen;
+    }
+    const ux = -dy * dx;
+    const uy = dz * dz + dx * dx;
+    const uz = -dy * dz;
+    const uLen = Math.hypot(ux, uy, uz) || 1;
+    const uxN = ux / uLen;
+    const uyN = uy / uLen;
+    const uzN = uz / uLen;
+
+    const texel = ((this.shadowExtent * 2) / this.shadowMapSize) * this.shadowTexelSnap;
+    const alongRight = x * rx + z * rz;
+    const alongUp = x * uxN + y * uyN + z * uzN;
+    const alongDir = x * dx + y * dy + z * dz;
+    const snappedRight = Math.round(alongRight / texel) * texel;
+    const snappedUp = Math.round(alongUp / texel) * texel;
     this.shadowFocus.set(
-      Math.round(x / snap) * snap,
-      Math.round(y / snap) * snap,
-      Math.round(z / snap) * snap,
+      rx * snappedRight + uxN * snappedUp + dx * alongDir,
+      uyN * snappedUp + dy * alongDir,
+      rz * snappedRight + uzN * snappedUp + dz * alongDir,
     );
     this.positionSun();
   }
@@ -483,14 +537,21 @@ export class SkyAndWeather {
     art.uSunScatterColor.value.copy(a.artSunScatterColor);
     art.uSunScatterStrength.value = a.sunScatterStrength;
     art.uHeightFogFalloff.value = a.heightFogFalloff;
-    // Night removes cloud shade entirely; rain keeps only a whisper.
-    art.uCloudShadowStrength.value =
-      0.22 * Math.max(0, 1 - a.starStrength) * (1 - this.weatherRain * 0.727);
+    art.uHeightFogBaseY.value = a.heightFogBaseY;
+    art.uHeightFogDensity.value = a.heightFogDensity;
+    // Sunny cloud shade is now unmistakable (0.60); night removes it, rain
+    // tapers to the soft 0.06 overcast whisper.
+    const dayCloud = Math.max(0, 1 - a.starStrength);
+    const clearCloud = 0.6 * dayCloud;
+    const rainCloud = 0.06 * dayCloud;
+    art.uCloudShadowStrength.value = clearCloud + (rainCloud - clearCloud) * this.weatherRain;
 
     COLOR_GRADE_UNIFORMS.uShadowLift.value.copy(a.artShadowLift);
     COLOR_GRADE_UNIFORMS.uHighlightGain.value.copy(a.artHighlightGain);
     COLOR_GRADE_UNIFORMS.uSaturation.value = a.saturation;
     COLOR_GRADE_UNIFORMS.uVignetteStrength.value = a.vignetteStrength;
+    COLOR_GRADE_UNIFORMS.uContrast.value = a.contrast;
+    COLOR_GRADE_UNIFORMS.uVibrance.value = a.vibrance;
   }
 
   private buildClouds(): THREE.InstancedMesh {

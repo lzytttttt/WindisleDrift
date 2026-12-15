@@ -332,7 +332,7 @@ export class UICoordinator {
 
   /** v0.6: 0 % hides the paper completely, 18 % is the storybook maximum. */
   applyPaperGrain(value: number): void {
-    const safe = Number.isFinite(value) ? value : 0.09;
+    const safe = Number.isFinite(value) ? value : 0.06;
     const strength = Math.min(0.18, Math.max(0, safe));
     this.paperOverlay?.style.setProperty('opacity', strength.toFixed(3));
     this.paperOverlay?.classList.toggle('off', strength <= 0.001);

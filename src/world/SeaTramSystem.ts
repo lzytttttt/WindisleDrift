@@ -5,6 +5,7 @@ import type { EventBus } from '../core/EventBus';
 import type { VehicleState } from '../core/types';
 import { createRng } from '../core/utils';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
+import { roundedBoxGeometry } from '../utils/modelCraft';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 
 const CREAM = 0xfff6e3;
@@ -166,35 +167,110 @@ export class SeaTramSystem {
 
   private buildCar(index: number): void {
     const builder = new ColoredMeshBuilder();
-    // undercarriage (local +Z is forward, matching the tram curve tangent)
-    builder.add(new THREE.BoxGeometry(1.55, 0.26, 3.2), DARK, 0, 0.3, 0);
-    for (const side of [-1, 1]) {
-      for (const z of [-1.35, 1.35]) {
-        builder.add(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 9), 0x2c2a27, side * 0.86, 0.23, z, 0, 0, Math.PI / 2);
+    const L = CAR_LENGTH;
+    const half = L / 2;
+
+    // ---- Bogies: dark frames, axles, eight visible wheels and leaf springs.
+    builder.add(new THREE.BoxGeometry(1.34, 0.22, 3.1), DARK, 0, 0.34, 0);
+    for (const bz of [-1.34, 1.34]) {
+      builder.add(new THREE.BoxGeometry(1.52, 0.16, 0.18), 0x2e2b28, 0, 0.27, bz - 0.26);
+      builder.add(new THREE.BoxGeometry(1.52, 0.16, 0.18), 0x2e2b28, 0, 0.27, bz + 0.26);
+      for (const side of [-1, 1]) {
+        builder.add(new THREE.CylinderGeometry(0.255, 0.255, 0.17, 14), 0x282623, side * 0.84, 0.245, bz, 0, 0, Math.PI / 2);
+        builder.add(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 10), BRASS, side * 0.86, 0.245, bz, 0, 0, Math.PI / 2);
+        // leaf spring stack
+        builder.add(new THREE.BoxGeometry(0.08, 0.06, 0.78), 0x3f3c37, side * 0.62, 0.44, bz);
+        builder.add(new THREE.BoxGeometry(0.07, 0.05, 0.56), 0x56524b, side * 0.62, 0.5, bz);
+        builder.add(new THREE.BoxGeometry(0.06, 0.04, 0.34), 0x6a655d, side * 0.62, 0.55, bz);
       }
     }
-    // hull and cream upper body
-    builder.add(new THREE.BoxGeometry(1.9, 0.7, CAR_LENGTH), CREAM_DARK, 0, 0.82, 0);
-    builder.add(new THREE.BoxGeometry(1.96, 0.22, CAR_LENGTH + 0.08), BRICK, 0, 0.72, 0);
-    builder.add(new THREE.BoxGeometry(1.92, 0.18, CAR_LENGTH - 0.3), BLUE, 0, 0.52, 0);
-    builder.add(new THREE.BoxGeometry(1.72, 0.88, CAR_LENGTH - 0.55), CREAM, 0, 1.36, 0);
-    // arched roof (cylinder laid along the carriage, then gently flattened)
-    const roof = new THREE.CylinderGeometry(0.86, 0.86, CAR_LENGTH - 0.3, 12, 1, false);
+
+    // ---- Rounded riveted hull: brick skirt, brass belt, cream saloon, navy trim.
+    builder.add(roundedBoxGeometry(1.86, 0.34, L, 0.12, 2), BRICK, 0, 0.66, 0);
+    builder.add(roundedBoxGeometry(1.9, 0.12, L + 0.03, 0.05, 2), 0xa9483b, 0, 0.49, 0);
+    builder.add(roundedBoxGeometry(1.93, 0.1, L + 0.06, 0.045, 2), BRASS, 0, 0.835, 0);
+    builder.add(roundedBoxGeometry(1.82, 0.76, L - 0.06, 0.17, 2), CREAM, 0, 1.26, 0);
+    builder.add(roundedBoxGeometry(1.86, 0.13, L - 0.04, 0.05, 2), BLUE, 0, 1.01, 0);
+    builder.add(roundedBoxGeometry(1.86, 0.08, L - 0.08, 0.035, 2), 0xe6d8be, 0, 1.67, 0);
+    // vertical saloon pillars between windows
+    for (const side of [-1, 1]) {
+      for (const z of [-1.94, -1.2, -0.46, 0.46, 1.2, 1.94]) {
+        builder.add(roundedBoxGeometry(0.07, 0.64, 0.075, 0.025, 1), CREAM_DARK, side * 0.9, 1.34, z);
+      }
+      // brass handrail along the open platform ends
+      builder.add(new THREE.CylinderGeometry(0.025, 0.025, 0.82, 6), BRASS, side * 0.93, 1.2, -half + 0.06);
+      builder.add(new THREE.CylinderGeometry(0.025, 0.025, 0.82, 6), BRASS, side * 0.93, 1.2, half - 0.06);
+    }
+
+    // ---- Arched cream roof with navy edge gutter and riveted canvas ribs.
+    const roof = new THREE.CylinderGeometry(0.93, 0.93, L - 0.26, 18, 1, false);
     roof.rotateX(Math.PI / 2);
-    builder.add(roof, CREAM_DARK, 0, 1.78, 0, 0, 0, 0, 1, 0.42, 1);
-    // roof vents and little funnel on the front car
-    builder.add(new THREE.BoxGeometry(0.7, 0.14, 0.55), BRASS, 0, 1.98, -1.1);
-    builder.add(new THREE.CylinderGeometry(0.14, 0.19, 0.5, 8), DARK, 0, 2.0, 1.35);
-    builder.add(new THREE.CylinderGeometry(0.21, 0.21, 0.09, 8), BRASS, 0, 2.25, 1.35);
+    builder.add(roof, CREAM_DARK, 0, 1.69, 0, 0, 0, 0, 1, 0.4, 1);
+    for (const side of [-1, 1]) {
+      builder.add(new THREE.BoxGeometry(0.08, 0.07, L - 0.2), 0x315f7c, side * 0.88, 1.75, 0);
+    }
+    for (const z of [-1.55, -0.78, 0, 0.78, 1.55]) {
+      const rib = new THREE.TorusGeometry(0.935, 0.035, 5, 12, Math.PI);
+      builder.add(rib, 0xd8c8ab, 0, 1.69, z, 0, Math.PI / 2, 0, 1, 0.42, 1);
+    }
+    // clerestory roof lantern and brass end caps
+    builder.add(roundedBoxGeometry(0.66, 0.14, 2.05, 0.06, 2), CREAM, 0, 2.09, -0.1);
+    builder.add(roundedBoxGeometry(0.72, 0.05, 2.14, 0.02, 1), BRASS, 0, 2.02, -0.1);
+    for (const z of [-1.18, 0.98]) {
+      builder.add(new THREE.SphereGeometry(0.09, 7, 5), BRASS, 0, 2.08, z);
+    }
+    // clerestory little glowing portholes
+    // steam funnel near the forward third, plus twin brass roof horns
+    builder.add(new THREE.CylinderGeometry(0.13, 0.18, 0.46, 10), DARK, 0, 2.16, 1.28);
+    builder.add(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 10), BRASS, 0, 2.42, 1.28);
+    builder.add(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 10), 0x232220, 0, 2.47, 1.28);
+    for (const z of [-1.28, -1.06]) {
+      builder.add(new THREE.CylinderGeometry(0.055, 0.085, 0.2, 8), BRASS, 0.34, 2.24, z);
+    }
     if (index === 0) {
-      builder.add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 5), BRASS, 0, 2.06, 0.1);
-      builder.add(new THREE.BoxGeometry(0.05, 0.05, 0.9), BRASS, 0, 2.38, 0.1);
+      // trolley pole arching back toward the overhead wire + brass contact shoe
+      const polePts = [
+        new THREE.Vector3(-0.3, 2.06, 0.2),
+        new THREE.Vector3(-0.3, 2.56, -0.15),
+        new THREE.Vector3(-0.3, 2.9, -0.82),
+      ];
+      builder.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(polePts), 10, 0.045, 6, false), BRASS);
+      builder.add(new THREE.SphereGeometry(0.1, 8, 6), BRASS, -0.3, 2.06, 0.2);
+      builder.add(roundedBoxGeometry(0.16, 0.1, 0.34, 0.03, 1), DARK, -0.3, 2.92, -0.95);
+      builder.add(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 6), BRASS, -0.3, 2.96, -0.95, 0, 0, Math.PI / 2);
     }
-    // end buffers and bell housing
-    for (const z of [-CAR_LENGTH / 2 + 0.08, CAR_LENGTH / 2 - 0.08]) {
-      builder.add(new THREE.BoxGeometry(1.3, 0.35, 0.24), DARK, 0, 0.72, z);
+    // front bell dome
+    builder.add(new THREE.SphereGeometry(0.13, 10, 7), BRASS, 0, 2.02, 1.82);
+    builder.add(new THREE.CylinderGeometry(0.035, 0.05, 0.14, 6), BRASS, 0, 2.15, 1.82);
+
+    // ---- Front & rear ends: rounded cheeks, brass bumper beam, buffers, cowcatcher.
+    for (const end of [-1, 1]) {
+      const ez = end * (half - 0.02);
+      builder.add(roundedBoxGeometry(1.74, 0.74, 0.16, 0.07, 2), CREAM_DARK, 0, 1.28, ez);
+      builder.add(roundedBoxGeometry(1.8, 0.32, 0.18, 0.07, 2), BRICK, 0, 0.68, ez);
+      builder.add(roundedBoxGeometry(1.84, 0.12, 0.22, 0.05, 2), BRASS, 0, 0.85, ez);
+      // bumper beam and round buffers
+      builder.add(roundedBoxGeometry(1.88, 0.13, 0.14, 0.05, 1), DARK, 0, 0.44, end * (half + 0.16));
+      for (const bx of [-0.58, 0.58]) {
+        builder.add(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 12), DARK, bx, 0.44, end * (half + 0.28), Math.PI / 2, 0, 0);
+        builder.add(new THREE.CylinderGeometry(0.145, 0.145, 0.055, 12), BRASS, bx, 0.44, end * (half + 0.4), Math.PI / 2, 0, 0);
+      }
+      // slanted cowcatcher slats
+      builder.add(new THREE.BoxGeometry(1.46, 0.07, 0.54), DARK, 0, 0.26, end * (half + 0.16), -end * 0.42, 0, 0);
+      for (let k = -2; k <= 2; k++) {
+        builder.add(new THREE.BoxGeometry(0.07, 0.09, 0.62), BRASS, k * 0.27, 0.3, end * (half + 0.18), -end * 0.42, 0, 0);
+      }
+      // boarding steps below the saloon doors
+      builder.add(new THREE.BoxGeometry(0.44, 0.07, 0.5), DARK, 0, 0.26, end * (half + 0.03));
     }
-    builder.add(new THREE.SphereGeometry(0.12, 6, 5), BRASS, 0, 2.46, 0.1);
+
+    // ---- Side saloon doors with brass handles & lower kick plates.
+    for (const side of [-1, 1]) {
+      builder.add(roundedBoxGeometry(0.055, 0.6, 0.56, 0.02, 1), CREAM_DARK, side * 0.915, 1.35, 0);
+      builder.add(roundedBoxGeometry(0.06, 0.16, 0.54, 0.02, 1), BLUE, side * 0.925, 1.04, 0);
+      builder.add(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 6), BRASS, side * 0.95, 1.32, 0.18);
+    }
+
     const bodyMesh = builder.build(this.bodyMat);
     const group = new THREE.Group();
     group.name = `SeaTramCar${index}`;
@@ -203,16 +279,32 @@ export class SeaTramSystem {
       group.add(bodyMesh);
     }
 
+    // ---- Emissive layer: ten saloon windows, clerestory lights, door windows,
+    // round headlamp lenses, destination board and two tail lamps.
     const windowBuilder = new ColoredMeshBuilder();
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        const z = -1.6 + i * 0.8;
-        windowBuilder.add(new THREE.BoxGeometry(0.05, 0.46, 0.5), WARM, side * 0.875, 1.44, z);
+      for (const wz of [-1.57, -0.84, 0.84, 1.57]) {
+        windowBuilder.add(roundedBoxGeometry(0.055, 0.46, 0.58, 0.035, 2), WARM, side * 0.905, 1.36, wz);
+        // little cream sash bar across each window
+        windowBuilder.add(new THREE.BoxGeometry(0.02, 0.035, 0.56), 0xf7e4b8, side * 0.94, 1.36, wz);
+      }
+      // door window
+      windowBuilder.add(roundedBoxGeometry(0.045, 0.34, 0.34, 0.03, 2), 0xffe6ac, side * 0.94, 1.47, 0);
+      // clerestory glazing strip
+      for (const lz of [-0.92, -0.52, -0.12, 0.28, 0.68]) {
+        windowBuilder.add(new THREE.BoxGeometry(0.04, 0.09, 0.26), 0xffe5a8, side * 0.335, 2.09, lz);
       }
     }
-    // headlamp and destination board
-    windowBuilder.add(new THREE.SphereGeometry(0.14, 8, 6), 0xfff2c4, 0, 1.2, CAR_LENGTH / 2 - 0.18, 0, 0, 0, 0.65, 1, 0.65);
-    windowBuilder.add(new THREE.BoxGeometry(0.58, 0.2, 0.04), 0xffe6b0, 0, 1.9, CAR_LENGTH / 2 - 0.25);
+    for (const end of [-1, 1]) {
+      // round headlamp / tail-lamp lenses in brass buckets
+      windowBuilder.add(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 14), end > 0 ? 0xfff3ca : 0xff7a5e, 0, 1.42, end * (half + 0.04), Math.PI / 2, 0, 0);
+      // illuminated destination board
+      windowBuilder.add(roundedBoxGeometry(0.62, 0.19, 0.035, 0.03, 1), 0xffe6b0, 0, 1.87, end * (half + 0.03));
+      // two small marker lamps beside the board
+      for (const mx of [-0.44, 0.44]) {
+        windowBuilder.add(new THREE.SphereGeometry(0.055, 8, 6), 0xffe2a0, mx, 1.87, end * (half + 0.05));
+      }
+    }
     const windowGeo = windowBuilder.buildGeometry();
     let windowMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
     if (windowGeo) {

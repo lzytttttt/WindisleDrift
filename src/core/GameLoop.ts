@@ -13,7 +13,7 @@ export class GameLoop {
 
   constructor(
     private readonly fixedUpdate: (dt: number) => void,
-    private readonly render: (dt: number, elapsed: number) => void,
+    private readonly render: (dt: number, elapsed: number, alpha: number) => void,
   ) {}
 
   start(): void {
@@ -43,7 +43,10 @@ export class GameLoop {
     }
     if (steps === 5) this.accumulator = 0;
 
-    this.render(rawDt, elapsed);
+    // v1.3: expose the leftover fraction of the fixed step so rendering can
+    // interpolate between the previous and current physics snapshots.
+    const alpha = Math.min(1, Math.max(0, this.accumulator / FIXED_DT));
+    this.render(rawDt, elapsed, alpha);
     this.rafId = requestAnimationFrame(this.tick);
   };
 }

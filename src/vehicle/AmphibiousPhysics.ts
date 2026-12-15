@@ -1,5 +1,6 @@
 import { RESET_SPOTS, WORLD } from '../config/worldConfig';
 import { VEHICLE } from '../config/vehicleConfig';
+import { DRIVE_FEEL } from '../config/v13Config';
 import type { FlightPlatform, ThermalColumn } from '../config/v03Config';
 import type { EventBus } from '../core/EventBus';
 import type { DriveInput, ObstacleCircle, VehicleState } from '../core/types';
@@ -8,6 +9,18 @@ import { createVehicleState } from '../core/types';
 import { SpatialGrid } from '../utils/SpatialGrid';
 import type { TerrainSampler } from '../world/TerrainSampler';
 import type { WaterSampler } from '../world/WaterSampler';
+import {
+  captureKinematicSample,
+  createKinematicSample,
+  interpolateRenderState,
+  type KinematicSample,
+} from './vehicleInterpolation';
+import {
+  effectiveSteerMax,
+  shouldConsumeJumpBuffer,
+  stepSteerInput,
+  stepThrottleInput,
+} from './driveFeel';
 
 interface DynamicObstacle extends ObstacleCircle {
   active: boolean;
@@ -68,6 +81,12 @@ export class AmphibiousPhysics {
   private inThermal = false;
   private landingHold = 0;
   private jumpHoldTime = 0;
+  // ---- v1.3 feel + fixed-step render interpolation ----------------------
+  private steerInput = 0;
+  private smoothThrottle = 0;
+  private jumpBufferTimer = 0;
+  private prevSample: KinematicSample = createKinematicSample();
+  private renderState: VehicleState;
 
   constructor(terrain: TerrainSampler, water: WaterSampler, events: EventBus) {
     this.terrain = terrain;
@@ -82,6 +101,23 @@ export class AmphibiousPhysics {
     this.bodyY = this.state.position.y;
     this.updateSurfaceBiome();
     this.state.currentRegion = terrain.getRegion(spawn.x, spawn.z, ground);
+    this.renderState = createVehicleState(this.state.position.x, this.state.position.y, this.state.position.z);
+    this.syncSnapshots();
+  }
+
+  /** v1.3: snap the interpolation history (teleport / reset / first frame). */
+  private syncSnapshots(): void {
+    captureKinematicSample(this.state, this.prevSample);
+    interpolateRenderState(this.renderState, this.state, this.prevSample, 1);
+  }
+
+  /**
+   * v1.3: interpolated visual state for the current render frame. Logic
+   * systems keep reading the authoritative `state`; camera, vehicle model,
+   * shadows and VFX consume this smooth snapshot.
+   */
+  getRenderState(alpha: number): VehicleState {
+    return interpolateRenderState(this.renderState, this.state, this.prevSample, alpha);
   }
 
   addObstacle(x: number, z: number, radius: number): void {
@@ -179,6 +215,11 @@ export class AmphibiousPhysics {
     this.prevAlong = 0;
     this.landingHold = 0;
     this.jumpHoldTime = 0;
+    this.steerInput = 0;
+    this.smoothThrottle = 0;
+    this.jumpBufferTimer = 0;
+    this.wasJumpDown = false;
+    this.syncSnapshots();
   }
 
   resetToNearest(): void {
@@ -229,8 +270,15 @@ export class AmphibiousPhysics {
     this.inThermal = false;
     this.landingHold = 0;
     this.jumpHoldTime = 0;
+    this.steerInput = 0;
+    this.smoothThrottle = 0;
+    this.jumpBufferTimer = 0;
+    this.wasJumpDown = false;
+    this.pitchSmooth = 0;
+    this.rollSmooth = 0;
     this.updateSurfaceBiome();
     this.state.currentRegion = this.terrain.getRegion(best.x, best.z, ground);
+    this.syncSnapshots();
     this.events.emit('hint', { text: '海风把你送回了最近的安全岸边', duration: 3.2 });
     this.events.emit('vehicle-mode', { mode: 'LAND' });
   }
@@ -289,6 +337,10 @@ export class AmphibiousPhysics {
 
   update(dt: number, input: DriveInput, time: number): void {
     const s = this.state;
+    captureKinematicSample(s, this.prevSample);
+    const jumpPressed = input.jump && !this.wasJumpDown;
+    if (jumpPressed) this.jumpBufferTimer = DRIVE_FEEL.jumpBufferSeconds;
+    else this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     const px = s.position.x;
     const pz = s.position.z;
     const terrainY = this.terrain.getHeight(px, pz);
@@ -374,8 +426,14 @@ export class AmphibiousPhysics {
           : (boostActive ? VEHICLE.boostLandSpeed : VEHICLE.maxLandSpeed) * this.walkSpeedScale;
     const speedRatio = clamp(Math.abs(s.speed) / maxSpeed, 0, 1);
 
-    const steerTarget = input.steer * VEHICLE.steerMax;
-    const steerLambda = input.steer === 0 ? VEHICLE.steerReleaseSmooth : VEHICLE.steerSmooth;
+    // v1.3: damped analog steering ramp + speed-narrowed front wheel angle.
+    this.steerInput = stepSteerInput(this.steerInput, input.steer, dt);
+    this.smoothThrottle = stepThrottleInput(this.smoothThrottle, input.throttle, dt);
+    const steerTarget = this.steerInput * effectiveSteerMax(speedRatio);
+    const steerLambda =
+      Math.abs(input.steer) < 0.05 || input.steer * s.steerAngle < 0
+        ? VEHICLE.steerReleaseSmooth
+        : VEHICLE.steerSmooth;
     s.steerAngle = damp(s.steerAngle, steerTarget, steerLambda, dt);
 
     const fx = Math.sin(s.heading);
@@ -392,15 +450,15 @@ export class AmphibiousPhysics {
     if (drifting) {
       if (!input.jump || mode === 'WATER_FLOAT' || Math.abs(along) < 6) drifting = false;
     } else if (
-      input.jump &&
-      !this.wasJumpDown &&
+      jumpPressed &&
       mode !== 'WATER_FLOAT' &&
-      Math.abs(along) > 8 &&
-      Math.abs(input.steer) > 0.12
+      Math.abs(along) > DRIVE_FEEL.driftMinSpeed &&
+      Math.abs(input.steer) > DRIVE_FEEL.driftMinSteer
     ) {
       drifting = true;
       s.driftTime = 0;
       s.driftCharge = 0;
+      this.jumpBufferTimer = 0;
       this.events.emit('vehicle:driftStart', { isSnow: s.surfaceBiome.snow > 0.45 });
     }
 
@@ -439,9 +497,11 @@ export class AmphibiousPhysics {
     let alongAccel = 0;
     if (input.throttle !== 0) {
       if (along * input.throttle < -0.2) {
+        // Braking keeps the raw input for crisp, immediate response.
         alongAccel += input.throttle * VEHICLE.brakePower;
       } else {
-        alongAccel += input.throttle * accel;
+        // v1.3: progressive throttle launch / reverse for a silkier start.
+        alongAccel += this.smoothThrottle * accel;
       }
     }
     if (drifting) alongAccel += 1.8;
@@ -496,8 +556,8 @@ export class AmphibiousPhysics {
       along = -VEHICLE.reverseSpeed * (mode === 'WATER_FLOAT' ? 1.35 : 1);
     }
     if (this.landingHold > 0.001) {
-      along *= Math.exp(-6.2 * dt);
-      lateral *= Math.exp(-4.5 * dt);
+      along *= Math.exp(-DRIVE_FEEL.glideLandingAlongDamp * dt);
+      lateral *= Math.exp(-DRIVE_FEEL.glideLandingLateralDamp * dt);
     }
 
     // lateral grip: snow slides, water glides, drift deliberately lets go
@@ -526,8 +586,12 @@ export class AmphibiousPhysics {
       : 0;
     s.visualSlipYaw = damp(s.visualSlipYaw, driftSlipTarget, drifting ? 7 : 10, dt);
 
-    const accelMeasured = (along - this.prevAlong) / Math.max(dt, 0.0001);
-    s.longitudinalAccel = clamp(accelMeasured, -34, 34);
+    const accelMeasured = clamp(
+      (along - this.prevAlong) / Math.max(dt, 0.0001),
+      -DRIVE_FEEL.accelClamp,
+      DRIVE_FEEL.accelClamp,
+    );
+    s.longitudinalAccel = damp(s.longitudinalAccel, accelMeasured, DRIVE_FEEL.accelSmoothLambda, dt);
     this.prevAlong = along;
     s.speed = along;
 
@@ -565,7 +629,10 @@ export class AmphibiousPhysics {
       targetPitch *= 0.8;
       targetRoll *= 0.8;
     }
-    const attitudeSpeed = mode === 'WATER_FLOAT' ? 4.6 : 6.8;
+    const attitudeSpeed =
+      mode === 'WATER_FLOAT'
+        ? 4.6
+        : lerp(DRIVE_FEEL.attitudeLambdaLow, DRIVE_FEEL.attitudeLambdaHigh, speedRatio);
     this.pitchSmooth = damp(this.pitchSmooth, targetPitch, attitudeSpeed, dt);
     this.rollSmooth = damp(this.rollSmooth, targetRoll, attitudeSpeed, dt);
     s.pitch = this.pitchSmooth;
@@ -581,17 +648,18 @@ export class AmphibiousPhysics {
       this.thermalTime = Math.max(0, this.thermalTime - dt * 1.8);
     }
 
-    // jump / wave hop (skip when the same press just started a drift)
+    // jump / wave hop (skip when the same press just started a drift).
+    // v1.3: a press up to 0.16 s before touchdown is buffered and fires on landing.
     if (
-      input.jump &&
-      !this.wasJumpDown &&
       !s.drifting &&
       this.jumpCooldown <= 0 &&
-      this.airOffset <= 0.001
+      this.airOffset <= 0.001 &&
+      shouldConsumeJumpBuffer(jumpPressed, this.jumpBufferTimer)
     ) {
       this.airVel = mode === 'WATER_FLOAT' ? 2.7 : 3.4;
       this.airOffset = 0.001;
       this.jumpCooldown = VEHICLE.jumpCooldown;
+      this.jumpBufferTimer = 0;
     }
 
     if (this.airOffset > 0 || this.airVel !== 0) {
@@ -651,7 +719,11 @@ export class AmphibiousPhysics {
         this.bodyY = target;
       } else {
         const prev = this.bodyY;
-        this.bodyY = damp(this.bodyY, target, mode === 'SHALLOW_WADE' ? 8 : 11, dt);
+        const bodyLambda =
+          mode === 'SHALLOW_WADE'
+            ? 8
+            : lerp(DRIVE_FEEL.bodyLambdaLow, DRIVE_FEEL.bodyLambdaHigh, speedRatio);
+        this.bodyY = damp(this.bodyY, target, bodyLambda, dt);
         s.velocity.y = (this.bodyY - prev) / Math.max(dt, 0.0001);
       }
       this.waterVel = 0;
@@ -746,6 +818,7 @@ export class AmphibiousPhysics {
     this.airVel = 0;
     this.waterVel = 0;
     this.jumpCooldown = 0.55;
+    this.jumpBufferTimer = 0;
     this.events.emit('vehicle:glider', { open: true });
     this.events.emit('vehicle-mode', { mode: 'GLIDING' });
     this.events.emit('hint', {
@@ -899,8 +972,9 @@ export class AmphibiousPhysics {
     s.position.y = this.bodyY;
     s.velocity.y = 0;
     s.suspensionDip = water ? -0.24 : -0.2;
-    this.landingHold = 1.25;
+    this.landingHold = DRIVE_FEEL.glideLandingHold;
     this.jumpCooldown = 0.7;
+    this.jumpBufferTimer = 0;
     if (water) {
       this.events.emit('splash', { strength: 1.1 });
       this.events.emit('vehicle:impactShake', { strength: 0.08 });

@@ -2,7 +2,7 @@ import type { NPCId } from '../npc/NPCTypes';
 
 /** v0.6 art-system constants and the five-resident storybook catalogue. */
 export const V06_ART = {
-  defaultPaperGrain: 0.09,
+  defaultPaperGrain: 0.06,
   maxPaperGrain: 0.18,
   portraitSize: 512,
   keyArt: 'assets/promo/windisle_key_art.webp',
@@ -70,10 +70,51 @@ export const NPC_RESIDENTS: ResidentCard[] = [
     questId: 'sea_reply',
     questTitle: '跨海回信',
   },
+  // ---- v1.3 Windisle Town residents --------------------------------------
+  {
+    id: 'mugi',
+    name: '麦穗',
+    role: '小镇面包师',
+    region: '晴风小镇 · 麦穗面包房',
+    visitHint: '去晴风小镇的面包房前拜访',
+    blurb: '天还没亮，面包房的烟囱就先醒了。她总说，刚出炉的面包要配着海风吃才最香。',
+    questTitle: '麦香晨钟',
+  },
+  {
+    id: 'guyu',
+    name: '谷雨',
+    role: '钟楼修缮匠',
+    region: '晴风小镇 · 钟楼镇公所',
+    visitHint: '去晴风小镇的钟楼广场拜访',
+    blurb: '小镇钟楼的每一枚齿轮都由他亲手校准。钟声一响，广场上的鸽子都会慢半拍。',
+    questTitle: '钟楼时光',
+  },
+  {
+    id: 'qinghe',
+    name: '青禾',
+    role: '风铃书店主理人',
+    region: '晴风小镇 · 风铃书店',
+    visitHint: '去晴风小镇的风铃书店拜访',
+    blurb: '书店门口总晾着新摘的干花，书页里夹着风屿旧地图与写给远方的明信片。',
+    questTitle: '书页花信',
+  },
+  {
+    id: 'doudou',
+    name: '豆豆',
+    role: '小镇邮差学徒',
+    region: '晴风小镇 · 喷泉广场',
+    visitHint: '去晴风小镇的喷泉广场拜访',
+    blurb: '背着几乎比自己还大的信袋，他记得岛上每位居民的门牌，也记得每一封没寄出的问候。',
+    questTitle: '小小邮差',
+  },
 ];
+
+/** New v1.3 residents ship hand-drawn local SVG portraits; legacy five keep WebP. */
+const PORTRAIT_SVG_IDS: ReadonlySet<string> = new Set(['mugi', 'guyu', 'qinghe', 'doudou']);
 
 export function portraitUrl(id: NPCId): string {
   const base = import.meta.env.BASE_URL || './';
   const prefix = base.endsWith('/') ? base : `${base}/`;
-  return `${prefix}assets/portraits/${encodeURIComponent(id)}.webp`;
+  const ext = PORTRAIT_SVG_IDS.has(id) ? 'svg' : 'webp';
+  return `${prefix}assets/portraits/${encodeURIComponent(id)}.${ext}`;
 }

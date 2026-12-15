@@ -11,6 +11,7 @@ export type RegionId =
   | 'SNOW_MOUNTAIN'
   | 'STARLIGHT_ISLE'
   | 'SKY_ISLAND'
+  | 'WINDISLE_TOWN'
   | 'OPEN_SEA';
 
 export interface BiomeWeights {

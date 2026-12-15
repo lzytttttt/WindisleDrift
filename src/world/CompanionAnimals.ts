@@ -3,6 +3,7 @@ import type { EventBus } from '../core/EventBus';
 import type { VehicleState } from '../core/types';
 import { clamp, createRng, damp } from '../core/utils';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
+import { applySphericalNormals } from '../utils/sphericalNormals';
 import type { TerrainSampler } from './TerrainSampler';
 
 type SheepState = 'GRAZE' | 'WANDER' | 'HOP_AWAY' | 'VISIT';
@@ -107,19 +108,58 @@ export class CompanionAnimals {
     }
   }
 
+  private woolLobe(
+    builder: ColoredMeshBuilder,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+    sz: number,
+  ): void {
+    const geo = new THREE.IcosahedronGeometry(1, 2);
+    geo.scale(sx, sy, sz);
+    applySphericalNormals(geo, -0.24, 0.88);
+    builder.add(geo, color, x, y, z);
+  }
+
   private buildSheepMesh(): THREE.InstancedMesh {
     const builder = new ColoredMeshBuilder();
-    builder.add(new THREE.SphereGeometry(0.62, 10, 8), 0xf6f2e8, 0, 0.72, 0, 0, 0, 0, 1.1, 0.84, 1.35);
-    builder.add(new THREE.SphereGeometry(0.35, 9, 7), 0xf9f7f0, 0.08, 0.88, 0.58);
-    builder.add(new THREE.SphereGeometry(0.26, 8, 6), 0x5b4a41, 0.1, 0.96, 0.88, 0, 0, 0, 0.85, 0.9, 0.9);
+    // Cloud-soft fleece: a cluster of rounded wool lobes replaces the old
+    // single egg-shaped body, with a real neck ruff, forelock and tail puff.
+    const wool = 0xf8f4ea;
+    const woolWarm = 0xefe8d8;
+    const woolShade = 0xe4dccb;
+    this.woolLobe(builder, wool, 0, 0.74, 0, 0.56, 0.46, 0.68);
+    this.woolLobe(builder, woolWarm, 0, 0.86, 0.36, 0.44, 0.38, 0.44);
+    this.woolLobe(builder, wool, 0, 0.78, -0.38, 0.48, 0.4, 0.46);
+    this.woolLobe(builder, woolShade, 0, 0.56, 0.04, 0.52, 0.32, 0.62);
     for (const side of [-1, 1]) {
-      builder.add(new THREE.SphereGeometry(0.1, 6, 5), 0x4d3e36, 0.1 + side * 0.24, 1.06, 0.95, 0, 0, side * 0.5, 0.8, 1.2, 0.5);
-      builder.add(new THREE.SphereGeometry(0.045, 5, 4), 0xffffff, 0.08 + side * 0.09, 1.02, 1.12);
+      this.woolLobe(builder, side > 0 ? wool : woolWarm, side * 0.36, 0.74, -0.08, 0.36, 0.36, 0.44);
+      this.woolLobe(builder, woolWarm, side * 0.32, 0.82, 0.26, 0.32, 0.3, 0.34);
+      this.woolLobe(builder, wool, side * 0.3, 0.64, -0.38, 0.34, 0.3, 0.34);
+      // ears
+      builder.add(new THREE.SphereGeometry(0.105, 8, 6), 0x5a473d, side * 0.27, 0.97, 0.82, 0, 0, side * 0.55, 1.0, 0.55, 1.35);
+      builder.add(new THREE.SphereGeometry(0.065, 6, 5), 0xc79584, side * 0.3, 0.97, 0.845, 0, 0, side * 0.55, 0.9, 0.45, 1.15);
+      // dark gentle eyes with catchlights
+      builder.add(new THREE.SphereGeometry(0.046, 7, 6), 0x2f2723, side * 0.1, 0.985, 1.015);
+      builder.add(new THREE.SphereGeometry(0.018, 5, 4), 0xffffff, side * 0.1 + 0.018, 1.0, 1.052);
     }
-    builder.add(new THREE.SphereGeometry(0.07, 5, 4), 0x332a26, 0.1, 0.9, 1.14);
-    for (const sx of [-0.34, 0.34]) {
-      for (const sz of [-0.38, 0.38]) {
-        builder.add(new THREE.CylinderGeometry(0.075, 0.09, 0.42, 5), 0x57443a, sx, 0.22, sz);
+    // fluffy topknot and dark muzzle
+    this.woolLobe(builder, wool, 0, 1.12, 0.74, 0.26, 0.22, 0.24);
+    builder.add(new THREE.SphereGeometry(0.235, 12, 9), 0x5d4b41, 0, 0.9, 0.82, 0, 0, 0, 0.86, 0.95, 0.92);
+    builder.add(new THREE.SphereGeometry(0.105, 9, 7), 0xd9b6a2, 0, 0.84, 0.99, 0, 0, 0, 1.05, 0.72, 0.78);
+    builder.add(new THREE.SphereGeometry(0.036, 6, 5), 0x3b2c27, 0, 0.865, 1.06, 0, 0, 0, 1.1, 0.7, 0.8);
+    builder.add(new THREE.TorusGeometry(0.075, 0.022, 5, 9, Math.PI), 0x3b2c27, 0, 0.79, 1.045, 0.3, 0, Math.PI);
+    // tail puff
+    this.woolLobe(builder, woolWarm, 0, 0.9, -0.72, 0.2, 0.2, 0.2);
+    // four dainty legs with dark hooves
+    for (const sx of [-0.3, 0.3]) {
+      for (const sz of [-0.36, 0.34]) {
+        builder.add(new THREE.CylinderGeometry(0.075, 0.085, 0.42, 7), 0x57443a, sx, 0.23, sz);
+        builder.add(new THREE.CylinderGeometry(0.09, 0.095, 0.1, 7), 0x3e322c, sx, 0.05, sz);
+        this.woolLobe(builder, wool, sx * 0.95, 0.42, sz, 0.18, 0.18, 0.2);
       }
     }
     const geo = builder.buildGeometry();
@@ -132,14 +172,22 @@ export class CompanionAnimals {
 
   private buildGullMesh(): THREE.InstancedMesh {
     const builder = new ColoredMeshBuilder();
-    builder.add(new THREE.SphereGeometry(0.22, 8, 6), 0xfbfaf4, 0, 0, 0, 0, 0, 0, 1, 0.7, 1.8);
-    builder.add(new THREE.SphereGeometry(0.13, 7, 5), 0xf4f2e9, 0, 0.07, 0.34, 0, 0, 0, 1, 0.9, 0.9);
-    builder.add(new THREE.ConeGeometry(0.05, 0.23, 5), 0xf0b23e, 0, 0.05, 0.49, Math.PI / 2, 0, 0);
+    // Slightly chubby seaside gull: pearly body, bright yellow beak, swept
+    // two-tone wings with dark tips and a forked tail.
+    builder.add(new THREE.SphereGeometry(0.22, 10, 8), 0xfbfaf4, 0, 0, 0, 0, 0, 0, 0.88, 0.72, 1.8);
+    builder.add(new THREE.SphereGeometry(0.13, 9, 7), 0xf6f4ec, 0, 0.08, 0.35, 0, 0, 0, 1, 0.95, 1.05);
+    builder.add(new THREE.ConeGeometry(0.058, 0.26, 6), 0xf1b33e, 0, 0.055, 0.52, Math.PI / 2, 0, 0);
+    builder.add(new THREE.SphereGeometry(0.03, 5, 4), 0xd95a3d, 0, 0.025, 0.64);
     for (const side of [-1, 1]) {
-      builder.add(new THREE.BoxGeometry(0.86, 0.035, 0.24), 0xffffff, side * 0.52, 0.06, -0.02, 0, 0, side * 0.18);
-      builder.add(new THREE.BoxGeometry(0.34, 0.03, 0.16), 0xd7d5cc, side * 0.76, 0.04, -0.11, 0, 0, side * 0.12);
+      builder.add(new THREE.SphereGeometry(0.028, 6, 5), 0x24211f, side * 0.085, 0.115, 0.43);
+      builder.add(new THREE.SphereGeometry(0.011, 4, 4), 0xffffff, side * 0.085 + 0.01, 0.125, 0.45);
+      // inner wing (pearly) and outer swept wing (slate tip)
+      builder.add(new THREE.SphereGeometry(0.26, 8, 5), 0xf7f6f0, side * 0.34, 0.045, 0.0, 0, 0, side * 0.2, 1.7, 0.16, 0.95);
+      builder.add(new THREE.SphereGeometry(0.21, 8, 5), 0x9da4a8, side * 0.72, 0.015, -0.13, 0.08, side * -0.22, side * -0.08, 1.95, 0.14, 0.72);
+      builder.add(new THREE.ConeGeometry(0.06, 0.2, 4), 0x545a5e, side * 1.0, -0.01, -0.25, Math.PI / 2, side * -0.5, side * -0.9);
+      // little tail fork
+      builder.add(new THREE.SphereGeometry(0.14, 7, 5), 0xf1efe8, side * 0.1, 0.01, -0.38, 0, side * 0.32, side * 0.28, 1.0, 0.22, 1.55);
     }
-    builder.add(new THREE.ConeGeometry(0.14, 0.3, 4), 0xeae7dc, 0, 0.02, -0.42, -Math.PI / 2, 0, 0);
     const geo = builder.buildGeometry();
     const mat = makeToonVertexMaterial(makeToonGradient());
     const mesh = new THREE.InstancedMesh(geo ?? new THREE.SphereGeometry(0.2, 6, 5), mat, 3);

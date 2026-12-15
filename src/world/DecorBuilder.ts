@@ -6,6 +6,8 @@ import type { DecorSystem } from '../gameplay/DecorSystem';
 import { ColoredMeshBuilder, makeToonGradient, makeToonVertexMaterial } from '../utils/ColoredMeshBuilder';
 import { disposeObject3D } from '../utils/disposeObject3D';
 import { patchGhibliToonMaterial } from '../shaders/ghibliToonPatch';
+import { bakeGeometryBottomAO } from '../utils/bakeVertexAO';
+import { catenaryPoints, roundedBoxGeometry } from '../utils/modelCraft';
 import type { LoadedArtTextures } from '../utils/TextureLibrary';
 import type { TerrainSampler } from './TerrainSampler';
 
@@ -185,38 +187,85 @@ export class DecorBuilder {
 
     if (id === 'flower_arch') {
       for (const side of [-1, 1]) {
-        wood.add(new THREE.CylinderGeometry(0.09, 0.12, 2.1, 6), 0xe8d4b6, side * 0.78, 1.05, 0);
-        stone.add(new THREE.CylinderGeometry(0.2, 0.24, 0.16, 7), 0xc8c5b8, side * 0.78, 0.08, 0);
+        wood.add(bakeGeometryBottomAO(new THREE.CylinderGeometry(0.09, 0.125, 2.15, 8), 0.9, 0.22), 0xdcc09b, side * 0.8, 1.07, 0);
+        stone.add(new THREE.CylinderGeometry(0.2, 0.26, 0.18, 8), 0xc8c5b8, side * 0.8, 0.09, 0);
+        stone.add(new THREE.TorusGeometry(0.19, 0.035, 5, 10), 0xb9b5a8, side * 0.8, 0.2, 0, Math.PI / 2);
       }
-      wood.add(new THREE.TorusGeometry(0.82, 0.08, 6, 16, Math.PI), 0xe2c69f, 0, 2.05, 0);
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 17) * Math.PI;
-        color.add(
-          new THREE.SphereGeometry(0.09, 5, 4),
-          i % 3 === 0 ? 0xffa6bf : i % 3 === 1 ? 0xfff0ad : 0x8fcf75,
-          Math.cos(a) * 0.82,
-          2.05 + Math.sin(a) * 0.82,
-          Math.sin(i * 1.7) * 0.08,
-        );
+      // double timber arch + inner curved brace
+      wood.add(new THREE.TorusGeometry(0.82, 0.085, 8, 22, Math.PI), 0xe2c69f, 0, 2.08, 0);
+      wood.add(new THREE.TorusGeometry(0.68, 0.04, 6, 20, Math.PI), 0xcfae82, 0, 2.08, 0.02);
+      // leafy garland winding around the arch, dotted with blossoms
+      for (let i = 0; i <= 26; i++) {
+        const a = (i / 26) * Math.PI;
+        const side = i % 2 === 0 ? 1 : -1;
+        const px = Math.cos(a) * 0.82;
+        const py = 2.08 + Math.sin(a) * 0.82;
+        const pz = side * 0.09;
+        color.add(new THREE.SphereGeometry(0.105, 6, 4), i % 3 === 0 ? 0x6da55d : 0x89bf6b, px, py, pz, 0, a, 0, 1.35, 0.55, 0.9);
+        if (i % 2 === 0) {
+          const fc = i % 6 === 0 ? 0xff9ebd : i % 6 === 2 ? 0xfff1a8 : 0xfff5e8;
+          color.add(new THREE.SphereGeometry(0.085, 6, 4), fc, px + Math.cos(a) * 0.1, py + Math.sin(a) * 0.1, pz * 1.6, 0, 0, 0, 1, 0.72, 1);
+        }
+        if (i % 4 === 0) {
+          color.add(new THREE.ConeGeometry(0.055, 0.26, 4), 0x7ab068, px, py - 0.16, -0.1, Math.PI, 0, 0);
+        }
       }
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 10; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        color.add(
-          new THREE.SphereGeometry(0.075, 5, 4),
-          i % 3 === 0 ? 0xff8fae : 0x94cf78,
-          side * 0.78 + Math.sin(i) * 0.18,
-          0.25 + i * 0.18,
-          0.1,
-        );
+        const yy = 0.28 + i * 0.17;
+        color.add(new THREE.SphereGeometry(0.085, 5, 4), i % 3 === 0 ? 0x6da55d : 0x8ac06c, side * 0.8 + Math.sin(i * 1.9) * 0.13, yy, 0.08, 0, 0, side * 0.5, 1.2, 0.8, 0.9);
+        if (i % 2 === 0) {
+          color.add(new THREE.SphereGeometry(0.07, 6, 4), i % 4 === 0 ? 0xff92b4 : 0xfff0a4, side * 0.88 + Math.sin(i) * 0.14, yy + 0.05, 0.14);
+        }
+      }
+      // hanging flower baskets at the arch crown
+      for (const side of [-1, 1]) {
+        wood.add(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 4), 0x8f6b44, side * 0.46, 2.56, 0.12);
+        color.add(new THREE.SphereGeometry(0.14, 7, 5), 0xb78552, side * 0.46, 2.4, 0.12);
+        color.add(new THREE.SphereGeometry(0.17, 7, 5), 0xff9ebd, side * 0.46, 2.5, 0.12, 0, 0, 0, 1.1, 0.62, 1);
       }
     } else if (id === 'stone_lantern') {
-      stone.add(new THREE.CylinderGeometry(0.32, 0.42, 0.24, 8), 0xc8c5b8, 0, 0.12, 0);
-      stone.add(new THREE.CylinderGeometry(0.18, 0.24, 0.5, 7), 0xbfbcae, 0, 0.48, 0);
-      stone.add(new THREE.CylinderGeometry(0.38, 0.3, 0.18, 8), 0xcac6b7, 0, 0.82, 0);
-      stone.add(new THREE.ConeGeometry(0.48, 0.26, 8), 0xb8b5a6, 0, 1.23, 0);
-      color.add(new THREE.SphereGeometry(0.08, 6, 4), 0xd9a34a, 0, 1.55, 0);
-      glow = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), this.glowMat);
-      glow.position.set(0, 0.94, 0);
+      // Traditional tōrō: stepped base, carved post, firebox with four glowing
+      // windows, upswept cap, finial and a cap of moss.
+      stone.add(new THREE.CylinderGeometry(0.36, 0.46, 0.16, 8), 0xbdb9aa, 0, 0.08, 0);
+      stone.add(new THREE.CylinderGeometry(0.27, 0.34, 0.14, 8), 0xcdc9bb, 0, 0.22, 0);
+      stone.add(new THREE.CylinderGeometry(0.15, 0.19, 0.54, 8), 0xbfbcae, 0, 0.55, 0);
+      stone.add(new THREE.TorusGeometry(0.17, 0.035, 5, 10), 0xaeaa9d, 0, 0.76, 0, Math.PI / 2);
+      stone.add(new THREE.CylinderGeometry(0.38, 0.25, 0.14, 8), 0xcac6b7, 0, 0.87, 0);
+      // firebox frame: four corner posts around a glowing core
+      for (const [ox, oz] of [
+        [0.2, 0.2],
+        [-0.2, 0.2],
+        [0.2, -0.2],
+        [-0.2, -0.2],
+      ] as [number, number][]) {
+        stone.add(new THREE.BoxGeometry(0.075, 0.34, 0.075), 0xc8c4b6, ox, 1.11, oz);
+      }
+      for (const [px, pz, ry] of [
+        [0, 0.2, 0],
+        [0, -0.2, 0],
+        [0.2, 0, Math.PI / 2],
+        [-0.2, 0, Math.PI / 2],
+      ] as [number, number, number][]) {
+        stone.add(new THREE.BoxGeometry(0.32, 0.05, 0.055), 0xb8b4a6, px, 0.97, pz, 0, ry, 0);
+        stone.add(new THREE.BoxGeometry(0.32, 0.05, 0.055), 0xb8b4a6, px, 1.25, pz, 0, ry, 0);
+      }
+      // broad hipped cap with upturned corners + lotus finial
+      stone.add(new THREE.ConeGeometry(0.56, 0.28, 8), 0xb3b0a2, 0, 1.42, 0);
+      stone.add(new THREE.TorusGeometry(0.47, 0.045, 5, 12), 0xa5a294, 0, 1.3, 0, Math.PI / 2);
+      stone.add(new THREE.CylinderGeometry(0.08, 0.13, 0.13, 8), 0xc4c0b2, 0, 1.61, 0);
+      color.add(new THREE.SphereGeometry(0.085, 8, 6), 0xd9a34a, 0, 1.73, 0);
+      color.add(new THREE.ConeGeometry(0.055, 0.13, 8), 0xd9a34a, 0, 1.84, 0);
+      // moss cushions on the roof and base
+      for (const [mx, my, mz, ms] of [
+        [0.25, 1.33, 0.25, 0.18],
+        [-0.28, 1.26, -0.16, 0.15],
+        [-0.32, 0.13, 0.26, 0.16],
+      ] as [number, number, number, number][]) {
+        color.add(new THREE.SphereGeometry(ms, 7, 5), 0x7d9f5f, mx, my, mz, 0, 0, 0, 1.2, 0.45, 1.05);
+      }
+      glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), this.glowMat);
+      glow.position.set(0, 1.11, 0);
       group.add(glow);
       const halo = new THREE.Mesh(
         new THREE.SphereGeometry(0.34, 8, 6),
@@ -228,7 +277,7 @@ export class DecorBuilder {
           blending: THREE.AdditiveBlending,
         }),
       );
-      halo.position.set(0, 0.94, 0);
+      halo.position.set(0, 1.11, 0);
       group.add(halo);
     } else if (id === 'bunting_pole') {
       // Twin poles + sagging quadratic rope; flags sample the exact rope curve.
@@ -449,26 +498,46 @@ export class DecorBuilder {
     }
     const poleA = { x: 2.2, z: 13.2 };
     const poleB = { x: 18.6, z: 11.8 };
+    let topA = 0;
+    let topB = 0;
     for (const pole of [poleA, poleB]) {
       const ground = this.terrain.getHeight(pole.x, pole.z);
-      wood.add(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 6), 0xe8d4b6, pole.x, ground + 1.6, pole.z);
+      if (pole === poleA) topA = ground + 3.25;
+      else topB = ground + 3.25;
+      wood.add(bakeGeometryBottomAO(new THREE.CylinderGeometry(0.055, 0.085, 3.3, 8), 1.4, 0.25), 0xe8d4b6, pole.x, ground + 1.65, pole.z);
+      wood.add(new THREE.SphereGeometry(0.11, 7, 5), 0xf0c75e, pole.x, ground + 3.34, pole.z);
     }
+    // The bunting rope now truly sags from pole-top to pole-top; every flag
+    // samples the exact catenary instead of hovering along a guessed curve.
+    const ropePts = catenaryPoints(
+      { x: poleA.x, y: topA, z: poleA.z },
+      { x: poleB.x, y: topB, z: poleB.z },
+      0.62,
+      16,
+    ).map((p) => new THREE.Vector3(p.x, p.y, p.z));
+    wood.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ropePts), 24, 0.025, 5, false), 0x7d5f43);
     const colors = [0xe3564f, 0xffd15c, 0x7fbf8a, 0x7fb7d6, 0xf0a8b8];
-    for (let i = 0; i < 13; i++) {
-      const t = i / 12;
-      const x = poleA.x + (poleB.x - poleA.x) * t;
-      const z = poleA.z + (poleB.z - poleA.z) * t;
-      const ground = this.terrain.getHeight(x, z);
-      cloth.add(
-        new THREE.ConeGeometry(0.16, 0.34, 3),
-        colors[i % colors.length],
-        x,
-        ground + 3.1 - Math.sin(t * Math.PI) * 0.35,
-        z,
-        0,
-        0,
-        Math.PI / 2,
-      );
+    for (let i = 1; i < 16; i++) {
+      const p = ropePts[i];
+      cloth.add(new THREE.ConeGeometry(0.16, 0.36, 3), colors[i % colors.length], p.x, p.y - 0.17, p.z, 0, i * 0.7, Math.PI / 2);
+    }
+    // Market stalls: counter tables, crates of produce and striped awnings.
+    for (const tent of tents) {
+      const gy = this.terrain.getHeight(tent.x, tent.z);
+      wood.add(roundedBoxGeometry(1.7, 0.1, 0.62, 0.04, 1), 0xd8b98e, tent.x, gy + 0.78, tent.z + 0.42);
+      wood.add(roundedBoxGeometry(1.62, 0.62, 0.5, 0.04, 1), 0xc9a377, tent.x, gy + 0.44, tent.z + 0.42);
+      for (const side of [-1, 1]) {
+        wood.add(new THREE.CylinderGeometry(0.05, 0.06, 1.8, 6), 0xdcc09b, tent.x + side * 1.05, gy + 0.9, tent.z - 0.82);
+      }
+      wood.add(new THREE.BoxGeometry(2.45, 0.08, 1.9), 0xd8b98e, tent.x, gy + 1.78, tent.z);
+      const produce = [0xe36a4f, 0xf0b84e, 0x7fbf6a, 0xd98cae];
+      for (let k = 0; k < 4; k++) {
+        const px = tent.x - 0.56 + k * 0.37;
+        cloth.add(roundedBoxGeometry(0.3, 0.14, 0.34, 0.04, 1), 0xc7a06c, px, gy + 0.88, tent.z + 0.42);
+        for (let f = 0; f < 3; f++) {
+          cloth.add(new THREE.SphereGeometry(0.085, 7, 5), produce[(k + f) % produce.length], px - 0.08 + f * 0.08, gy + 1.01 + (f % 2) * 0.04, tent.z + 0.4 + (f % 2) * 0.08);
+        }
+      }
     }
     const woodMesh = this.mesh(wood, this.woodMat, 'MarketWood');
     if (woodMesh) this.marketGroup.add(woodMesh);

@@ -415,6 +415,35 @@ export const NPC_FARM_PROFILES: Record<NPCId, NpcFarmProfile> = {
     greeting: '灯塔的灯油里，好像也掺了一点花香。',
     giftLine: '海鸥号装上了彩虹洒水喷雾。路过农庄按 E 鸣笛，就能浇湿一片田。',
   },
+  // ---- v1.3 Windisle Town residents --------------------------------------
+  mugi: {
+    npcId: 'mugi',
+    name: '麦穗',
+    favourites: ['dewberry', 'berry_jam', 'sunflower'],
+    greeting: '刚出炉的面包香里，好像混进了你车上的果香。',
+    giftLine: '我们是挚友啦！送你 2 颗星露草莓种子，回去种一小片甜津津的夏天吧。',
+  },
+  guyu: {
+    npcId: 'guyu',
+    name: '谷雨',
+    favourites: ['frost_mint', 'mint_tea', 'turnip'],
+    greeting: '钟楼刚敲过整点，你车顶的篮子里装着什么好东西？',
+    giftLine: '谢谢你常来听钟声。这 2 颗霜雪薄荷种子，是钟楼窗台上晒过太阳的。',
+  },
+  qinghe: {
+    npcId: 'qinghe',
+    name: '青禾',
+    favourites: ['sunflower', 'sky_lotus', 'dewberry'],
+    greeting: '书页里的干花，好像和你带来的花是同一个季节的。',
+    giftLine: '这 2 颗海风向日葵种子送给你，等花开时，记得载一车阳光来书店。',
+  },
+  doudou: {
+    npcId: 'doudou',
+    name: '豆豆',
+    favourites: ['turnip', 'glow_melon', 'sweetfish'],
+    greeting: '哇，是海鸥号！车顶的农产篮是要送到小镇哪一户呀？',
+    giftLine: '你是我最好的大朋友！这 1 颗萤火瓜种子是我攒下来的，送给你！',
+  },
 };
 
 export function itemName(id: FarmItemId): string {

@@ -1,6 +1,15 @@
 import type * as THREE from 'three';
 
-export type NPCId = 'okusu' | 'aoi' | 'nami' | 'shiro' | 'tomo';
+export type NPCId =
+  | 'okusu'
+  | 'aoi'
+  | 'nami'
+  | 'shiro'
+  | 'tomo'
+  | 'mugi'
+  | 'guyu'
+  | 'qinghe'
+  | 'doudou';
 
 export type NPCMood = 'happy' | 'wave' | 'surprise' | 'think' | 'love' | 'splash';
 

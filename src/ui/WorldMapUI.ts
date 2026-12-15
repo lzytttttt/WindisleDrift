@@ -3,6 +3,7 @@ import { THERMAL_DEFS } from '../config/v03Config';
 import { FAST_TRAVEL_SPOTS } from '../config/v04Config';
 import { portraitUrl } from '../config/v06Config';
 import { BEACONS, CREEK, ROADS, WORLD } from '../config/worldConfig';
+import { TOWN_LAYOUT } from '../config/v13Config';
 import type { BiomeWeights } from '../core/types';
 import { REGION_POETIC } from '../core/utils';
 import type { SaveManager } from '../utils/SaveManager';
@@ -331,6 +332,8 @@ export class WorldMapUI {
         return 'STARLIGHT_ISLE';
       case '天空浮石秘境':
         return 'SKY_ISLAND';
+      case '晴风小镇':
+        return 'WINDISLE_TOWN';
       case '远海':
         return 'OPEN_SEA';
       default:
@@ -520,6 +523,35 @@ export class WorldMapUI {
       ctx.stroke();
       ctx.restore();
     }
+
+    // v1.3 Windisle Town: a tiny illustrated plaza + roofs on the chart
+    const townX = toX(TOWN_LAYOUT.plaza.x);
+    const townY = toY(TOWN_LAYOUT.plaza.z);
+    ctx.save();
+    ctx.fillStyle = 'rgba(246, 228, 190, 0.82)';
+    ctx.strokeStyle = 'rgba(132, 88, 54, 0.62)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(townX, townY, 4.4, 3.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(190, 78, 62, 0.82)';
+    for (const [dx, dy] of [
+      [-2.4, -0.8],
+      [0.4, -1.2],
+      [2.2, 0.6],
+    ] as [number, number][]) {
+      ctx.beginPath();
+      ctx.moveTo(townX + dx - 1.6, townY + dy + 0.8);
+      ctx.lineTo(townX + dx, townY + dy - 0.8);
+      ctx.lineTo(townX + dx + 1.6, townY + dy + 0.8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // small clock tower needle
+    ctx.fillStyle = 'rgba(74, 102, 106, 0.9)';
+    ctx.fillRect(townX + 0.2, townY - 5.2, 1.5, 4.4);
+    ctx.restore();
 
     // landmark ink dots
     for (const spot of FAST_TRAVEL_SPOTS) {

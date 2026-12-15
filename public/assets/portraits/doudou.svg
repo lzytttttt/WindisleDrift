@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="豆豆 · 小镇邮差学徒水彩绘本立绘">
+  <defs>
+    <radialGradient id="bg" cx="46%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#fff9ea"/>
+      <stop offset="58%" stop-color="#d9edf2"/>
+      <stop offset="100%" stop-color="#a8d2de"/>
+    </radialGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffaf0"/>
+      <stop offset="100%" stop-color="#efdfc6"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3f8aa0"/>
+      <stop offset="100%" stop-color="#23566e"/>
+    </linearGradient>
+    <linearGradient id="bag" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#b07c4f"/>
+      <stop offset="100%" stop-color="#7f5535"/>
+    </linearGradient>
+    <radialGradient id="skin" cx="42%" cy="36%" r="70%">
+      <stop offset="0%" stop-color="#feead6"/>
+      <stop offset="100%" stop-color="#f4cfaf"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="92" cy="96" r="54" fill="#ffe9a8" opacity="0.65"/>
+  <circle cx="420" cy="128" r="38" fill="#fff2c4" opacity="0.55"/>
+  <path d="M0 390 C110 352 180 376 260 398 C344 422 430 372 512 394 L512 512 L0 512 Z" fill="#bcdde2" opacity="0.72"/>
+  <!-- flying letters & paper plane -->
+  <g opacity="0.7">
+    <path d="M62 170 L128 142 L108 182 L94 168 Z" fill="#fffdf6" stroke="#9ab8c2" stroke-width="3"/>
+    <path d="M62 170 L94 168 L108 182" fill="none" stroke="#9ab8c2" stroke-width="3"/>
+    <path d="M392 96 L438 82 L420 124 L412 108 Z" fill="#fffdf6" stroke="#9ab8c2" stroke-width="3"/>
+  </g>
+  <ellipse cx="256" cy="486" rx="140" ry="26" fill="#7ba7b5" opacity="0.3"/>
+  <!-- small torso: shorts + shirt + suspenders -->
+  <path d="M150 512 C154 438 182 392 256 384 C330 392 358 438 362 512 Z" fill="#6f8150"/>
+  <path d="M138 512 C142 420 176 366 256 360 C336 366 370 420 374 512 Z" fill="url(#shirt)"/>
+  <path d="M204 360 L204 512 L222 512 L222 360 Z" fill="#7a5638" opacity="0.9"/>
+  <path d="M290 360 L290 512 L308 512 L308 360 Z" fill="#7a5638" opacity="0.9"/>
+  <circle cx="213" cy="388" r="8" fill="#e9bf5c"/>
+  <circle cx="299" cy="388" r="8" fill="#e9bf5c"/>
+  <!-- red neckerchief -->
+  <path d="M204 364 C228 388 284 388 310 362 L320 396 C288 414 226 414 194 396 Z" fill="#d9534f"/>
+  <path d="M286 402 L306 464 L332 450 L306 394 Z" fill="#c5453d"/>
+  <!-- neck -->
+  <path d="M228 300 L228 370 C244 386 270 386 286 370 L286 300 Z" fill="#eec8a6"/>
+  <path d="M208 360 C226 382 288 382 306 358 C288 398 224 398 208 360 Z" fill="#fffaf0"/>
+  <!-- mail satchel across body -->
+  <path d="M338 372 L160 512 L206 512 L370 404 Z" fill="#7a5638"/>
+  <path d="M74 448 C110 420 178 420 212 446 L212 512 L74 512 Z" fill="url(#bag)"/>
+  <path d="M72 458 C112 432 176 432 214 456 L214 482 C176 460 110 460 72 484 Z" fill="#c18c5b"/>
+  <circle cx="146" cy="466" r="9" fill="#f0c75e"/>
+  <g transform="rotate(-10 130 426)">
+    <rect x="90" y="398" width="78" height="54" rx="4" fill="#fffdf4" stroke="#cbb796" stroke-width="3"/>
+    <path d="M90 398 L129 426 L168 398" fill="none" stroke="#cbb796" stroke-width="3"/>
+    <circle cx="129" cy="424" r="7" fill="#d9534f"/>
+  </g>
+  <!-- ears & face -->
+  <ellipse cx="160" cy="214" rx="20" ry="27" fill="#f4cfaf"/>
+  <ellipse cx="352" cy="214" rx="20" ry="27" fill="#f4cfaf"/>
+  <ellipse cx="256" cy="204" rx="102" ry="106" fill="url(#skin)"/>
+  <!-- messy chestnut hair tufts -->
+  <path d="M154 194 C154 132 200 94 256 92 C312 94 358 132 358 194 C340 156 302 132 256 132 C210 132 172 156 154 194 Z" fill="#7a4a30"/>
+  <path d="M182 126 C192 100 222 86 250 84 C236 106 216 122 196 134 Z" fill="#8b5637"/>
+  <path d="M260 82 C292 84 320 102 330 130 C310 118 286 106 264 104 Z" fill="#8b5637"/>
+  <path d="M150 196 C142 168 148 144 166 130 C166 154 166 180 168 204 Z" fill="#6c402a"/>
+  <path d="M362 196 C370 168 364 144 346 130 C346 154 346 180 344 204 Z" fill="#6c402a"/>
+  <!-- big eyes, brows, freckles, gap-toothed smile -->
+  <path d="M194 182 C208 172 228 174 240 182" stroke="#6b4330" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M272 182 C284 174 304 172 318 182" stroke="#6b4330" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <ellipse cx="216" cy="216" rx="15" ry="19" fill="#35261f"/>
+  <ellipse cx="296" cy="216" rx="15" ry="19" fill="#35261f"/>
+  <circle cx="221" cy="210" r="6" fill="#fffdf8"/>
+  <circle cx="301" cy="210" r="6" fill="#fffdf8"/>
+  <circle cx="211" cy="222" r="2.5" fill="#fffdf8" opacity="0.8"/>
+  <circle cx="291" cy="222" r="2.5" fill="#fffdf8" opacity="0.8"/>
+  <ellipse cx="184" cy="246" rx="23" ry="13" fill="#f7a797" opacity="0.72"/>
+  <ellipse cx="328" cy="246" rx="23" ry="13" fill="#f7a797" opacity="0.72"/>
+  <g fill="#d79b7c" opacity="0.7">
+    <circle cx="180" cy="236" r="2.5"/><circle cx="192" cy="232" r="2.5"/><circle cx="170" cy="242" r="2.3"/>
+    <circle cx="332" cy="236" r="2.5"/><circle cx="320" cy="232" r="2.5"/><circle cx="342" cy="242" r="2.3"/>
+  </g>
+  <ellipse cx="256" cy="234" rx="9" ry="7" fill="#eab99b"/>
+  <path d="M224 260 C240 280 272 280 288 260 C274 292 238 292 224 260 Z" fill="#b9584f"/>
+  <path d="M232 263 C244 272 268 272 280 263 C270 278 242 278 232 263 Z" fill="#fffaf0"/>
+  <rect x="251" y="264" width="10" height="9" rx="2" fill="#8a433d"/>
+  <!-- oversized teal postal cap -->
+  <path d="M150 172 C152 106 204 70 256 72 C312 74 366 108 366 174 C330 144 294 132 256 132 C216 132 180 146 150 172 Z" fill="url(#cap)"/>
+  <path d="M146 172 C190 146 320 146 370 174 C340 202 300 190 256 190 C214 190 174 198 146 172 Z" fill="#2a6079"/>
+  <path d="M232 136 C268 130 314 140 344 158 C312 152 268 150 232 156 Z" fill="#5aa2b6" opacity="0.55"/>
+  <path d="M342 176 C388 176 420 190 432 210 C396 206 366 198 340 190 Z" fill="#1e4c62"/>
+  <g transform="translate(256 154)">
+    <rect x="-24" y="-18" width="48" height="36" rx="5" fill="#f0c75e"/>
+    <path d="M-24 -18 L0 2 L24 -18" fill="none" stroke="#9c732c" stroke-width="4"/>
+    <circle cx="0" cy="4" r="4" fill="#d9534f"/>
+  </g>
+  <!-- raised arm waving a letter -->
+  <path d="M336 512 C354 458 380 428 406 410 C424 438 420 478 404 512 Z" fill="url(#shirt)"/>
+  <ellipse cx="408" cy="404" rx="24" ry="22" fill="#f4cfaf"/>
+  <g transform="translate(424 330) rotate(12)">
+    <rect x="-52" y="-34" width="104" height="68" rx="5" fill="#fffdf4" stroke="#cbb796" stroke-width="4"/>
+    <path d="M-52 -34 L0 8 L52 -34" fill="none" stroke="#cbb796" stroke-width="4"/>
+    <circle cx="0" cy="4" r="10" fill="#d9534f"/>
+  </g>
+  <g fill="#fff8e8" opacity="0.4">
+    <circle cx="70" cy="286" r="5"/><circle cx="446" cy="250" r="6"/><circle cx="104" cy="376" r="4"/>
+    <circle cx="412" cy="156" r="4"/><circle cx="458" cy="420" r="5"/>
+  </g>
+</svg>

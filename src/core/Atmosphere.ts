@@ -34,6 +34,10 @@ export interface AtmosphereState {
   rimStrength: number;
   sunScatterStrength: number;
   heightFogFalloff: number;
+  heightFogBaseY: number;
+  heightFogDensity: number;
   saturation: number;
+  contrast: number;
+  vibrance: number;
   vignetteStrength: number;
 }

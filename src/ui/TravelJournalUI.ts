@@ -131,7 +131,7 @@ export class TravelJournalUI {
           <div class="journal-title-block">
             <span class="journal-kicker">TRAVEL JOURNAL</span>
             <h2>旅行手账</h2>
-            <p class="journal-sub">风屿晴航 · v1.1 光影绘本 × 空气层次 × 破边融合</p>
+            <p class="journal-sub">风屿晴航 · v1.3 晴空小镇 × 顺滑巡航 × 九位居民</p>
           </div>
           <div class="journal-meta">
             <span class="journal-chip">✦ <b class="shard-count">0</b> / 30 星屑</span>
@@ -339,7 +339,7 @@ export class TravelJournalUI {
       const status = !met
         ? resident.visitHint
         : !resident.questId
-          ? '已结识 · 溪谷与浅海铁轨的旧故事'
+          ? `已结识 · ${resident.questTitle}`
           : done
             ? `委托已完成 · ${resident.questTitle}`
             : active
@@ -407,7 +407,7 @@ export class TravelJournalUI {
           <h3>岛屿居民 · 晴风人物志</h3>
           <span class="residents-count">${Math.min(this.save.data.metNpcs.length, NPC_RESIDENTS.length)} / ${NPC_RESIDENTS.length} 位已结识</span>
         </div>
-        <p class="journal-note">按 F 与居民交谈后，水彩绘本立绘会在这里永久点亮；未拜访的居民只留下柔和剪影。</p>
+        <p class="journal-note">五位老居民与晴风小镇的四位新居民都住在这座岛上。按 F 交谈后，绘本立绘会在这里永久点亮。</p>
         <div class="resident-grid">${residents}</div>
       </section>
     `;

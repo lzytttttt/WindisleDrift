@@ -30,6 +30,192 @@ function woodBackground(ctx: CanvasRenderingContext2D, w: number, h: number): vo
   ctx.strokeRect(6, 6, w - 12, h - 12);
 }
 
+export const TOWN_ATLAS_SIZE = 1024;
+
+/** UV source rectangles (pixels from top-left) inside the town sign atlas. */
+export const TOWN_SIGN_CELLS = {
+  townHall: { x: 0, y: 0, w: 512, h: 256 },
+  bakery: { x: 512, y: 0, w: 512, h: 256 },
+  bookshop: { x: 0, y: 256, w: 512, h: 256 },
+  teahouse: { x: 512, y: 256, w: 512, h: 256 },
+  gate: { x: 0, y: 512, w: 512, h: 256 },
+  clock: { x: 512, y: 512, w: 512, h: 512 },
+} as const;
+
+export type TownSignCellKey = keyof typeof TOWN_SIGN_CELLS;
+
+/**
+ * v1.3 single-canvas town sign atlas: four shop signs, the gate plaque and
+ * the clock tower dial all share one texture and therefore one DrawCall.
+ */
+export function makeTownSignAtlasTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = TOWN_ATLAS_SIZE;
+  canvas.height = TOWN_ATLAS_SIZE;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, TOWN_ATLAS_SIZE, TOWN_ATLAS_SIZE);
+
+  const drawPlaque = (
+    cell: { x: number; y: number; w: number; h: number },
+    bg: string,
+    border: string,
+    ink: string,
+    title: string,
+    sub: string,
+    accent: string,
+  ): void => {
+    const { x, y, w, h } = cell;
+    ctx.save();
+    ctx.fillStyle = border;
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y + 6, w - 12, h - 12, 24);
+    ctx.fill();
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(x + 18, y + 18, w - 36, h - 36, 16);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(x + 28, y + 28, w - 56, h - 56, 11);
+    ctx.stroke();
+    // corner ornaments
+    ctx.fillStyle = accent;
+    for (const [ox, oy] of [
+      [40, 40],
+      [w - 40, 40],
+      [40, h - 40],
+      [w - 40, h - 40],
+    ] as [number, number][]) {
+      ctx.beginPath();
+      ctx.arc(x + ox, y + oy, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ink;
+    ctx.font = '600 66px "Songti SC", "STSong", "Microsoft YaHei", serif';
+    ctx.fillText(title, x + w / 2, y + h * 0.44);
+    ctx.font = '500 22px "Georgia", "Times New Roman", serif';
+    ctx.fillStyle = accent;
+    ctx.fillText(sub, x + w / 2, y + h * 0.72);
+    ctx.restore();
+  };
+
+  drawPlaque(
+    TOWN_SIGN_CELLS.townHall,
+    '#f8eedb',
+    '#7a5234',
+    '#5b3a25',
+    '钟楼镇公所',
+    'WINDISLE TOWN HALL',
+    '#c58f45',
+  );
+  drawPlaque(
+    TOWN_SIGN_CELLS.bakery,
+    '#fff3da',
+    '#b85a3e',
+    '#7f3c2a',
+    '麦穗面包房',
+    'MUGI BAKERY · FRESH DAILY',
+    '#d98b45',
+  );
+  drawPlaque(
+    TOWN_SIGN_CELLS.bookshop,
+    '#eef3e2',
+    '#3c6d58',
+    '#2f5546',
+    '风铃书店',
+    'BOOKS & DRIED FLOWERS',
+    '#c58f45',
+  );
+  drawPlaque(
+    TOWN_SIGN_CELLS.teahouse,
+    '#e8f6f2',
+    '#2f6775',
+    '#204d59',
+    '海风茶屋',
+    'SEA BREEZE TEA ROOM',
+    '#d6a04c',
+  );
+  drawPlaque(
+    TOWN_SIGN_CELLS.gate,
+    '#fff7e4',
+    '#8a5d38',
+    '#653d24',
+    '晴风小镇',
+    'WINDISLE TOWN · EST. 1898',
+    '#c05240',
+  );
+
+  // ---- clock dial cell (512 x 512, top-left 512, 512) ---------------------
+  {
+    const { x, y, w, h } = TOWN_SIGN_CELLS.clock;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    ctx.save();
+    ctx.fillStyle = '#4f6f78';
+    ctx.beginPath();
+    ctx.roundRect(x + 4, y + 4, w - 8, h - 8, 28);
+    ctx.fill();
+    ctx.strokeStyle = '#c79a4b';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.roundRect(x + 12, y + 12, w - 24, h - 24, 22);
+    ctx.stroke();
+    ctx.fillStyle = '#fff8e8';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 214, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c79a4b';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 202, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#8c6b43';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 174, 0, Math.PI * 2);
+    ctx.stroke();
+    // 60 minute ticks, thicker every fifth
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      const major = i % 5 === 0;
+      const r0 = major ? 164 : 178;
+      const r1 = 196;
+      ctx.strokeStyle = major ? '#5a4634' : '#a38b6a';
+      ctx.lineWidth = major ? 7 : 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#5a4634';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const labels: [number, string][] = [
+      [0, 'XII'],
+      [3, 'III'],
+      [6, 'VI'],
+      [9, 'IX'],
+    ];
+    ctx.font = '600 44px "Georgia", "Times New Roman", serif';
+    for (const [hour, label] of labels) {
+      const a = (hour / 12) * Math.PI * 2 - Math.PI / 2;
+      ctx.fillText(label, cx + Math.cos(a) * 140, cy + Math.sin(a) * 140);
+    }
+    ctx.fillStyle = '#c79a4b';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = canvasTexture(canvas);
+  tex.anisotropy = 8;
+  return tex;
+}
+
 /** Hand-painted station timetable board: 「晴风林口」. */
 export function makeStationTimetableTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');

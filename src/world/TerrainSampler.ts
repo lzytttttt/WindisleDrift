@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CREEK, MOUNTAIN_ROAD, ROADS, WORLD } from '../config/worldConfig';
 import { HOMESTEAD_PLATEAU } from '../config/v10Config';
+import { TOWN_REGION_RADIUS, TOWN_SQUARE } from '../config/v13Config';
 import type { BiomeWeights, RegionId } from '../core/types';
 import {
   clamp,
@@ -36,12 +37,16 @@ export class TerrainSampler {
 
   /** Natural elevation at the plateau centre, cached before flattening. */
   private readonly homesteadBaseY: number;
+  /** Natural elevation at the Windisle town square centre (v1.3). */
+  private readonly townBaseY: number;
 
   private constructor() {
     this.homesteadBaseY = this.naturalHeight(
       HOMESTEAD_PLATEAU.centerX,
       HOMESTEAD_PLATEAU.centerZ,
     );
+    this.townBaseY =
+      this.naturalHeight(TOWN_SQUARE.centerX, TOWN_SQUARE.centerZ) + TOWN_SQUARE.datumOffset;
   }
 
   /** Headless sampler for pure-Node terrain / layout regression tests. */
@@ -233,6 +238,28 @@ export class TerrainSampler {
       const padWeight = 1 - smoothstep(1.0, padOuter, padDist);
       h += (this.homesteadBaseY - h) * padWeight;
     }
+    // v1.3 Windisle Town: one shared, gently blended elliptical shelf so the
+    // plaza, four buildings and gate all sit on the same horizontal datum.
+    const townDx = Math.abs(x - TOWN_SQUARE.centerX) / TOWN_SQUARE.innerRx;
+    const townDz = Math.abs(z - TOWN_SQUARE.centerZ) / TOWN_SQUARE.innerRz;
+    const townPow = TOWN_SQUARE.power;
+    const townDist = Math.pow(
+      Math.pow(townDx, townPow) + Math.pow(townDz, townPow),
+      1 / townPow,
+    );
+    const townOuter =
+      1 + TOWN_SQUARE.blendWidth / Math.min(TOWN_SQUARE.innerRx, TOWN_SQUARE.innerRz);
+    if (townDist < townOuter) {
+      const rimSmooth =
+        smoothstep(0.82, 1.18, townDist) *
+        (1 - smoothstep(townOuter - 0.55, townOuter, townDist));
+      if (rimSmooth > 0.001) {
+        const smooth = this.smoothedNaturalHeight(x, z);
+        h += (smooth - h) * rimSmooth * 0.72;
+      }
+      const flatWeight = clamp(1 - (townDist - 1.0) / (townOuter - 1.0), 0, 1);
+      h += (this.townBaseY - h) * flatWeight;
+    }
     return clamp(h, -9.5, 48.5);
   }
 
@@ -334,6 +361,9 @@ export class TerrainSampler {
     const islandDist = Math.hypot(x - WORLD.island.centerX, z - WORLD.island.centerZ);
     if (islandDist < 60) return 'STARLIGHT_ISLE';
     if (y < -0.2 && islandDist > 60) return 'OPEN_SEA';
+    if (Math.hypot(x - TOWN_SQUARE.centerX, z - TOWN_SQUARE.centerZ) < TOWN_REGION_RADIUS) {
+      return 'WINDISLE_TOWN';
+    }
     if (y > 17.5 && z < -38) return 'SNOW_MOUNTAIN';
     if (this.getCreekDistance(x, z) < 34) return 'MISTY_CREEK';
     if (Math.hypot(x - 100, z + 2) < 76) return 'FLOWER_SEA';

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { clamp, damp, lerp, smootherstep } from './utils';
+import { angleDelta, clamp, damp, lerp, smootherstep } from './utils';
+import { DRIVE_FEEL } from '../config/v13Config';
 import type { VehicleState } from './types';
 import type { TerrainSampler } from '../world/TerrainSampler';
 import type { WaterSampler } from '../world/WaterSampler';
@@ -63,6 +64,11 @@ export class CameraRig {
   private farmBlend = 0;
   private farmPos = new THREE.Vector3();
   private farmLook = new THREE.Vector3();
+  // ---- v1.3 camera stability ---------------------------------------------
+  private smoothHeading = 0;
+  private smoothedSpeed = 0;
+  private smoothedSteer = 0;
+  private resyncFollow = true;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -161,7 +167,10 @@ export class CameraRig {
   }
 
   addShake(strength: number): void {
-    this.shake = Math.max(this.shake, clamp(strength, 0, 0.16));
+    this.shake = Math.max(
+      this.shake,
+      clamp(strength * DRIVE_FEEL.cameraShakeScale, 0, DRIVE_FEEL.cameraShakeMax),
+    );
   }
 
   /** Seamless title-to-gameplay swoop: blend from the title camera into the chase rig. */
@@ -189,6 +198,7 @@ export class CameraRig {
 
   exitCampfire(): void {
     this.campfireMode = false;
+    this.resyncFollow = true;
   }
 
   get isCampfireMode(): boolean {
@@ -219,6 +229,7 @@ export class CameraRig {
 
   exitFarmMode(): void {
     this.farmMode = false;
+    this.resyncFollow = true;
   }
 
   get isFarmMode(): boolean {
@@ -266,10 +277,14 @@ export class CameraRig {
   }
 
   snap(state: VehicleState): void {
+    this.smoothHeading = state.heading;
+    this.smoothedSpeed = state.speed;
+    this.smoothedSteer = state.steerAngle;
+    this.resyncFollow = false;
     this.computeDesired(state, 0, 0, 0, 0);
     this.smoothPos.copy(this.desired);
     this.smoothLook.copy(this.look);
-    this.applyFloor(1.2);
+    this.applyFloor(1.2, 0);
     this.camera.position.copy(this.smoothPos);
     this.camera.lookAt(this.smoothLook);
     this.initialized = true;
@@ -314,6 +329,25 @@ export class CameraRig {
       this.orbitPitch = damp(this.orbitPitch, 0.2, 0.8, dt);
     }
 
+    const safeDt = Math.min(dt, 0.05);
+    if (!this.initialized || this.resyncFollow) {
+      this.smoothHeading = state.heading;
+      this.smoothedSpeed = state.speed;
+      this.smoothedSteer = state.steerAngle;
+      this.resyncFollow = false;
+    } else {
+      this.smoothHeading +=
+        angleDelta(this.smoothHeading, state.heading) *
+        (1 - Math.exp(-DRIVE_FEEL.cameraHeadingLambda * safeDt));
+      this.smoothedSpeed = damp(this.smoothedSpeed, state.speed, DRIVE_FEEL.cameraSpeedLambda, safeDt);
+      this.smoothedSteer = damp(
+        this.smoothedSteer,
+        state.steerAngle,
+        DRIVE_FEEL.cameraSteerLambda,
+        safeDt,
+      );
+    }
+
     this.computeDesired(state, orbitDX, orbitDY, wheelDelta, time);
 
     if (!this.initialized) {
@@ -348,7 +382,7 @@ export class CameraRig {
     this.smoothLook.y = damp(this.smoothLook.y, this.look.y, 8.5, dt);
     this.smoothLook.z = damp(this.smoothLook.z, this.look.z, 8.5, dt);
 
-    this.applyFloor(this.photoMode ? 0.7 : 1.2);
+    this.applyFloor(this.photoMode ? 0.7 : 1.2, time);
 
     this.dialogueBlend = damp(this.dialogueBlend, this.dialogueActive ? 1 : 0, 5.2, dt);
     const dialogueT = smootherstep(0, 1, this.dialogueBlend);
@@ -366,7 +400,7 @@ export class CameraRig {
 
     if (this.shake > 0.0005) {
       this.shakeTime += dt;
-      const fall = Math.exp(-6.5 * dt);
+      const fall = Math.exp(-DRIVE_FEEL.cameraShakeDecay * dt);
       this.camera.position.x += Math.sin(this.shakeTime * 61) * this.shake * 0.7;
       this.camera.position.y += Math.cos(this.shakeTime * 53) * this.shake * 0.55;
       this.camera.position.z += Math.sin(this.shakeTime * 47 + 1.3) * this.shake * 0.6;
@@ -379,10 +413,11 @@ export class CameraRig {
     if (this.photoMode) {
       speedFov = this.photoFov;
     } else {
-      const speedRatio = clamp(Math.abs(state.speed) / 24, 0, 1);
+      const smoothSpeed = Math.abs(this.smoothedSpeed);
+      const speedRatio = clamp(smoothSpeed / 24, 0, 1);
       speedFov = 55 + speedRatio * 5;
       if (state.mode === 'GLIDING') {
-        speedFov = 64 + clamp((Math.abs(state.speed) - 15) / 9, 0, 1) * 2;
+        speedFov = 64 + clamp((smoothSpeed - 15) / 9, 0, 1) * 2;
       } else if (state.isBoosting || state.miniTurbo > 0) {
         speedFov = 66;
       } else if (state.drifting) {
@@ -390,7 +425,7 @@ export class CameraRig {
       }
       if (dialogueT > 0.001) speedFov = 55 + (44 - 55) * dialogueT + (speedFov - 55) * (1 - dialogueT);
     }
-    this.targetFov = damp(this.targetFov, speedFov, 4.4, dt);
+    this.targetFov = damp(this.targetFov, speedFov, DRIVE_FEEL.cameraFovLambda, safeDt);
     if (Math.abs(this.camera.fov - this.targetFov) > 0.01) {
       this.camera.fov = this.targetFov;
       this.camera.updateProjectionMatrix();
@@ -409,10 +444,10 @@ export class CameraRig {
     this.forward.set(Math.sin(heading), 0, Math.cos(heading));
     this.right.set(Math.cos(heading), 0, -Math.sin(heading));
 
-    const speedRatio = clamp(Math.abs(state.speed) / 24, 0, 1);
+    const speedRatio = clamp(Math.abs(this.smoothedSpeed) / 24, 0, 1);
     const gliding = state.mode === 'GLIDING';
     const lookAhead = this.photoMode ? 0 : mode.lookAhead + (gliding ? 3.2 : 0);
-    const steerPeek = this.photoMode ? 0 : state.steerAngle * speedRatio * 2.2;
+    const steerPeek = this.photoMode ? 0 : this.smoothedSteer * speedRatio * 2.2;
     this.look.set(
       state.position.x + this.forward.x * lookAhead + this.right.x * steerPeek,
       state.position.y + (this.photoMode ? 1.1 : mode.lookHeight + (gliding ? 0.7 : 0)),
@@ -425,12 +460,12 @@ export class CameraRig {
     let height: number;
 
     if (this.photoMode) {
-      yaw = heading + Math.PI + this.orbitYaw;
+      yaw = this.smoothHeading + Math.PI + this.orbitYaw;
       pitch = this.orbitPitch;
       distance = 10.5;
       height = 1.2;
     } else {
-      yaw = heading + Math.PI + this.orbitYaw;
+      yaw = this.smoothHeading + Math.PI + this.orbitYaw;
       pitch = this.orbitPitch;
       distance = mode.distance * this.zoom + (gliding ? 3.5 : 0);
       height = mode.height + (gliding ? 1.3 : 0);
@@ -489,9 +524,10 @@ export class CameraRig {
     if (this.desired.y < groundAtCamera) this.desired.y = groundAtCamera;
   }
 
-  private applyFloor(clearance: number): void {
+  private applyFloor(clearance: number, time: number): void {
     const ground = this.terrain.getHeight(this.smoothPos.x, this.smoothPos.z);
-    const water = this.water.getOceanSurface(this.smoothPos.x, this.smoothPos.z, performance.now() / 1000);
+    // v1.3: deterministic water sampling from the render clock, not performance.now().
+    const water = this.water.getOceanSurface(this.smoothPos.x, this.smoothPos.z, time);
     const floor = Math.max(ground, water) + clearance;
     if (this.smoothPos.y < floor) this.smoothPos.y = floor;
     if (!this.photoMode && this.smoothLook.y < ground + 0.6) {

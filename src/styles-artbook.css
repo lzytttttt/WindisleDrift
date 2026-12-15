@@ -1,0 +1,126 @@
+/*
+ * v1.2 Artbook visual layer — loaded after styles.css so legacy rules stay
+ * byte-for-byte intact while the title plate and HUD polish can be tuned here.
+ */
+
+.title-root.title-v1 .title-vignette {
+  background:
+    radial-gradient(ellipse 50% 48% at 50% 45%, rgba(9, 27, 36, 0.58) 0%, rgba(9, 27, 36, 0.32) 46%, rgba(9, 27, 36, 0) 74%),
+    radial-gradient(ellipse at 50% 44%, rgba(255, 249, 230, 0.05) 0%, rgba(16, 32, 38, 0.04) 44%, rgba(7, 20, 27, 0.55) 100%),
+    linear-gradient(180deg, rgba(8, 22, 30, 0.46) 0%, rgba(8, 22, 30, 0.06) 24%, transparent 58%, rgba(7, 20, 27, 0.66) 100%);
+}
+
+.title-root.title-v1 .title-center {
+  position: relative;
+  padding: 32px 58px 36px;
+  text-shadow: 0 2px 24px rgba(8, 24, 30, 0.72), 0 1px 3px rgba(8, 24, 30, 0.55);
+}
+
+.title-root.title-v1 .title-center::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+  z-index: -1;
+  border-radius: 38px;
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(13, 37, 42, 0.56) 0%, rgba(13, 37, 42, 0.32) 58%, rgba(13, 37, 42, 0) 100%);
+  border: 1px solid rgba(255, 244, 214, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.16), 0 30px 80px rgba(6, 20, 25, 0.2);
+  backdrop-filter: blur(2.5px) saturate(1.08);
+  pointer-events: none;
+}
+
+.title-root.title-v1 .title-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 10px;
+  letter-spacing: 0.54em;
+  color: rgba(255, 241, 206, 0.92);
+  margin-bottom: 16px;
+}
+
+.title-root.title-v1 .title-kicker::before,
+.title-root.title-v1 .title-kicker::after {
+  content: '';
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 224, 160, 0.78));
+}
+
+.title-root.title-v1 .title-kicker::after {
+  transform: scaleX(-1);
+}
+
+.title-root.title-v1 .title-center h1 {
+  color: #fffaf0;
+  font-weight: 500;
+  text-shadow:
+    0 2px 0 rgba(255, 236, 196, 0.18),
+    0 6px 26px rgba(5, 20, 26, 0.62),
+    0 22px 80px rgba(4, 16, 20, 0.55);
+}
+
+.title-root.title-v1 .title-sub {
+  margin: 20px 0 32px;
+  color: rgba(255, 247, 222, 0.94);
+  text-shadow: 0 1px 12px rgba(6, 22, 28, 0.72);
+}
+
+.title-root.title-v1 .title-version {
+  color: #4a3524;
+  background: linear-gradient(180deg, #ffedc4, #efc689);
+  border: 1px solid rgba(255, 250, 232, 0.72);
+  box-shadow: 0 4px 16px rgba(7, 22, 26, 0.3);
+  font-weight: 700;
+}
+
+.title-root.title-v1 .title-start {
+  appearance: none;
+  border: 1px solid rgba(255, 240, 205, 0.8);
+  background: linear-gradient(180deg, #fff1cf, #f2c988);
+  color: #3c291b;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  padding: 14px 56px;
+  border-radius: 999px;
+  cursor: pointer;
+  text-shadow: none;
+  backdrop-filter: blur(9px) saturate(1.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 14px 38px rgba(7, 22, 26, 0.42),
+    0 0 0 5px rgba(255, 234, 190, 0.15);
+  transition: background 0.35s ease, transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.title-root.title-v1 .title-start:hover {
+  background: linear-gradient(180deg, #fff8e4, #f7d79f);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.78),
+    0 20px 48px rgba(7, 22, 26, 0.48),
+    0 0 0 6px rgba(255, 234, 190, 0.22);
+}
+
+.title-root.title-v1 .title-import {
+  color: rgba(255, 248, 232, 0.94);
+  border-color: rgba(255, 244, 214, 0.5);
+  background: rgba(10, 30, 36, 0.38);
+  text-shadow: 0 1px 6px rgba(4, 16, 20, 0.6);
+}
+
+.title-root.title-v1 .title-foot {
+  color: rgba(255, 246, 224, 0.78);
+  text-shadow: 0 1px 10px rgba(4, 16, 20, 0.8);
+  font-size: 10px;
+}
+
+@media (max-width: 720px) {
+  .title-root.title-v1 .title-center {
+    padding: 26px 22px 30px;
+  }
+}

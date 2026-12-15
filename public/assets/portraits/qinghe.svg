@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="青禾 · 风铃书店主理人水彩绘本立绘">
+  <defs>
+    <radialGradient id="bg" cx="46%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#fff8ec"/>
+      <stop offset="56%" stop-color="#e6efe3"/>
+      <stop offset="100%" stop-color="#b9d4c5"/>
+    </radialGradient>
+    <linearGradient id="cardigan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#588766"/>
+      <stop offset="100%" stop-color="#376149"/>
+    </linearGradient>
+    <linearGradient id="skirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#397a74"/>
+      <stop offset="100%" stop-color="#255853"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4f3b33"/>
+      <stop offset="100%" stop-color="#2f2420"/>
+    </linearGradient>
+    <radialGradient id="skin" cx="42%" cy="36%" r="70%">
+      <stop offset="0%" stop-color="#fde7d2"/>
+      <stop offset="100%" stop-color="#f0c9aa"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <path d="M0 386 C104 352 180 370 256 394 C336 420 426 366 512 388 L512 512 L0 512 Z" fill="#c7dccd" opacity="0.75"/>
+  <!-- bookshop silhouette sketch -->
+  <g opacity="0.16" stroke="#3d5f53" stroke-width="5" fill="none">
+    <path d="M344 336 L344 238 L414 192 L484 238 L484 336 Z"/>
+    <path d="M372 336 L372 270 L410 270 L410 336 M438 270 L466 270 L466 302 L438 302 Z"/>
+  </g>
+  <!-- skirt & blouse -->
+  <path d="M150 512 C158 430 182 372 256 360 C330 372 354 430 362 512 Z" fill="url(#skirt)"/>
+  <path d="M212 512 C216 430 232 392 256 390 C280 392 296 430 300 512 Z" fill="#3c847d" opacity="0.65"/>
+  <path d="M196 358 C212 386 300 386 316 356 C292 398 220 398 196 358 Z" fill="#f9efdd"/>
+  <!-- cardigan panels -->
+  <path d="M128 512 C136 416 172 366 228 352 C214 388 200 436 198 512 Z" fill="url(#cardigan)"/>
+  <path d="M384 512 C376 416 340 366 284 352 C298 388 312 436 314 512 Z" fill="url(#cardigan)"/>
+  <path d="M150 400 C176 372 204 358 228 352 L222 386 C198 394 170 410 148 438 Z" fill="#6f9b7c" opacity="0.65"/>
+  <path d="M362 400 C336 372 308 358 284 352 L290 386 C314 394 342 410 364 438 Z" fill="#48755b"/>
+  <circle cx="242" cy="404" r="8" fill="#d9a74a"/>
+  <circle cx="252" cy="440" r="8" fill="#d9a74a"/>
+  <circle cx="258" cy="476" r="8" fill="#d9a74a"/>
+  <!-- sash & satchel -->
+  <path d="M352 356 L204 512 L246 512 L380 384 Z" fill="#3f5d7c" opacity="0.82"/>
+  <path d="M356 442 C392 432 430 452 438 490 L350 502 Z" fill="#8a6241"/>
+  <path d="M352 450 C388 440 422 458 430 482" stroke="#b58a5f" stroke-width="7" fill="none"/>
+  <circle cx="404" cy="468" r="8" fill="#e9bf5c"/>
+  <!-- neck -->
+  <path d="M224 288 L224 362 C240 382 274 382 288 362 L288 288 Z" fill="#eec6a5"/>
+  <path d="M214 352 C230 378 282 378 300 350 C284 394 226 396 214 352 Z" fill="#fff8ec"/>
+  <!-- back hair and low bun -->
+  <ellipse cx="256" cy="184" rx="116" ry="120" fill="url(#hair)"/>
+  <circle cx="250" cy="328" r="40" fill="#3c2d27"/>
+  <path d="M222 312 C238 298 262 300 276 316 C258 328 236 328 222 312 Z" fill="#564038" opacity="0.72"/>
+  <path d="M168 148 C196 120 226 110 256 108" stroke="#6b5146" stroke-width="7" fill="none" stroke-linecap="round" opacity="0.55"/>
+  <!-- face -->
+  <ellipse cx="158" cy="214" rx="17" ry="25" fill="#f0c9aa"/>
+  <ellipse cx="354" cy="214" rx="17" ry="25" fill="#f0c9aa"/>
+  <ellipse cx="256" cy="206" rx="98" ry="104" fill="url(#skin)"/>
+  <!-- side locks & bangs -->
+  <path d="M154 196 C150 140 198 92 256 90 C316 92 364 140 358 198 C336 154 300 132 256 132 C214 132 176 154 154 196 Z" fill="url(#hair)"/>
+  <path d="M158 196 C140 250 142 320 164 372 C182 330 184 260 180 204 Z" fill="url(#hair)"/>
+  <path d="M354 196 C372 250 370 320 348 372 C330 330 328 260 332 204 Z" fill="url(#hair)"/>
+  <path d="M212 140 C200 158 196 178 198 194" stroke="#5a443b" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <!-- hairpin -->
+  <path d="M206 316 L314 360" stroke="#c7935a" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="316" cy="361" r="11" fill="#ffd15c"/>
+  <circle cx="204" cy="315" r="8" fill="#ffd15c"/>
+  <!-- face -->
+  <ellipse cx="218" cy="210" rx="12" ry="15" fill="#362722"/>
+  <ellipse cx="294" cy="210" rx="12" ry="15" fill="#362722"/>
+  <circle cx="222" cy="205" r="4.5" fill="#fffdf8"/>
+  <circle cx="298" cy="205" r="4.5" fill="#fffdf8"/>
+  <g fill="none" stroke="#c18a3e" stroke-width="6">
+    <circle cx="218" cy="212" r="27"/>
+    <circle cx="294" cy="212" r="27"/>
+    <path d="M245 212 L267 212"/>
+  </g>
+  <path d="M196 186 C208 178 226 178 238 184" stroke="#4a382f" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <path d="M274 184 C286 178 304 178 316 186" stroke="#4a382f" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <ellipse cx="188" cy="244" rx="20" ry="12" fill="#f2a69a" opacity="0.66"/>
+  <ellipse cx="324" cy="244" rx="20" ry="12" fill="#f2a69a" opacity="0.66"/>
+  <path d="M230 256 C242 270 270 270 282 256 C270 282 242 282 230 256 Z" fill="#c7605a"/>
+  <!-- holding books & dried flowers -->
+  <g transform="translate(120 420)">
+    <rect x="-38" y="-64" width="150" height="30" rx="8" fill="#d9534f" transform="rotate(-4)"/>
+    <rect x="-32" y="-61" width="138" height="20" rx="5" fill="#fff6e4" transform="rotate(-4)"/>
+    <rect x="-30" y="-34" width="140" height="30" rx="8" fill="#4f7fae" transform="rotate(2)"/>
+    <rect x="-24" y="-30" width="128" height="20" rx="5" fill="#fff6e4" transform="rotate(2)"/>
+    <rect x="-34" y="-4" width="146" height="32" rx="8" fill="#d9a74a" transform="rotate(-2)"/>
+    <rect x="-26" y="0" width="132" height="21" rx="5" fill="#fff6e4" transform="rotate(-2)"/>
+    <path d="M238 36 C266 56 286 96 296 146 C310 112 318 78 316 46 C302 74 310 144 332 214 C310 164 292 104 266 68 Z" fill="#5d8d5d" opacity="0.9"/>
+  </g>
+  <g transform="translate(366 342)">
+    <path d="M0 110 C-6 60 -2 22 6 0" stroke="#5d8d5d" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M4 78 C-26 66 -32 42 -28 26 C-4 38 6 56 4 78 Z" fill="#6fa26a"/>
+    <path d="M6 64 C30 54 42 32 40 14 C16 24 2 42 6 64 Z" fill="#7fb47a"/>
+    <circle cx="8" cy="2" r="24" fill="#ffc2cf"/>
+    <circle cx="8" cy="2" r="10" fill="#ffe08a"/>
+    <circle cx="-16" cy="36" r="15" fill="#fff2c2"/>
+    <circle cx="-16" cy="36" r="6" fill="#f3b65a"/>
+    <circle cx="30" cy="28" r="14" fill="#cfe4ff"/>
+    <circle cx="30" cy="28" r="6" fill="#f3b65a"/>
+  </g>
+  <!-- hand holding books -->
+  <ellipse cx="122" cy="456" rx="30" ry="22" fill="#f0c9aa"/>
+  <g fill="#fff8e8" opacity="0.35">
+    <circle cx="72" cy="176" r="5"/><circle cx="438" cy="186" r="6"/><circle cx="86" cy="300" r="4"/>
+    <circle cx="416" cy="290" r="5"/><circle cx="454" cy="392" r="4"/>
+  </g>
+</svg>

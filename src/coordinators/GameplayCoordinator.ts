@@ -323,22 +323,23 @@ export class GameplayCoordinator {
     });
   }
 
-  update(dt: number, time: number, atmLamp: number): void {
+  update(dt: number, time: number, atmLamp: number, visual: VehicleState = this.physics.state): void {
     this.time = time;
     const s = this.physics.state;
-    this.npcs.update(dt, time, s);
+    this.npcs.update(dt, time, visual);
     this.shards.update(dt, time, s);
     const paused = this.ui?.isDrivingLocked ?? false;
     this.challenges.update(paused ? 0 : dt, s);
     this.delivery.update(dt, s, time);
-    this.vehicle.update(dt, s, atmLamp, s.isBoosting);
-    this.vfx.update(dt, s, time);
+    this.vehicle.update(dt, visual, atmLamp,
+      visual.isBoosting);
+    this.vfx.update(dt, visual, time);
     this.campfire.update(dt, time);
     this.celebration.update(dt, time);
     this.farm.update(dt);
     this.decor.update();
     this.fishing.update(dt);
-    this.fishingRod.update(dt, time, s, this.fishing);
+    this.fishingRod.update(dt, time, visual, this.fishing);
     this.updateFarmCalendar();
     this.updateVisitVisuals();
     this.updateLotusChime(dt, s.position.x, s.position.z);
@@ -620,6 +621,16 @@ export class GameplayCoordinator {
     });
   }
 
+  /** v1.3: F-key at the Windisle Town clock tower rings the town bell. */
+  ringTownBell(): void {
+    const s = this.physics.state;
+    this.world.town.ringBell();
+    this.npcs.celebrate(2.6);
+    this.ctx.events.emit('town:bell', { x: s.position.x, z: s.position.z });
+    this.ctx.save.markLandmark('town');
+    this.ui?.hud.showHint('晴风小镇 · 钟楼敲响整点的钟声，广场上的居民都笑着朝你挥手', 4.4);
+  }
+
   handleHorn(): void {
     const s = this.physics.state;
     this.ctx.events.emit('horn', { x: s.position.x, z: s.position.z });
@@ -696,6 +707,12 @@ export class GameplayCoordinator {
         this.ui?.enterFarmMode();
         return;
       }
+    }
+    // v1.3: standing at the clock tower's front step rings the town bell
+    // before nearby residents can claim the F prompt.
+    if (this.world.town.isNearClock(s.position.x, s.position.z, s.position.y)) {
+      this.ringTownBell();
+      return;
     }
     const npc = this.npcs.nearestInteractable(s.position.x, s.position.z);
     if (npc) {

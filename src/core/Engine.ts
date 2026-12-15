@@ -46,7 +46,7 @@ export class Engine {
     this.renderer.info.autoReset = false;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0xc5ebff, 0.00185);
+    this.scene.fog = new THREE.FogExp2(0xc5ebff, 0.00175);
 
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
     this.camera.position.set(0, 16, 30);
@@ -56,11 +56,12 @@ export class Engine {
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-    this.bloomPass = new UnrealBloomPass(size, 0.22, 0.55, 0.9);
+    this.bloomPass = new UnrealBloomPass(size, 0.13, 0.5, 0.96);
     this.composer.addPass(this.bloomPass);
+    // v1.1.1: grade the final sRGB image, not the linear HDR buffer.
+    this.composer.addPass(new OutputPass());
     this.colorGradePass = createColorGradePass();
     this.composer.addPass(this.colorGradePass);
-    this.composer.addPass(new OutputPass());
 
     this.resizeHandler = () => this.resize();
     window.addEventListener('resize', this.resizeHandler);
@@ -143,7 +144,7 @@ export class Engine {
     return this.bloomEnabled;
   }
 
-  setBloom(strength: number, threshold = 0.88): void {
+  setBloom(strength: number, threshold = 0.96): void {
     this.bloomPass.strength = strength;
     this.bloomPass.threshold = threshold;
   }

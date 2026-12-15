@@ -1,4 +1,5 @@
 import type { NPCId } from '../npc/NPCTypes';
+import { TOWN_RESIDENT_SPOTS } from './v13Config';
 
 export interface Vec2 {
   x: number;
@@ -66,6 +67,47 @@ export const NPC_DEFS: NPCDef[] = [
     rotationY: 3.05,
     interactRadius: 8.5,
     hornReactRadius: 15,
+  },
+  // ---- v1.3 Windisle Town residents --------------------------------------
+  {
+    id: 'mugi',
+    name: '麦穗',
+    subtitle: '小镇面包师',
+    x: TOWN_RESIDENT_SPOTS.mugi.x,
+    z: TOWN_RESIDENT_SPOTS.mugi.z,
+    rotationY: TOWN_RESIDENT_SPOTS.mugi.rotationY,
+    interactRadius: 6.0,
+    hornReactRadius: 14,
+  },
+  {
+    id: 'guyu',
+    name: '谷雨',
+    subtitle: '钟楼修缮匠',
+    x: TOWN_RESIDENT_SPOTS.guyu.x,
+    z: TOWN_RESIDENT_SPOTS.guyu.z,
+    rotationY: TOWN_RESIDENT_SPOTS.guyu.rotationY,
+    interactRadius: 6.0,
+    hornReactRadius: 14,
+  },
+  {
+    id: 'qinghe',
+    name: '青禾',
+    subtitle: '风铃书店主理人',
+    x: TOWN_RESIDENT_SPOTS.qinghe.x,
+    z: TOWN_RESIDENT_SPOTS.qinghe.z,
+    rotationY: TOWN_RESIDENT_SPOTS.qinghe.rotationY,
+    interactRadius: 6.0,
+    hornReactRadius: 14,
+  },
+  {
+    id: 'doudou',
+    name: '豆豆',
+    subtitle: '小镇邮差学徒',
+    x: TOWN_RESIDENT_SPOTS.doudou.x,
+    z: TOWN_RESIDENT_SPOTS.doudou.z,
+    rotationY: TOWN_RESIDENT_SPOTS.doudou.rotationY,
+    interactRadius: 5.8,
+    hornReactRadius: 14,
   },
 ];
 

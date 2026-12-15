@@ -99,6 +99,22 @@ void main() {
   water = mix(water, uSkyColor, fres * 0.48);
   water += uSkyColor * pow(1.0 - max(dot(N, V), 0.0), 6.0) * 0.16;
 
+  // v1.1.1 near-shore eco reflection, blended right after the sky reflection
+  // and before all shore foam. One heightmap tap, zero extra RenderPass.
+  float ecoShoreBand = smoothstep(5.5, 0.35, depth) * smoothstep(0.05, 0.45, depth);
+  vec2 viewFlat = normalize(V.xz + vec2(0.0001, 0.0));
+  vec2 reflSampleUV = clamp(uv + viewFlat * 0.012, 0.0, 1.0);
+  float nearLandH = texture2D(uHeightMap, reflSampleUV).r;
+  float landPresence = smoothstep(0.2, 4.5, nearLandH);
+  float rippleFade = 0.65 + 0.35 * sin(vWorldPos.x * 2.4 + vWorldPos.z * 1.9 + uTime * 2.2);
+  vec3 shoreReflColor = mix(vec3(0.24, 0.44, 0.32), vec3(0.42, 0.36, 0.28), smoothstep(2.5, 8.0, nearLandH));
+  shoreReflColor *= mix(0.25, 1.0, uDaylightFactor);
+  water = mix(
+    water,
+    shoreReflColor,
+    ecoShoreBand * landPresence * mix(0.45, 1.0, fres) * rippleFade * 0.65
+  );
+
   // sun sparkle
   vec3 H = normalize(L + V);
   float spec = pow(max(dot(N, H), 0.0), 160.0);
@@ -113,17 +129,6 @@ void main() {
   float caustic = smoothstep(0.62, 0.95, abs(c1 * c2));
   float shallowMask = smoothstep(0.05, 0.4, depth) * (1.0 - smoothstep(1.2, 2.6, depth));
   water += uSunColor * caustic * shallowMask * 0.24 * uDaylightFactor;
-
-  // v1.1 near-shore eco reflection: one extra heightmap tap, no RenderPass.
-  float ecoShoreBand = smoothstep(5.5, 0.35, depth) * smoothstep(0.05, 0.45, depth);
-  vec2 viewFlat = normalize(V.xz + vec2(0.0001, 0.0));
-  vec2 reflSampleUV = clamp(uv + viewFlat * 0.012, 0.0, 1.0);
-  float nearLandH = texture2D(uHeightMap, reflSampleUV).r;
-  float landPresence = smoothstep(0.2, 4.5, nearLandH);
-  float rippleFade = 0.65 + 0.35 * sin(vWorldPos.x * 2.4 + vWorldPos.z * 1.9 + uTime * 2.2);
-  vec3 shoreReflColor = mix(vec3(0.24, 0.44, 0.32), vec3(0.42, 0.36, 0.28), smoothstep(2.5, 8.0, nearLandH));
-  shoreReflColor *= mix(0.25, 1.0, uDaylightFactor);
-  water = mix(water, shoreReflColor, ecoShoreBand * landPresence * fres * rippleFade * 0.42);
 
   // layered hand-painted foam, only along the shore
   float n = vnoise(vWorldPos.xz * 0.6 + uTime * 0.12);

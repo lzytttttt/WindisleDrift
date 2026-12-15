@@ -218,7 +218,8 @@ const LEGACY_V04_KEY = 'windisle_drift_save_v04';
 const LEGACY_V03_KEY = 'windisle_drift_save_v03';
 const LEGACY_V02_KEY = 'windisle_drift_save_v02';
 const KNOWN_NPC_IDS: ReadonlySet<string> = new Set(NPC_RESIDENTS.map((resident) => resident.id));
-const KNOWN_NPC_ID_LIST: NPCId[] = ['okusu', 'aoi', 'nami', 'shiro', 'tomo'];
+/** v1.3: derive resident ids from the single catalogue so town newcomers migrate in. */
+const KNOWN_NPC_ID_LIST: NPCId[] = NPC_RESIDENTS.map((resident) => resident.id);
 const KNOWN_WEATHERS = new Set(['CLEAR', 'SUNSHOWER', 'MISTY', 'AURORA']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -366,7 +367,7 @@ export function defaultSaveData(): SaveDataV10 {
     visitedLandmarks: [...DEFAULT_UNLOCKED_LANDMARKS],
     seenHints: [],
     hundredPercentCelebrated: false,
-    paperGrain: 0.09,
+    paperGrain: 0.06,
     metNpcs: [],
     farm: defaultFarmData(),
     fishing: defaultFishingV9Data(),

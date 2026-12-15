@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="谷雨 · 钟楼修缮匠水彩绘本立绘">
+  <defs>
+    <radialGradient id="bg" cx="46%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#f7f3e3"/>
+      <stop offset="58%" stop-color="#dce9e4"/>
+      <stop offset="100%" stop-color="#b9d2cf"/>
+    </radialGradient>
+    <linearGradient id="vest" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#dfa949"/>
+      <stop offset="100%" stop-color="#b17b2b"/>
+    </linearGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff7e8"/>
+      <stop offset="100%" stop-color="#e9d8bb"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9a7653"/>
+      <stop offset="100%" stop-color="#6d5138"/>
+    </linearGradient>
+    <radialGradient id="skin" cx="42%" cy="36%" r="70%">
+      <stop offset="0%" stop-color="#fbe4cd"/>
+      <stop offset="100%" stop-color="#ecc5a2"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="410" cy="98" r="64" fill="#f7d98f" opacity="0.35"/>
+  <path d="M0 396 C120 356 190 384 268 408 C352 434 426 378 512 396 L512 512 L0 512 Z" fill="#c6dad4" opacity="0.72"/>
+  <!-- faint clock tower sketch -->
+  <g opacity="0.18" stroke="#48625f" stroke-width="6" fill="none">
+    <path d="M68 340 L68 170 L104 132 L140 170 L140 340"/>
+    <circle cx="104" cy="206" r="24"/>
+    <path d="M104 190 L104 206 L116 212"/>
+  </g>
+  <ellipse cx="256" cy="482" rx="150" ry="30" fill="#8fa6a2" opacity="0.32"/>
+  <!-- torso: shirt + waistcoat -->
+  <path d="M116 512 C124 412 166 366 256 362 C346 366 388 412 396 512 Z" fill="url(#shirt)"/>
+  <path d="M162 512 C166 430 190 384 224 368 L240 512 Z" fill="url(#vest)"/>
+  <path d="M350 512 C346 430 322 384 288 368 L272 512 Z" fill="url(#vest)"/>
+  <path d="M224 368 L256 442 L288 368 C276 362 236 362 224 368 Z" fill="#f7ecd7"/>
+  <path d="M222 368 L256 506 L290 368" stroke="#8c6223" stroke-width="7" fill="none"/>
+  <circle cx="256" cy="460" r="8" fill="#e9bf5c"/>
+  <circle cx="256" cy="486" r="8" fill="#e9bf5c"/>
+  <path d="M152 470 C196 448 316 448 360 470 L366 512 L146 512 Z" fill="#6f4a30"/>
+  <rect x="224" y="470" width="64" height="34" rx="8" fill="#d9a74a"/>
+  <circle cx="224" cy="486" r="11" fill="#7d5538"/>
+  <circle cx="288" cy="486" r="11" fill="#7d5538"/>
+  <!-- neck & collar -->
+  <path d="M220 286 L220 366 C236 386 276 386 292 366 L292 286 Z" fill="#e8be9b"/>
+  <path d="M198 362 C216 388 288 388 312 360 C296 398 220 400 198 362 Z" fill="#f7ecd7"/>
+  <path d="M220 372 C232 386 250 388 256 386 C240 372 228 360 220 348 Z" fill="#c98d3d" opacity="0.8"/>
+  <!-- ears & face -->
+  <ellipse cx="158" cy="216" rx="20" ry="28" fill="#f0c7a4"/>
+  <ellipse cx="354" cy="216" rx="20" ry="28" fill="#f0c7a4"/>
+  <ellipse cx="256" cy="208" rx="102" ry="108" fill="url(#skin)"/>
+  <!-- hair at sides -->
+  <path d="M154 196 C144 152 160 124 190 112 L176 196 C170 216 162 236 156 252 Z" fill="#6f513d"/>
+  <path d="M358 196 C368 152 352 124 322 112 L336 196 C342 216 350 236 356 252 Z" fill="#6f513d"/>
+  <!-- eyebrows, eyes, nose, smile -->
+  <path d="M194 184 C208 174 228 176 240 184" stroke="#6d4f3c" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <path d="M272 184 C284 176 304 174 318 184" stroke="#6d4f3c" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <ellipse cx="216" cy="214" rx="13" ry="16" fill="#3a2a24"/>
+  <ellipse cx="296" cy="214" rx="13" ry="16" fill="#3a2a24"/>
+  <circle cx="220" cy="209" r="5" fill="#fffdf8"/>
+  <circle cx="300" cy="209" r="5" fill="#fffdf8"/>
+  <ellipse cx="188" cy="244" rx="20" ry="12" fill="#eda28c" opacity="0.6"/>
+  <ellipse cx="324" cy="244" rx="20" ry="12" fill="#eda28c" opacity="0.6"/>
+  <ellipse cx="256" cy="232" rx="11" ry="9" fill="#e5b291"/>
+  <path d="M228 262 C242 276 270 276 284 262 C270 286 242 286 228 262 Z" fill="#8f5d49"/>
+  <path d="M238 264 C248 270 264 270 274 264 C264 276 248 276 238 264 Z" fill="#fff8ef"/>
+  <!-- newsboy cap with goggles -->
+  <path d="M148 166 C150 106 202 72 256 74 C314 76 366 110 364 168 C330 142 292 132 256 132 C216 132 180 144 148 166 Z" fill="url(#cap)"/>
+  <path d="M146 166 C188 142 316 142 366 168 C338 194 300 184 256 184 C212 184 172 190 146 166 Z" fill="#806247"/>
+  <circle cx="256" cy="72" r="13" fill="#5d4631"/>
+  <g>
+    <circle cx="210" cy="152" r="25" fill="#e7d9b8" opacity="0.5" stroke="#d9a74a" stroke-width="7"/>
+    <circle cx="252" cy="146" r="25" fill="#e7d9b8" opacity="0.5" stroke="#d9a74a" stroke-width="7"/>
+    <path d="M235 148 L242 144" stroke="#d9a74a" stroke-width="7"/>
+  </g>
+  <!-- warm scarf -->
+  <path d="M190 356 C222 380 292 380 322 354 L332 392 C296 414 216 414 180 392 Z" fill="#b64a3c"/>
+  <path d="M302 398 L326 460 L354 446 L332 390 Z" fill="#c95a48"/>
+  <!-- raised brass gear & oil can -->
+  <g transform="translate(408 366) rotate(-12)">
+    <circle cx="0" cy="0" r="62" fill="#d9a74a"/>
+    <circle cx="0" cy="0" r="44" fill="#e8bf66"/>
+    <circle cx="0" cy="0" r="16" fill="#8d652e"/>
+    <g fill="#d9a74a">
+      <rect x="-10" y="-82" width="20" height="26" rx="4"/><rect x="-10" y="56" width="20" height="26" rx="4"/>
+      <rect x="-82" y="-10" width="26" height="20" rx="4"/><rect x="56" y="-10" width="26" height="20" rx="4"/>
+      <rect x="-58" y="-62" width="22" height="24" rx="4" transform="rotate(-45 -47 -50)"/>
+      <rect x="36" y="-62" width="22" height="24" rx="4" transform="rotate(45 47 -50)"/>
+      <rect x="-58" y="38" width="22" height="24" rx="4" transform="rotate(45 -47 50)"/>
+      <rect x="36" y="38" width="22" height="24" rx="4" transform="rotate(-45 47 50)"/>
+    </g>
+  </g>
+  <g transform="translate(84 432)">
+    <rect x="-42" y="-30" width="84" height="82" rx="18" fill="#5f8276"/>
+    <path d="M-24 -30 L18 -74 L34 -64 L-2 -30 Z" fill="#d9a74a"/>
+    <rect x="-46" y="10" width="92" height="14" rx="7" fill="#3f5f56"/>
+  </g>
+  <g fill="#fff8e8" opacity="0.34">
+    <circle cx="72" cy="288" r="5"/><circle cx="444" cy="228" r="6"/><circle cx="118" cy="130" r="4"/>
+    <circle cx="398" cy="458" r="5"/><circle cx="462" cy="338" r="4"/>
+  </g>
+</svg>

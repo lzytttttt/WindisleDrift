@@ -150,7 +150,7 @@ export class App {
     );
     (window as unknown as { __bootMs: number }).__bootMs = bootMs;
     console.info(
-      `[boot] v1.1 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
+      `[boot] v1.3.0 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
     );
   }
 
@@ -178,7 +178,7 @@ export class App {
             : manual;
         this.gameplay.physics.update(dt, input, this.time);
       },
-      (dt) => this.renderFrame(dt),
+      (dt, _elapsed, alpha) => this.renderFrame(dt, alpha),
     );
   }
 
@@ -205,12 +205,14 @@ export class App {
     });
   }
 
-  private renderFrame(dt: number): void {
+  private renderFrame(dt: number, alpha = 1): void {
     this.elapsed += dt;
     this.time += dt;
     this.ctx.input.pollGamepad();
     this.ui.handleActions();
     const state = this.gameplay.physics.state;
+    // v1.3: all per-frame visuals consume the interpolated fixed-step snapshot.
+    const renderState = this.gameplay.physics.getRenderState(alpha);
     const orbit = this.ctx.input.consumeOrbit();
     const wheel = this.ctx.input.consumeWheel();
     if (this.titleMode) {
@@ -219,14 +221,14 @@ export class App {
       this.ctx.engine.camera.position.copy(this.viewOverride.pos);
       this.ctx.engine.camera.lookAt(this.viewOverride.target);
     } else {
-      this.gameplay.cameraRig.update(dt, state, orbit.dx, orbit.dy, wheel, this.elapsed);
+      this.gameplay.cameraRig.update(dt, renderState, orbit.dx, orbit.dy, wheel, this.elapsed);
     }
 
     const envDt = this.ui.isPhotoMode ? dt * 0.32 : dt;
-    this.weatherFrame = this.world.update(envDt, this.elapsed, state);
+    this.weatherFrame = this.world.update(envDt, this.elapsed, renderState);
     const atm = this.world.sky.atmosphere;
     this.ctx.audio.setWeatherAmbience(this.weatherFrame.rainIntensity, this.weatherFrame.aurora);
-    this.gameplay.update(envDt, this.elapsed, atm.lampStrength);
+    this.gameplay.update(envDt, this.elapsed, atm.lampStrength, renderState);
     this.ctx.audio.update(dt, state);
     this.ctx.music.update(dt, {
       region: state.currentRegion,

@@ -1,10 +1,10 @@
 {
   "name": "windisle-drift",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.3.0",
   "license": "MIT",
   "type": "module",
-  "description": "Windisle Drift v1.1 Ghibli Art Book - a hand-painted land/sea/air open-world micro adventure with toon rim light, drifting cloud shadows, valley height fog, painterly colour grading and edge-blending homestead clutter",
+  "description": "Windisle Drift v1.2 Atelier Edition - a hand-painted land/sea/air open-world micro adventure with rebuilt hero 3D models, Ghibli toon lighting, drifting cloud shadows, painterly colour grading and edge-blending homestead clutter",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

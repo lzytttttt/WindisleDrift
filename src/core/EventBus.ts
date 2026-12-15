@@ -150,6 +150,8 @@ export interface GameEvents {
   'onboarding:completed': { rewardGold: number };
   'finale:started': { watchedCount: number };
   'finale:ended': { completed: boolean };
+  // ---- v1.3 Windisle Town --------------------------------------------------
+  'town:bell': { x: number; z: number };
 }
 
 type Listener<T> = (payload: T) => void;

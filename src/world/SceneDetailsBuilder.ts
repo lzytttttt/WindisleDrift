@@ -12,7 +12,7 @@ import {
   WATERWHEEL_POS,
   WINDMILL_HOUSE_POS,
 } from '../config/v02Config';
-import { LANDMARKS, MOUNTAIN_ROAD, SOUTH_ROAD } from '../config/worldConfig';
+import { CREEK, LANDMARKS, MOUNTAIN_ROAD, SOUTH_ROAD } from '../config/worldConfig';
 import { SNOW_BUOY_ZONE } from '../config/v09Config';
 import type { AtmosphereState } from '../core/Atmosphere';
 import type { EventBus } from '../core/EventBus';
@@ -32,6 +32,8 @@ import {
 import { TextureLibrary, type LoadedArtTextures } from '../utils/TextureLibrary';
 import { disposeObject3D } from '../utils/disposeObject3D';
 import { applySphericalNormals } from '../utils/sphericalNormals';
+import { bakeGeometryBottomAO } from '../utils/bakeVertexAO';
+import { gableRoofPanel } from '../utils/modelCraft';
 import type { AmphibiousPhysics } from '../vehicle/AmphibiousPhysics';
 import type { TerrainSampler } from './TerrainSampler';
 import type { WaterSampler } from './WaterSampler';
@@ -52,10 +54,10 @@ function softTexture(): THREE.Texture {
   return tex;
 }
 
-const WOOD = 0x8b5e3c;
 const WOOD_DARK = 0x62432c;
 const RED = 0xd9534f;
-const STONE = 0x909a99;
+const WARM = 0xffd98a;
+const STONE = 0x8f9a96;
 const STONE_DARK = 0x697575;
 const MOSS = 0x6f9457;
 const SNOW = 0xfbfdff;
@@ -296,6 +298,58 @@ export class SceneDetailsBuilder {
     this.staticBuilder.add(new THREE.IcosahedronGeometry(r, 1), color, x, y, z, 0, 0, 0, sx, sy, sz);
   }
 
+  private beamMatrix(from: [number, number, number], to: [number, number, number], width: number, height: number): THREE.Matrix4 {
+    const a = new THREE.Vector3(...from);
+    const b = new THREE.Vector3(...to);
+    const dir = b.clone().sub(a);
+    const len = dir.length() || 0.001;
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.divideScalar(len));
+    return new THREE.Matrix4().compose(
+      a.add(b).multiplyScalar(0.5),
+      q,
+      new THREE.Vector3(width, height, len),
+    );
+  }
+
+  private addStaticMatrixGeo(geo: THREE.BufferGeometry, color: number, matrix: THREE.Matrix4): void {
+    this.staticBuilder.addMatrix(geo, color, matrix);
+  }
+
+  /** Pitch-aware bar added to any ColoredMeshBuilder using the painted or flat material. */
+  private addBarTo(
+    builder: ColoredMeshBuilder,
+    color: number,
+    from: [number, number, number],
+    to: [number, number, number],
+    width: number,
+    height = width,
+  ): void {
+    builder.addMatrix(new THREE.BoxGeometry(1, 1, 1), color, this.beamMatrix(from, to, width, height));
+  }
+
+  /** Triangular gable wall prism with ridge along X (span across Z). */
+  private addGablePrism(
+    builder: ColoredMeshBuilder,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    span: number,
+    rise: number,
+    thickness: number,
+  ): void {
+    const shape = new THREE.Shape();
+    shape.moveTo(-span / 2, 0);
+    shape.lineTo(span / 2, 0);
+    shape.lineTo(0, rise);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, steps: 1, curveSegments: 1 });
+    geo.translate(0, 0, -thickness / 2);
+    geo.rotateY(Math.PI / 2);
+    geo.computeVertexNormals();
+    builder.add(geo, color, x, y, z);
+  }
+
   /** v1.1 soft-canopy bush: radial normals hide the low-poly facets. */
   private bush(
     color: number,
@@ -349,39 +403,111 @@ export class SceneDetailsBuilder {
     this.box(WOOD_DARK, 1.06, 1.5, 0.08, STATION_TIMETABLE_POS.x, stationY + 1.55, STATION_TIMETABLE_POS.z + 0.03);
     this.addTexturedBoard(timetable, 0.92, 1.3, STATION_TIMETABLE_POS.x + 0.02, stationY + 1.55, STATION_TIMETABLE_POS.z + 0.1, 0);
 
-    // red umbrella leaning on the bench
-    this.cyl(WOOD_DARK, 0.026, 0.026, 1.55, 6, 1.05, stationY + 0.78, 3.72, 0, 0, 0.42);
-    this.cone(RED, 0.62, 0.34, 10, 0.8, stationY + 1.5, 3.95, 0, 0, 0.42);
-    this.sphere(RED, 0.08, 0.8, stationY + 1.68, 3.95);
+    // Closed vermilion parasol leaning on the bench: the old version used a
+    // floating flat cone; now the furled canopy wraps its own bamboo shaft.
+    const uBottom: [number, number, number] = [1.42, stationY + 0.48, 3.72];
+    const uTop: [number, number, number] = [0.56, stationY + 2.22, 3.92];
+    this.addBarTo(this.woodBuilder, WOOD_DARK, uBottom, uTop, 0.045, 0.045);
+    // umbrella tip and ferrule
+    this.staticBuilder.add(new THREE.SphereGeometry(0.055, 7, 5), BRASS, uTop[0], uTop[1], uTop[2]);
+    this.cyl(WOOD_DARK, 0.035, 0.04, 0.2, 6, uBottom[0], uBottom[1] - 0.08, uBottom[2], 0, 0, 0.4);
+    // furled pleated canopy: 8 slim tapered flutes hugging the shaft, flaring
+    // slightly at the top; a thin red tie keeps them closed above the bench.
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rTop = 0.2;
+      const tLen = 0.82;
+      const tm = 0.62;
+      const cx = uBottom[0] + (uTop[0] - uBottom[0]) * tm + Math.cos(a) * 0.08;
+      const cy = uBottom[1] + (uTop[1] - uBottom[1]) * tm;
+      const cz = uBottom[2] + (uTop[2] - uBottom[2]) * tm + Math.sin(a) * 0.08;
+      this.staticBuilder.add(
+        new THREE.ConeGeometry(0.12, tLen, 4),
+        i % 2 === 0 ? RED : 0xc94740,
+        cx + Math.cos(a) * rTop * 0.26,
+        cy,
+        cz + Math.sin(a) * rTop * 0.26,
+        Math.cos(a) * 0.26,
+        -a,
+        -0.42,
+        0.72,
+        1.0,
+        0.62,
+      );
+    }
+    // red fabric tie + wooden crook handle
+    const tieX = uBottom[0] + (uTop[0] - uBottom[0]) * 0.42;
+    const tieY = uBottom[1] + (uTop[1] - uBottom[1]) * 0.42;
+    const tieZ = uBottom[2] + (uTop[2] - uBottom[2]) * 0.42;
+    this.staticBuilder.add(new THREE.CylinderGeometry(0.17, 0.16, 0.08, 10), 0x9b3a34, tieX, tieY, tieZ, 0, 0, -0.42);
+    this.staticBuilder.add(new THREE.TorusGeometry(0.11, 0.032, 6, 12, Math.PI * 1.25), WOOD_DARK, uBottom[0] + 0.02, uBottom[1] - 0.18, uBottom[2], 0, 0.3, 0.8);
 
-    // red dome postbox at the crossroads
+    // Classic vermilion pillar postbox with domed cap, letter slot visor,
+    // brass collection plate and a stepped stone foot.
     const mx = MAILBOX_POS.x;
     const mz = MAILBOX_POS.z;
     const my = this.terrain.getHeight(mx, mz);
     this.mailboxPosition.set(mx, my, mz);
-    this.cyl(STONE_DARK, 0.32, 0.4, 0.24, 10, mx, my + 0.12, mz);
-    this.cyl(RED, 0.34, 0.36, 0.92, 12, mx, my + 0.68, mz);
-    this.sphere(RED, 0.34, mx, my + 1.12, mz, 1, 0.75, 1);
-    this.box(0x6d2f28, 0.32, 0.055, 0.07, mx, my + 0.95, mz + 0.34);
-    this.cyl(0x6d2f28, 0.06, 0.08, 0.12, 8, mx, my + 1.35, mz);
-    this.physics.addObstacle(mx, mz, 0.48);
+    this.cyl(STONE_DARK, 0.46, 0.52, 0.16, 12, mx, my + 0.08, mz);
+    this.cyl(STONE, 0.37, 0.42, 0.2, 12, mx, my + 0.25, mz);
+    this.cyl(0x8f3430, 0.38, 0.42, 0.1, 14, mx, my + 0.39, mz);
+    this.cyl(RED, 0.35, 0.38, 0.98, 16, mx, my + 0.92, mz);
+    this.staticBuilder.add(new THREE.SphereGeometry(0.38, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), RED, mx, my + 1.3, mz, 0, 0, 0, 1, 0.9, 1);
+    this.cyl(0x9d3b35, 0.39, 0.39, 0.08, 16, mx, my + 1.38, mz);
+    // slot hood, opening and tiny brass latch
+    this.box(0x5f2924, 0.38, 0.075, 0.16, mx, my + 1.14, mz + 0.38);
+    this.box(0x8a3a32, 0.44, 0.035, 0.2, mx, my + 1.19, mz + 0.39, 0.12, 0, 0);
+    this.box(0x2c1a18, 0.3, 0.045, 0.04, mx, my + 1.145, mz + 0.452);
+    this.cyl(BRASS, 0.055, 0.07, 0.14, 8, mx, my + 1.52, mz + 0.0);
+    this.staticBuilder.add(new THREE.SphereGeometry(0.085, 8, 6), BRASS, mx, my + 1.62, mz);
+    // cream collection-time plaque below the slot
+    this.box(0xf6ead2, 0.24, 0.16, 0.035, mx, my + 0.86, mz + 0.375);
+    this.box(0x8f6c52, 0.17, 0.026, 0.012, mx, my + 0.89, mz + 0.397);
+    this.box(0x8f6c52, 0.12, 0.026, 0.012, mx, my + 0.84, mz + 0.397);
+    this.physics.addObstacle(mx, mz, 0.52);
 
-    // jizo at the camphor roots with a red bib and moss
+    // Jizo at the camphor roots: stone plinth, robed body, round head, red bib
+    // and a tiny offering bowl; nestled in cushions of moss.
     const camphor = LANDMARKS.camphor;
     const cy = this.terrain.getHeight(camphor.x, camphor.z);
-    const jx = camphor.x - 2.15;
-    const jz = camphor.z - 1.5;
+    const jx = camphor.x - 2.55;
+    const jz = camphor.z - 1.55;
     const jy = this.terrain.getHeight(jx, jz);
-    this.sphere(STONE, 0.3, jx, jy + 0.25, jz, 1, 1.2, 0.9);
-    this.sphere(STONE_DARK, 0.19, jx, jy + 0.65, jz);
-    this.box(RED, 0.36, 0.24, 0.05, jx, jy + 0.42, jz + 0.24);
-    this.bush(MOSS, 0.2, jx + 0.2, jy + 0.78, jz - 0.05, 1, 0.5, 1);
-    this.bush(MOSS, 0.22, jx - 0.22, jy + 0.12, jz + 0.1, 1, 0.5, 1);
-    // tiny stone lantern beside jizo
-    this.cyl(STONE, 0.06, 0.09, 0.38, 6, jx + 0.62, jy + 0.19, jz);
-    this.box(STONE_DARK, 0.24, 0.2, 0.24, jx + 0.62, jy + 0.46, jz);
-    this.cone(STONE, 0.2, 0.16, 6, jx + 0.62, jy + 0.62, jz);
-    this.glowBox(0.12, 0.12, 0.12, jx + 0.62, jy + 0.46, jz + 0.1);
+    this.cyl(STONE_DARK, 0.34, 0.4, 0.14, 8, jx, jy + 0.07, jz);
+    this.staticBuilder.add(new THREE.SphereGeometry(0.28, 12, 9), STONE, jx, jy + 0.46, jz, 0, 0, 0, 1.0, 1.25, 0.92);
+    this.staticBuilder.add(new THREE.CylinderGeometry(0.2, 0.3, 0.46, 10), STONE, jx, jy + 0.36, jz, 0, 0, 0, 1, 1, 0.9);
+    this.staticBuilder.add(new THREE.SphereGeometry(0.19, 12, 9), STONE, jx, jy + 0.86, jz + 0.02, 0, 0, 0, 0.95, 1.05, 0.95);
+    // red bib wraps the shoulders
+    this.staticBuilder.add(new THREE.CylinderGeometry(0.24, 0.3, 0.24, 10, 1, true, -0.9, 1.8), RED, jx, jy + 0.62, jz + 0.06, 0.08, 0, 0);
+    this.staticBuilder.add(new THREE.SphereGeometry(0.06, 6, 5), 0x8f8d83, jx, jy + 0.86, jz + 0.19);
+    for (const side of [-1, 1]) {
+      this.sphere(0x6f6e67, 0.022, jx + side * 0.07, jy + 0.9, jz + 0.18, 1, 0.6, 1);
+    }
+    // offering bowl and a pinch of wildflowers
+    this.cyl(STONE_DARK, 0.13, 0.1, 0.09, 8, jx + 0.05, jy + 0.18, jz + 0.44);
+    this.sphere(0xff9fb6, 0.05, jx + 0.02, jy + 0.25, jz + 0.44);
+    this.sphere(0xffd766, 0.045, jx + 0.11, jy + 0.24, jz + 0.45);
+    this.bush(MOSS, 0.22, jx + 0.26, jy + 0.84, jz - 0.03, 1, 0.42, 1);
+    this.bush(MOSS, 0.25, jx - 0.25, jy + 0.1, jz + 0.08, 1.15, 0.42, 1);
+    // Tiny stone lantern beside jizo: base, post, firebox, curved roof, finial.
+    const lx = jx + 0.74;
+    const lz = jz + 0.12;
+    this.cyl(STONE_DARK, 0.15, 0.19, 0.12, 6, lx, jy + 0.06, lz);
+    this.cyl(STONE, 0.07, 0.09, 0.4, 6, lx, jy + 0.31, lz);
+    this.cyl(STONE, 0.17, 0.13, 0.07, 6, lx, jy + 0.53, lz);
+    this.box(STONE_DARK, 0.25, 0.22, 0.25, lx, jy + 0.67, lz);
+    for (const [ox, oz] of [
+      [0.11, 0.11],
+      [-0.11, 0.11],
+      [0.11, -0.11],
+      [-0.11, -0.11],
+    ] as [number, number][]) {
+      this.box(STONE, 0.045, 0.24, 0.045, lx + ox, jy + 0.68, lz + oz);
+    }
+    this.cone(STONE, 0.27, 0.2, 6, lx, jy + 0.89, lz);
+    this.cyl(STONE_DARK, 0.045, 0.06, 0.13, 6, lx, jy + 1.03, lz);
+    this.glowBox(0.13, 0.14, 0.13, lx, jy + 0.67, lz + 0.02);
+    this.bush(MOSS, 0.16, lx - 0.13, jy + 0.87, lz + 0.05, 1.1, 0.36, 1);
 
     // warm hollow in the old camphor trunk
     const hollowX = camphor.x + 0.55;
@@ -419,38 +545,56 @@ export class SceneDetailsBuilder {
       const p = this.samplePolyline(points, t);
       const nx = -p.tz;
       const nz = p.tx;
-      const x = p.x + nx * 2.7;
-      const z = p.z + nz * 2.7;
+      // West shoulder, tucked 1.6 m from the lane centre: keeps 1.3 m of clear
+      // air between the rails and the Gull at spawn (the old 2.7 m offset put
+      // the fence at x≈1.3 right through the parked rover's fender) and leaves
+      // the east-side market tents and station steps completely unobstructed.
+      const x = p.x + nx * 1.6;
+      const z = p.z + nz * 1.6;
       const y = this.terrain.getHeight(x, z);
       spaced.push({ x, z, y });
-      this.woodBox(0.11, 0.92, 0.11, x, y + 0.44, z, PAINT_WOOD_DARK);
+      this.woodCyl(0.09, 0.115, 0.98, 7, x, y + 0.42, z, PAINT_WOOD_DARK);
+      // painted cap and mossy foot make the posts read as hand-set timber
+      this.woodBuilder.add(new THREE.SphereGeometry(0.12, 7, 5), PAINT_WOOD_LIGHT, x, y + 0.93, z, 0, 0, 0, 1, 0.62, 1);
+      this.bush(MOSS, 0.2, x + 0.05, y + 0.04, z - 0.04, 1.15, 0.36, 1.0);
     }
     for (let i = 0; i < spaced.length - 1; i++) {
       const a = spaced[i];
       const b = spaced[i + 1];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const len = Math.hypot(dx, dz);
-      const yaw = Math.atan2(dx, dz);
-      const y1 = (a.y + b.y) * 0.5 + 0.36;
-      const y2 = (a.y + b.y) * 0.5 + 0.68;
-      for (const y of [y1, y2]) {
-        this.woodBox(0.055, 0.055, len, (a.x + b.x) * 0.5, y, (a.z + b.z) * 0.5, PAINT_WOOD, 0, yaw, 0);
+      // Slope-pitched rails: sample both posts, then tilt the rail so it stays
+      // flush across rising meadow ground instead of floating at the midpoint.
+      for (const [offset, thick] of [
+        [0.34, 0.06],
+        [0.68, 0.055],
+      ] as [number, number][]) {
+        this.addBarTo(
+          this.woodBuilder,
+          PAINT_WOOD,
+          [a.x, a.y + offset, a.z],
+          [b.x, b.y + offset, b.z],
+          thick,
+          thick,
+        );
+      }
+      // diagonal cross-brace in every other bay
+      if (i % 2 === 0) {
+        this.addBarTo(this.woodBuilder, PAINT_WOOD_DARK, [a.x, a.y + 0.2, a.z], [b.x, b.y + 0.64, b.z], 0.045, 0.045);
       }
     }
-    // second shorter run on the west side of the station
+    // Second shorter run on the west side of the station, also following grade.
+    const westPosts: { x: number; z: number; y: number }[] = [];
     for (let i = 0; i < 6; i++) {
       const x = -7.5 - i * 1.35;
       const z = 9.5 + Math.sin(i * 0.6) * 1.2;
       const y = this.terrain.getHeight(x, z);
-      this.woodBox(0.1, 0.78, 0.1, x, y + 0.38, z, PAINT_WOOD_DARK);
+      westPosts.push({ x, z, y });
+      this.woodCyl(0.085, 0.105, 0.86, 7, x, y + 0.36, z, PAINT_WOOD_DARK);
+      this.woodBuilder.add(new THREE.SphereGeometry(0.11, 7, 5), PAINT_WOOD_LIGHT, x, y + 0.8, z, 0, 0, 0, 1, 0.6, 1);
       if (i > 0) {
-        const prevX = -7.5 - (i - 1) * 1.35;
-        const prevZ = 9.5 + Math.sin((i - 1) * 0.6) * 1.2;
-        const prevY = this.terrain.getHeight(prevX, prevZ);
-        const dx = x - prevX;
-        const dz = z - prevZ;
-        this.woodBox(0.05, 0.05, Math.hypot(dx, dz), (x + prevX) * 0.5, (y + prevY) * 0.5 + 0.56, (z + prevZ) * 0.5, PAINT_WOOD, 0, Math.atan2(dx, dz), 0);
+        const prev = westPosts[i - 1];
+        for (const offset of [0.34, 0.6]) {
+          this.addBarTo(this.woodBuilder, PAINT_WOOD, [prev.x, prev.y + offset, prev.z], [x, y + offset, z], 0.05, 0.05);
+        }
       }
     }
   }
@@ -476,16 +620,41 @@ export class SceneDetailsBuilder {
       const z = p.z + nz * 3.3;
       const ground = this.terrain.getHeight(x, z);
       if (ground < 0.15) continue;
-      const tiltX = (this.rng() - 0.5) * 0.105;
-      const tiltZ = (this.rng() - 0.5) * 0.105;
-      this.woodCyl(0.11, 0.15, 7.4, 7, x, ground + 3.55, z, PAINT_WOOD_DARK, tiltX, 0, tiltZ);
-      this.woodBox(1.55, 0.12, 0.12, x, ground + 6.55, z, PAINT_WOOD_DARK, 0, Math.atan2(-p.tx, -p.tz), 0);
-      this.cyl(0xd8d3c4, 0.055, 0.07, 0.2, 6, x + p.tz * 0.62, ground + 6.72, z - p.tx * 0.62);
-      this.cyl(0xd8d3c4, 0.055, 0.07, 0.2, 6, x - p.tz * 0.62, ground + 6.72, z + p.tx * 0.62);
+      // Pole body, stone collar, climbing pegs and double crossarms.
+      this.woodCyl(0.105, 0.16, 7.5, 8, x, ground + 3.55, z, PAINT_WOOD_DARK);
+      this.stoneBox(0.48, 0.28, 0.48, x, ground + 0.12, z, PAINT_STONE_DARK, 0, 0.2, 0);
+      const armYaw = Math.atan2(-p.tx, -p.tz);
+      this.woodBox(1.85, 0.14, 0.14, x, ground + 6.62, z, PAINT_WOOD_DARK, 0, armYaw, 0);
+      this.woodBox(1.3, 0.12, 0.12, x, ground + 6.1, z, PAINT_WOOD_DARK, 0, armYaw, 0);
+      const nx0 = -p.tz;
+      const nz0 = p.tx;
+      for (const side of [-1, 1]) {
+        const ex = x + nx0 * side * 0.62;
+        const ez = z + nz0 * side * 0.62;
+        this.addBarTo(this.woodBuilder, PAINT_WOOD_DARK, [x + nx0 * side * 0.08, ground + 6.24, z + nz0 * side * 0.08], [ex - nx0 * side * 0.05, ground + 6.58, ez - nz0 * side * 0.05], 0.075, 0.075);
+        // glass top hat insulator + brass pin
+        this.cyl(0xd8d3c4, 0.055, 0.075, 0.22, 7, ex, ground + 6.79, ez);
+        this.cyl(0xd8d3c4, 0.09, 0.075, 0.05, 7, ex, ground + 6.7, ez);
+        this.cyl(0xd8d3c4, 0.075, 0.06, 0.045, 7, ex, ground + 6.84, ez);
+        this.woodBuilder.add(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 5), BRASS, ex, ground + 6.93, ez);
+        // climbing pegs on alternating sides
+        for (let step = 0; step < 4; step++) {
+          const py = ground + 2.2 + step * 0.72;
+          const sx = x + nx0 * (step % 2 === 0 ? 0.2 : -0.2);
+          const sz = z + nz0 * (step % 2 === 0 ? 0.2 : -0.2);
+          this.addBarTo(this.woodBuilder, 0x8a6c4e, [x, py, z], [sx, py + 0.05, sz], 0.04, 0.04);
+        }
+      }
+      // Transformer can on every third pole.
+      if (i % 3 === 1) {
+        this.cyl(0x6d7b76, 0.21, 0.24, 0.62, 10, x, ground + 5.35, z);
+        this.cyl(0x596661, 0.26, 0.26, 0.06, 10, x, ground + 5.68, z);
+        this.woodBuilder.add(new THREE.TorusGeometry(0.07, 0.025, 5, 8), BRASS, x + nx0 * 0.22, ground + 5.52, z + nz0 * 0.22, 0, armYaw, 0);
+      }
       this.physics.addObstacle(x, z, 0.28);
       anchors.push({
-        left: new THREE.Vector3(x + p.tz * 0.62, ground + 6.86, z - p.tx * 0.62),
-        right: new THREE.Vector3(x - p.tz * 0.62, ground + 6.86, z + p.tx * 0.62),
+        left: new THREE.Vector3(x + nx0 * 0.62, ground + 7.0, z + nz0 * 0.62),
+        right: new THREE.Vector3(x - nx0 * 0.62, ground + 7.0, z - nz0 * 0.62),
       });
     }
 
@@ -552,44 +721,183 @@ export class SceneDetailsBuilder {
     const hx = WINDMILL_HOUSE_POS.x;
     const hz = WINDMILL_HOUSE_POS.z;
     const hy = this.terrain.getHeight(hx, hz);
-    this.box(STONE, 4.2, 0.5, 3.4, hx, hy + 0.18, hz);
-    this.box(WOOD, 3.7, 2.3, 3.0, hx, hy + 1.58, hz);
-    this.box(0xb64a3e, 4.4, 0.16, 1.9, hx, hy + 3.0, hz - 0.78, 0.5, 0, 0);
-    this.box(0xb64a3e, 4.4, 0.16, 1.9, hx, hy + 3.0, hz + 0.78, -0.5, 0, 0);
-    this.box(WOOD_DARK, 0.88, 1.55, 0.1, hx - 0.8, hy + 1.1, hz + 1.53);
-    this.box(WOOD_DARK, 1.2, 0.1, 1.7, hx + 0.9, hy + 2.55, hz + 1.58, 0, 0, 0);
-    this.glowBox(0.72, 0.62, 0.06, hx + 0.9, hy + 1.9, hz + 1.55);
-    this.box(WOOD_DARK, 0.74, 0.66, 0.05, hx + 0.9, hy + 1.9, hz + 1.52);
-    this.cyl(STONE_DARK, 0.28, 0.32, 1.1, 7, hx + 1.7, hy + 3.35, hz - 0.5);
-    this.physics.addObstacle(hx, hz, 3.1);
+    const minH = this.terrain.getFootprintMinHeight(hx, hz, 2.3, 1.9);
+    const baseTop = hy + 0.38;
+    const baseBottom = Math.min(minH - 0.45, hy - 0.15);
+    const wallTop = hy + 2.9;
+    const plaster = 0xf4e4ca;
+    // Stone footing extends downhill so the mill cottage never floats.
+    this.stoneBox(4.6, baseTop - baseBottom, 3.65, hx, (baseTop + baseBottom) * 0.5, hz, PAINT_STONE);
+    this.stoneBox(4.78, 0.14, 3.82, hx, baseTop - 0.02, hz, PAINT_STONE_DARK);
+    this.box(plaster, 4.0, 2.5, 3.02, hx, hy + 0.45 + 1.25, hz);
+    // Timber frame: sills, corner posts, top plates, mid rail and wainscot band.
+    this.woodBox(4.12, 0.18, 3.14, hx, baseTop + 0.12, hz, PAINT_WOOD_DARK);
+    this.woodBox(4.1, 0.15, 0.16, hx, wallTop - 0.08, hz - 1.53, PAINT_WOOD_DARK);
+    this.woodBox(4.1, 0.15, 0.16, hx, wallTop - 0.08, hz + 1.53, PAINT_WOOD_DARK);
+    for (const sx of [-1.98, 1.98]) {
+      for (const sz of [-1.5, 1.5]) {
+        this.woodBox(0.17, 2.55, 0.17, hx + sx, hy + 1.68, hz + sz, PAINT_WOOD_DARK);
+      }
+      // angled braces on the east gable
+      this.addBarTo(this.woodBuilder, PAINT_WOOD_DARK, [hx + sx, wallTop - 0.85, hz - 1.42], [hx + sx, wallTop - 0.12, hz - 0.55], 0.1, 0.12);
+      this.addBarTo(this.woodBuilder, PAINT_WOOD_DARK, [hx + sx, wallTop - 0.85, hz + 1.42], [hx + sx, wallTop - 0.12, hz + 0.55], 0.1, 0.12);
+    }
+    // Gable walls + correctly pitched A-frame roof (previous slabs formed a V).
+    const span = 3.2;
+    const rise = 1.32;
+    const thickness = 0.16;
+    const overhang = 0.55;
+    for (const sx of [-1.98, 1.98]) {
+      this.addGablePrism(this.staticBuilder, plaster, hx + sx, wallTop, hz, 3.0, rise * 0.94, 0.2);
+      this.woodBox(0.12, rise * 0.8, 0.12, hx + sx * 1.02, wallTop + rise * 0.4, hz, PAINT_WOOD_DARK);
+    }
+    for (const side of [-1, 1] as const) {
+      const p = gableRoofPanel(span, rise, overhang, thickness, side);
+      this.addStaticMatrixGeo(
+        new THREE.BoxGeometry(4.62, thickness, p.slopeLength),
+        0xb84a3d,
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(hx, wallTop + p.centerY, hz + p.centerZ),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(p.angle, 0, 0)),
+          new THREE.Vector3(1, 1, 1),
+        ),
+      );
+      // shingle rows glued onto the slope
+      for (let i = 1; i < 5; i++) {
+        const along = ((i / 5) - 0.5) * p.slopeLength;
+        const ly = p.centerY - Math.sin(p.angle) * along + (thickness * 0.5 + 0.012) * Math.cos(p.angle);
+        const lz = p.centerZ + Math.cos(p.angle) * along + (thickness * 0.5 + 0.012) * Math.sin(p.angle);
+        this.box(0x87352c, 4.54, 0.035, 0.055, hx, wallTop + ly, hz + lz);
+      }
+      for (const sx of [-2.25, 2.25]) {
+        this.woodBox(0.11, 0.22, p.slopeLength + 0.05, hx + sx, wallTop + p.centerY, hz + p.centerZ, PAINT_WOOD_DARK, p.angle, 0, 0);
+      }
+    }
+    this.woodBox(4.74, 0.14, 0.28, hx, wallTop + rise + 0.09, hz, PAINT_WOOD_DARK);
+    // Stone chimney with cap and twin terracotta pots.
+    this.stoneBox(0.78, 2.3, 0.78, hx + 1.42, wallTop + 0.72, hz - 0.52, PAINT_STONE_DARK);
+    this.stoneBox(0.94, 0.15, 0.94, hx + 1.42, wallTop + 1.9, hz - 0.52, PAINT_STONE);
+    this.cyl(0x9f4539, 0.12, 0.145, 0.34, 8, hx + 1.27, wallTop + 2.12, hz - 0.52);
+    this.cyl(0x9f4539, 0.12, 0.145, 0.34, 8, hx + 1.57, wallTop + 2.12, hz - 0.52);
+    this.woodBuilder.add(new THREE.TorusGeometry(0.13, 0.03, 5, 10), WARM, hx + 1.27, wallTop + 2.3, hz - 0.52, Math.PI / 2, 0, 0);
+    this.woodBuilder.add(new THREE.TorusGeometry(0.13, 0.03, 5, 10), WARM, hx + 1.57, wallTop + 2.3, hz - 0.52, Math.PI / 2, 0, 0);
+    this.bush(MOSS, 0.3, hx + 1.15, wallTop + 1.82, hz - 0.32, 1.2, 0.38, 1);
 
-    // golden hay bales at the mill
-    for (const [x, z, r] of [
-      [hx - 3.4, hz + 2.6, 0.55],
-      [hx - 2.3, hz + 3.3, 0.48],
-      [hx - 3.0, hz + 4.0, 0.42],
-    ] as [number, number, number][]) {
+    // Arched front door with frame, panels, brass handle and a porch eave.
+    const doorX = hx - 0.8;
+    const frontZ = hz + 1.52;
+    this.woodBox(1.12, 1.92, 0.14, doorX, hy + 1.4, frontZ + 0.04, PAINT_WOOD_DARK);
+    this.box(0x906846, 0.86, 1.72, 0.08, doorX, hy + 1.36, frontZ + 0.13);
+    this.box(0xb08660, 0.28, 0.46, 0.03, doorX - 0.19, hy + 0.86, frontZ + 0.18);
+    this.box(0xb08660, 0.28, 0.46, 0.03, doorX + 0.19, hy + 0.86, frontZ + 0.18);
+    this.glowBox(0.46, 0.34, 0.04, doorX, hy + 1.84, frontZ + 0.165);
+    this.woodBuilder.add(new THREE.TorusGeometry(0.24, 0.04, 5, 12, Math.PI), PAINT_WOOD_DARK, doorX, hy + 1.9, frontZ + 0.19);
+    this.woodBox(0.04, 0.34, 0.05, doorX, hy + 1.85, frontZ + 0.19, PAINT_WOOD_DARK);
+    this.staticBuilder.add(new THREE.SphereGeometry(0.055, 8, 6), BRASS, doorX + 0.31, hy + 1.28, frontZ + 0.2);
+    this.stoneBox(1.6, 0.22, 0.64, doorX, hy + 0.22, frontZ + 0.42, PAINT_STONE);
+    // porch canopy
+    this.box(0xb84a3d, 1.75, 0.09, 0.94, doorX, hy + 2.72, frontZ + 0.42, 0.32, 0, 0);
+    this.woodBox(1.82, 0.07, 0.1, doorX, hy + 2.57, frontZ + 0.86, PAINT_WOOD_DARK, 0.32, 0, 0);
+    for (const side of [-1, 1]) {
+      this.addBarTo(this.woodBuilder, PAINT_WOOD_DARK, [doorX + side * 0.76, hy + 2.2, frontZ + 0.08], [doorX + side * 0.82, hy + 2.54, frontZ + 0.82], 0.075, 0.085);
+    }
+    this.woodBuilder.add(new THREE.BoxGeometry(0.16, 0.22, 0.16), BRASS, doorX + 0.66, hy + 2.32, frontZ + 0.56);
+
+    // Mullioned front window with shutters and a blooming window box.
+    const winX = hx + 0.86;
+    const winY = hy + 1.98;
+    this.woodBox(1.08, 0.92, 0.1, winX, winY, frontZ + 0.05, PAINT_WOOD_DARK);
+    // Frame face: plaster backing, then glowing glass and mullions.
+    this.box(plaster, 0.9, 0.74, 0.04, winX, winY, frontZ + 0.105);
+    this.glowBox(0.84, 0.68, 0.04, winX, winY, frontZ + 0.135);
+    this.woodBox(0.055, 0.78, 0.06, winX, winY, frontZ + 0.175, PAINT_WOOD_DARK);
+    this.woodBox(0.94, 0.055, 0.06, winX, winY + 0.05, frontZ + 0.175, PAINT_WOOD_DARK);
+    this.woodBox(1.28, 0.1, 0.26, winX, winY - 0.52, frontZ + 0.15, PAINT_WOOD_DARK);
+    for (const side of [-1, 1]) {
+      this.box(0x4f7f72, 0.28, 0.86, 0.07, winX + side * 0.72, winY, frontZ + 0.1);
+      this.box(0x3f6b60, 0.22, 0.045, 0.03, winX + side * 0.72, winY + 0.18, frontZ + 0.145);
+      this.box(0x3f6b60, 0.22, 0.045, 0.03, winX + side * 0.72, winY - 0.18, frontZ + 0.145);
+    }
+    this.woodBox(1.1, 0.2, 0.28, winX, winY - 0.74, frontZ + 0.18, PAINT_WOOD_DARK);
+    for (let i = 0; i < 9; i++) {
+      const fx = winX - 0.46 + i * 0.115;
+      const fy = winY - 0.54 + (i % 3) * 0.035;
+      this.bush(0x5c9155, 0.12, fx, winY - 0.64, frontZ + 0.2, 1, 0.62, 1);
+      this.sphere(i % 3 === 0 ? 0xffd15c : i % 3 === 1 ? 0xff8fa8 : 0xfff2df, 0.075, fx, fy, frontZ + 0.25);
+    }
+    // east-wall window
+    const sideWinZ = hz - 0.25;
+    this.woodBox(1.0, 0.9, 0.1, hx + 2.01, winY, sideWinZ, PAINT_WOOD_DARK);
+    this.box(plaster, 0.06, 0.72, 0.84, hx + 2.07, winY, sideWinZ);
+    this.glowBox(0.06, 0.7, 0.8, hx + 2.1, winY - 0.02, sideWinZ);
+    this.woodBox(0.06, 0.76, 0.05, hx + 2.13, winY, sideWinZ, PAINT_WOOD_DARK);
+    this.woodBox(0.06, 0.05, 0.86, hx + 2.13, winY, sideWinZ, PAINT_WOOD_DARK);
+    this.woodBox(1.22, 0.1, 0.24, hx + 2.14, winY - 0.5, sideWinZ, PAINT_WOOD_DARK);
+    this.physics.addObstacle(hx, hz, 3.15);
+
+    // Golden round hay bales: cylinders resting on their curved sides with
+    // twin twine bands, plus one smaller bale for a readable silhouette.
+    for (const [x, z, r, yaw] of [
+      [hx - 3.35, hz + 2.55, 0.56, 0.4],
+      [hx - 2.15, hz + 3.25, 0.48, 1.1],
+      [hx - 3.0, hz + 4.05, 0.42, 2.2],
+    ] as [number, number, number, number][]) {
       const y = this.terrain.getHeight(x, z);
-      this.cyl(HAY, r, r * 1.05, 0.95, 10, x, y + 0.5, z);
-      this.cone(0xc7963f, r * 1.05, 0.42, 10, x, y + 1.12, z);
+      const axisAngle = yaw + Math.PI / 2;
+      this.addStaticMatrixGeo(
+        new THREE.CylinderGeometry(r, r, 0.9, 16),
+        HAY,
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(x, y + r * 0.92, z),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, Math.PI / 2)),
+          new THREE.Vector3(1, 1, 1),
+        ),
+      );
+      for (const off of [-0.22, 0.22]) {
+        const ox = Math.cos(axisAngle) * off;
+        const oz = -Math.sin(axisAngle) * off;
+        this.woodBuilder.add(new THREE.TorusGeometry(r + 0.008, 0.035, 5, 16), 0xc39343, x + ox, y + r * 0.92, z + oz, 0, yaw + Math.PI / 2, 0);
+      }
+      // cut end spiral disc
+      const ex = x + Math.cos(axisAngle) * 0.452;
+      const ez = z - Math.sin(axisAngle) * 0.452;
+      this.staticBuilder.add(new THREE.CircleGeometry(r * 0.78, 16), 0xd9b25e, ex, y + r * 0.92, ez, 0, yaw + Math.PI / 2, 0);
     }
 
-    // three-way fingerpost at the flower-road fork
+    // Three-way fingerpost at the flower-road fork: stone foot, painted post,
+    // arched cap, hanging signboard and two little arrow planks.
     const sx = FLOWER_SIGNPOST_POS.x;
     const sz = FLOWER_SIGNPOST_POS.z;
     const sy = this.terrain.getHeight(sx, sz);
-    this.cyl(WOOD_DARK, 0.09, 0.13, 2.9, 7, sx, sy + 1.4, sz);
-    this.box(WOOD_DARK, 1.28, 1.28, 0.1, sx, sy + 2.05, sz);
-    this.addTexturedBoard(makeSignpostTexture(), 1.16, 1.16, sx - 0.02, sy + 2.05, sz + 0.06, -Math.PI / 2);
-    this.physics.addObstacle(sx, sz, 0.3);
+    this.stoneBox(0.55, 0.24, 0.55, sx, sy + 0.1, sz, PAINT_STONE_DARK, 0, 0.2, 0);
+    this.woodCyl(0.07, 0.1, 2.85, 8, sx, sy + 1.46, sz, PAINT_WOOD_DARK);
+    this.woodBuilder.add(new THREE.SphereGeometry(0.13, 8, 6), PAINT_WOOD_LIGHT, sx, sy + 2.94, sz, 0, 0, 0, 1, 0.8, 1);
+    this.woodBox(1.32, 1.32, 0.1, sx, sy + 2.12, sz, PAINT_WOOD_DARK);
+    this.woodBox(1.48, 0.1, 0.22, sx, sy + 2.84, sz, PAINT_WOOD_LIGHT);
+    this.addTexturedBoard(makeSignpostTexture(), 1.2, 1.2, sx - 0.075, sy + 2.12, sz, -Math.PI / 2);
+    for (const [yOff, len, rot] of [
+      [2.2, 0.78, 0.35],
+      [1.84, 0.68, -0.6],
+    ] as [number, number, number][]) {
+      const c = Math.cos(rot);
+      const s = Math.sin(rot);
+      this.woodBox(len, 0.17, 0.055, sx + c * 0.28, sy + yOff, sz + s * 0.28, 0xf2dfba, 0, Math.PI / 2 - rot, 0);
+    }
+    this.physics.addObstacle(sx, sz, 0.32);
 
     // laundry line with four wind-blown cloths
     const a = { x: hx - 4.0, z: hz - 3.3 };
     const b = { x: hx + 3.2, z: hz - 3.9 };
     const ay = this.terrain.getHeight(a.x, a.z);
     const by = this.terrain.getHeight(b.x, b.z);
-    this.cyl(WOOD_DARK, 0.055, 0.075, 2.7, 6, a.x, ay + 1.35, a.z);
-    this.cyl(WOOD_DARK, 0.055, 0.075, 2.7, 6, b.x, by + 1.35, b.z);
+    this.cyl(WOOD_DARK, 0.055, 0.08, 2.9, 7, a.x, ay + 1.42, a.z);
+    this.cyl(WOOD_DARK, 0.055, 0.08, 2.9, 7, b.x, by + 1.42, b.z);
+    this.woodBuilder.add(new THREE.SphereGeometry(0.105, 7, 5), PAINT_WOOD_LIGHT, a.x, ay + 2.9, a.z, 0, 0, 0, 1, 0.7, 1);
+    this.woodBuilder.add(new THREE.SphereGeometry(0.105, 7, 5), PAINT_WOOD_LIGHT, b.x, by + 2.9, b.z, 0, 0, 0, 1, 0.7, 1);
+    this.stoneBox(0.42, 0.24, 0.42, a.x, ay + 0.06, a.z, PAINT_STONE_DARK, 0, 0.3, 0);
+    this.stoneBox(0.42, 0.24, 0.42, b.x, by + 0.06, b.z, PAINT_STONE_DARK, 0, 0.5, 0);
+    this.woodBox(0.62, 0.085, 0.085, a.x, ay + 2.74, a.z, PAINT_WOOD_DARK);
+    this.woodBox(0.62, 0.085, 0.085, b.x, by + 2.74, b.z, PAINT_WOOD_DARK);
     const topA = new THREE.Vector3(a.x, ay + 2.65, a.z);
     const topB = new THREE.Vector3(b.x, by + 2.65, b.z);
     const linePositions: number[] = [];
@@ -664,17 +972,43 @@ export class SceneDetailsBuilder {
       this.scale.set(1, 1, 1);
       this.matrix.compose(this.pos, this.quat, this.scale);
       cloth.setMatrixAt(i, this.matrix);
+      // little wooden pegs pin each cloth to the sagging line
+      for (const side of [-1, 1]) {
+        const px = x + Math.cos(yaw) * side * 0.33;
+        const pz = z - Math.sin(yaw) * side * 0.33;
+        this.woodBuilder.add(new THREE.SphereGeometry(0.05, 6, 4), PAINT_WOOD_DARK, px, y + 0.59, pz, 0, 0, 0, 0.8, 1.25, 0.8);
+      }
     }
     cloth.instanceMatrix.needsUpdate = true;
     this.group.add(cloth);
 
-    // flower crates and a little stone path
+    // Flower crates with slatted sides and mixed blooms, plus stepping stones.
+    const bloomColors = [0xff9fbe, 0xffd45c, 0xfff1dc, 0xc7b3ee];
     for (let i = 0; i < 4; i++) {
       const x = hx - 2.0 + i * 1.1;
       const z = hz + 2.2;
       const y = this.terrain.getHeight(x, z);
-      this.box(0xa78154, 0.62, 0.36, 0.62, x, y + 0.18, z);
-      this.bush(0xff9fbe, 0.26, x, y + 0.47, z, 1, 0.7, 1);
+      this.woodBuilder.add(bakeGeometryBottomAO(new THREE.BoxGeometry(0.7, 0.34, 0.54), 0.3, 0.2), PAINT_WOOD, x, y + 0.18, z);
+      for (const oz of [-0.28, 0.28]) {
+        this.woodBox(0.75, 0.06, 0.05, x, y + 0.3, z + oz, PAINT_WOOD_DARK);
+        this.woodBox(0.75, 0.06, 0.05, x, y + 0.1, z + oz, PAINT_WOOD_DARK);
+      }
+      this.box(0x4e3a2a, 0.6, 0.05, 0.44, x, y + 0.36, z);
+      this.bush(0x5d9458, 0.27, x, y + 0.45, z, 1, 0.52, 1);
+      for (let k = 0; k < 6; k++) {
+        const fx = x + Math.cos(k * 2.3) * 0.2;
+        const fz = z + Math.sin(k * 2.3) * 0.17;
+        this.cyl(0x4d844a, 0.012, 0.014, 0.22, 4, fx, y + 0.55, fz);
+        this.sphere(bloomColors[(i + k) % bloomColors.length], 0.085, fx, y + 0.68 + (k % 2) * 0.04, fz, 1, 0.8, 1);
+        this.sphere(0xf7d774, 0.035, fx + 0.02, y + 0.72 + (k % 2) * 0.04, fz + 0.055);
+      }
+    }
+    // irregular stepping stones leading past the crates
+    for (let i = 0; i < 6; i++) {
+      const sx = hx - 1.4 + i * 0.85 + Math.sin(i * 1.7) * 0.18;
+      const sz = hz + 3.15 + Math.cos(i * 1.3) * 0.3;
+      const sy = this.terrain.getHeight(sx, sz);
+      this.stoneBox(0.64 - (i % 2) * 0.08, 0.09, 0.48 + (i % 3) * 0.04, sx, sy + 0.03, sz, PAINT_STONE, 0, i * 0.8, 0);
     }
   }
 
@@ -767,48 +1101,106 @@ export class SceneDetailsBuilder {
     this.waterfallMist = mist;
     this.group.add(mist);
 
-    // turning wooden waterwheel
-    const wheelX = WATERWHEEL_POS.x;
-    const wheelZ = WATERWHEEL_POS.z;
-    const wheelGround = this.terrain.getHeight(wheelX, wheelZ);
-    const wheelWater = this.water.getSurface(wheelX, wheelZ, 0);
-    const wheelY = Math.max(wheelGround, wheelWater) + 1.55;
-    this.woodCyl(0.12, 0.16, 2.1, 6, wheelX - 0.75, wheelGround + 0.9, wheelZ - 0.65, PAINT_WOOD_DARK);
-    this.woodCyl(0.12, 0.16, 2.1, 6, wheelX + 0.75, wheelGround + 0.9, wheelZ - 0.65, PAINT_WOOD_DARK);
-    this.woodBox(1.8, 0.14, 0.14, wheelX, wheelY, wheelZ - 0.65, PAINT_WOOD_DARK);
+    // Turning wooden waterwheel. The old copy sat on the dry bank and hovered
+    // above the creek; now it is anchored on the nearest creek centreline,
+    // with its lower paddles dipping into the real water surface and a braced
+    // A-frame carrying the axle from the bank.
+    let segIndex = 0;
+    let segT = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < CREEK.length - 1; i++) {
+      const ca = CREEK[i];
+      const cb = CREEK[i + 1];
+      const abx = cb.x - ca.x;
+      const abz = cb.z - ca.z;
+      const lenSq = abx * abx + abz * abz || 1;
+      const t = Math.max(0, Math.min(1, ((WATERWHEEL_POS.x - ca.x) * abx + (WATERWHEEL_POS.z - ca.z) * abz) / lenSq));
+      const px = ca.x + abx * t;
+      const pz = ca.z + abz * t;
+      const d = Math.hypot(WATERWHEEL_POS.x - px, WATERWHEEL_POS.z - pz);
+      if (d < bestDist) {
+        bestDist = d;
+        segIndex = i;
+        segT = t;
+      }
+    }
+    const ca = CREEK[segIndex];
+    const cb = CREEK[segIndex + 1];
+    const centerX = ca.x + (cb.x - ca.x) * segT;
+    const centerZ = ca.z + (cb.z - ca.z) * segT;
+    const flowLen = Math.hypot(cb.x - ca.x, cb.z - ca.z) || 1;
+    const tx = (cb.x - ca.x) / flowLen;
+    const tz = (cb.z - ca.z) / flowLen;
+    let bankX = WATERWHEEL_POS.x - centerX;
+    let bankZ = WATERWHEEL_POS.z - centerZ;
+    const bankLen = Math.hypot(bankX, bankZ) || 1;
+    bankX /= bankLen;
+    bankZ /= bankLen;
+    const wheelX = centerX + bankX * 0.85;
+    const wheelZ = centerZ + bankZ * 0.85;
+    const wheelWater = this.water.getCreekSurface(wheelX, wheelZ, 0) ?? this.water.getSurface(wheelX, wheelZ, 0);
+    const wheelY = wheelWater + 1.32;
+    // A-frame posts on the bank behind the wheel + cross beam + long axle.
+    const bankBaseX = wheelX + bankX * 0.7;
+    const bankBaseZ = wheelZ + bankZ * 0.7;
+    const postTopY = wheelY + 0.52;
+    for (const sign of [-1, 1]) {
+      const px = bankBaseX + tx * sign * 0.78;
+      const pz = bankBaseZ + tz * sign * 0.78;
+      const gy = this.terrain.getHeight(px, pz);
+      const bottom = Math.min(gy - 0.45, wheelY - 2.2);
+      this.woodCyl(0.115, 0.15, postTopY - bottom, 7, px, (postTopY + bottom) * 0.5, pz, PAINT_WOOD_DARK);
+      // diagonal brace back to the axle bearing
+      this.addBarTo(this.woodBuilder, PAINT_WOOD_DARK, [px, postTopY - 0.7, pz], [bankBaseX, wheelY + 0.12, bankBaseZ], 0.085, 0.085);
+    }
+    this.addBarTo(
+      this.woodBuilder,
+      PAINT_WOOD_DARK,
+      [bankBaseX - tx * 0.95, wheelY + 0.38, bankBaseZ - tz * 0.95],
+      [bankBaseX + tx * 0.95, wheelY + 0.38, bankBaseZ + tz * 0.95],
+      0.12,
+      0.13,
+    );
+    this.addBarTo(
+      this.woodBuilder,
+      PAINT_WOOD_LIGHT,
+      [bankBaseX - tx * 0.62, postTopY - 0.55, bankBaseZ - tz * 0.62],
+      [bankBaseX + tx * 0.62, wheelY + 0.55, bankBaseZ + tz * 0.62],
+      0.075,
+      0.075,
+    );
+    // axle from wheel hub to and through the A-frame (exact quaternion alignment)
+    {
+      const axleGeo = new THREE.CylinderGeometry(0.115, 0.115, 1.7, 8);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(bankX, 0, bankZ).normalize());
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(wheelX + bankX * 0.55, wheelY, wheelZ + bankZ * 0.55), q, new THREE.Vector3(1, 1, 1));
+      this.woodBuilder.addMatrix(axleGeo, PAINT_WOOD_DARK, m);
+    }
+
     const wheelBuilder = new ColoredMeshBuilder();
-    wheelBuilder.add(new THREE.TorusGeometry(1.45, 0.1, 6, 24), PAINT_WOOD, 0, 0, 0);
-    wheelBuilder.add(new THREE.TorusGeometry(1.45, 0.1, 6, 24), PAINT_WOOD_DARK, 0, 0, 0, 0, 0, 0, 0.55, 0.55, 1);
+    // twin outer rims, hub, eight spokes and bucket paddles
+    for (const zOff of [-0.13, 0.13]) {
+      wheelBuilder.add(new THREE.TorusGeometry(1.45, 0.085, 6, 28), PAINT_WOOD, 0, 0, zOff);
+      wheelBuilder.add(new THREE.TorusGeometry(0.62, 0.065, 5, 20), PAINT_WOOD_DARK, 0, 0, zOff);
+    }
+    wheelBuilder.add(new THREE.CylinderGeometry(0.22, 0.24, 0.5, 12), PAINT_WOOD_DARK, 0, 0, 0, Math.PI / 2, 0, 0);
+    wheelBuilder.add(new THREE.CylinderGeometry(0.1, 0.1, 0.62, 8), BRASS, 0, 0, 0, Math.PI / 2, 0, 0);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      wheelBuilder.add(
-        new THREE.BoxGeometry(0.09, 2.8, 0.09),
-        PAINT_WOOD_LIGHT,
-        0,
-        0,
-        0,
-        0,
-        0,
-        a,
-      );
-      wheelBuilder.add(
-        new THREE.BoxGeometry(0.62, 0.24, 0.08),
-        PAINT_WOOD_DARK,
-        Math.sin(a) * 1.45,
-        Math.cos(a) * 1.45,
-        0,
-        0,
-        0,
-        a,
-      );
+      for (const zOff of [-0.13, 0.13]) {
+        wheelBuilder.add(new THREE.BoxGeometry(0.085, 2.72, 0.085), PAINT_WOOD_LIGHT, Math.sin(a) * 0.02, Math.cos(a) * 0.02, zOff, 0, 0, a);
+      }
+      wheelBuilder.add(new THREE.BoxGeometry(0.52, 0.26, 0.42), PAINT_WOOD_DARK, Math.sin(a) * 1.5, Math.cos(a) * 1.5, 0, 0, 0, a);
+      wheelBuilder.add(new THREE.BoxGeometry(0.06, 0.32, 0.46), PAINT_WOOD, Math.sin(a) * 1.75, Math.cos(a) * 1.75, 0, 0, 0, a);
     }
     const wheelGeo = wheelBuilder.buildGeometry();
     if (wheelGeo) {
       const wheelMesh = new THREE.Mesh(wheelGeo, this.woodMat);
       wheelMesh.frustumCulled = false;
       const outer = new THREE.Group();
-      outer.position.set(wheelX, wheelY, wheelZ - 0.62);
-      outer.rotation.y = 0.48;
+      outer.position.set(wheelX, wheelY, wheelZ);
+      // Wheel plane contains the stream direction; local +Z is the axle.
+      outer.rotation.y = Math.atan2(bankX, bankZ);
       this.waterwheelOuter = outer;
       const spin = new THREE.Group();
       spin.add(wheelMesh);
@@ -933,35 +1325,191 @@ export class SceneDetailsBuilder {
       accumulated -= len;
     }
 
-    // warm mountain hut on a stone plinth, raised to the uphill ground
+    // Warm log cabin inn on a deep stone plinth, raised to the uphill ground.
     const hx = SNOW_HUT_POS.x;
     const hz = SNOW_HUT_POS.z;
     let groundMax = this.terrain.getHeight(hx, hz);
     for (const [ox, oz] of [
-      [-2.1, -1.6],
-      [2.1, -1.6],
-      [-2.1, 1.6],
-      [2.1, 1.6],
+      [-2.4, -1.8],
+      [2.4, -1.8],
+      [-2.4, 1.8],
+      [2.4, 1.8],
     ] as [number, number][]) {
       groundMax = Math.max(groundMax, this.terrain.getHeight(hx + ox, hz + oz));
     }
     const hy = groundMax + 0.3;
-    this.stoneBox(4.9, 4.0, 3.8, hx, hy - 1.75, hz);
-    this.stoneBox(4.8, 0.55, 3.6, hx, hy + 0.15, hz);
-    this.woodBox(4.2, 2.4, 3.1, hx, hy + 1.55, hz, PAINT_WOOD_DARK);
-    this.box(SNOW, 5.0, 0.24, 2.0, hx, hy + 3.05, hz - 0.85, 0.52, 0, 0);
-    this.box(SNOW, 5.0, 0.24, 2.0, hx, hy + 3.05, hz + 0.85, -0.52, 0, 0);
-    this.woodBox(0.95, 1.6, 0.1, hx - 0.7, hy + 1.15, hz + 1.58, PAINT_WOOD_DARK);
-    this.glowBox(0.9, 0.66, 0.06, hx + 0.9, hy + 1.95, hz + 1.58);
-    this.woodBox(0.94, 0.7, 0.05, hx + 0.9, hy + 1.95, hz + 1.55, PAINT_WOOD_DARK);
-    this.stoneBox(0.62, 1.25, 0.62, hx + 1.55, hy + 3.0, hz - 0.45, PAINT_STONE_DARK);
-    // icicles along the eaves
-    for (let i = 0; i < 7; i++) {
-      const ix = hx - 2.2 + i * 0.72;
-      this.cone(0xeaf8ff, 0.06, 0.38 + (i % 3) * 0.08, 4, ix, hy + 2.75, hz + 1.92, Math.PI, 0, 0);
+    const floorY = hy + 0.42;
+    const wallTop = floorY + 2.35;
+    this.stoneBox(5.3, 4.2, 4.1, hx, hy - 1.76, hz, PAINT_STONE_DARK);
+    this.stoneBox(5.35, 0.55, 4.15, hx, hy + 0.14, hz, PAINT_STONE);
+    this.woodBox(5.0, 0.18, 3.9, hx, floorY + 0.02, hz, PAINT_WOOD_DARK);
+    // Log-cabin walls: stacked painted logs with protruding cross-notched ends.
+    const logLayers = 6;
+    for (let layer = 0; layer < logLayers; layer++) {
+      const ly = floorY + 0.24 + layer * 0.4;
+      const radius = 0.2 - (layer % 2) * 0.012;
+      this.woodCyl(radius, radius, 4.9, 8, hx, ly, hz + 1.64, layer % 2 ? 0xdcbf9a : PAINT_WOOD, 0, 0, Math.PI / 2);
+      this.woodCyl(radius, radius, 4.7, 8, hx, ly, hz - 1.64, layer % 2 ? 0xdcbf9a : PAINT_WOOD, 0, 0, Math.PI / 2);
+      for (const side of [-1, 1]) {
+        this.woodCyl(radius, radius, 3.6, 8, hx + side * 2.0, ly + 0.2, hz, layer % 2 ? PAINT_WOOD : PAINT_WOOD_DARK, Math.PI / 2, 0, 0);
+        // visible cut log ends at the four corners
+        this.staticBuilder.add(new THREE.CylinderGeometry(radius * 0.86, radius * 0.86, 0.05, 9), 0xe3c69f, hx + side * 2.42, ly, hz + 1.64, 0, 0, Math.PI / 2);
+        this.staticBuilder.add(new THREE.CylinderGeometry(radius * 0.86, radius * 0.86, 0.05, 9), 0xe3c69f, hx + side * 2.42, ly, hz - 1.64, 0, 0, Math.PI / 2);
+      }
     }
-    this.smokeOrigin.set(hx + 1.55, hy + 3.7, hz - 0.45);
-    this.physics.addObstacle(hx, hz, 3.0);
+    // chinking seams inside the log body
+    this.woodBox(3.94, 2.34, 3.24, hx, floorY + 1.2, hz, 0xd8bb95);
+    // Dark timber gables at both ends.
+    const span = 3.62;
+    const rise = 1.38;
+    const overhang = 0.58;
+    const thickness = 0.2;
+    for (const sx of [-2.0, 2.0]) {
+      this.addGablePrism(this.staticBuilder, PAINT_WOOD_DARK, hx + sx, wallTop, hz, 3.3, rise * 0.9, 0.2);
+      this.woodBox(0.14, rise * 0.82, 0.14, hx + sx * 1.02, wallTop + rise * 0.4, hz, PAINT_WOOD_DARK);
+      this.woodBox(0.12, 0.12, 2.4, hx + sx * 1.02, wallTop + rise * 0.38, hz, PAINT_WOOD_DARK);
+    }
+    // A-frame roof with a warm timber underside and a thick pillowy snow coat.
+    for (const side of [-1, 1] as const) {
+      const p = gableRoofPanel(span, rise, overhang, thickness, side);
+      this.addStaticMatrixGeo(
+        new THREE.BoxGeometry(4.95, thickness, p.slopeLength),
+        0x6f523c,
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(hx, wallTop + p.centerY, hz + p.centerZ),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(p.angle, 0, 0)),
+          new THREE.Vector3(1, 1, 1),
+        ),
+      );
+      // snow blanket sits above the timber slab, slightly inset and lumpy
+      const snowLift = thickness * 0.5 + 0.11;
+      const sy = wallTop + p.centerY + Math.cos(p.angle) * snowLift;
+      const sz = hz + p.centerZ + Math.sin(p.angle) * snowLift;
+      this.addStaticMatrixGeo(
+        new THREE.BoxGeometry(5.25, 0.3, p.slopeLength * 0.98),
+        SNOW,
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(hx, sy, sz),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(p.angle, 0, 0)),
+          new THREE.Vector3(1, 1, 1),
+        ),
+      );
+      for (let i = 0; i < 5; i++) {
+        const k = (i + 0.5) / 5 - 0.5;
+        const along = k * p.slopeLength * 0.9;
+        this.sphere(
+          SNOW,
+          0.36 + (i % 2) * 0.08,
+          hx - 2.0 + i * 1.0,
+          wallTop + p.centerY - Math.sin(p.angle) * along + Math.cos(p.angle) * (snowLift + 0.13),
+          hz + p.centerZ + Math.cos(p.angle) * along + Math.sin(p.angle) * (snowLift + 0.13),
+          1.35,
+          0.48,
+          0.92,
+        );
+      }
+      for (const sx of [-2.46, 2.46]) {
+        this.woodBox(0.11, 0.2, p.slopeLength + 0.06, hx + sx, wallTop + p.centerY - 0.05, hz + p.centerZ, PAINT_WOOD_DARK, p.angle, 0, 0);
+      }
+    }
+    // Pillowy snow ridge cap + rounded gable-end snow rolls.
+    this.cyl(SNOW, 0.25, 0.25, 5.35, 10, hx, wallTop + rise + 0.3, hz, 0, 0, Math.PI / 2);
+    for (const [ox, r] of [
+      [-1.8, 0.3],
+      [-0.5, 0.34],
+      [0.9, 0.28],
+      [2.0, 0.32],
+    ] as [number, number][]) {
+      this.sphere(SNOW, r, hx + ox, wallTop + rise + 0.42, hz, 1.25, 0.7, 1.2);
+    }
+    // Stone chimney with snow toque, rising through the back slope.
+    const chimX = hx + 1.42;
+    const chimZ = hz - 0.42;
+    this.stoneBox(0.76, 2.55, 0.76, chimX, wallTop + 0.7, chimZ, PAINT_STONE_DARK);
+    this.stoneBox(0.92, 0.16, 0.92, chimX, wallTop + 1.99, chimZ, PAINT_STONE);
+    this.sphere(SNOW, 0.42, chimX, wallTop + 2.16, chimZ, 1.15, 0.5, 1.15);
+    this.cyl(0x6d6f6a, 0.14, 0.16, 0.3, 8, chimX, wallTop + 2.3, chimZ);
+    this.smokeOrigin.set(chimX, wallTop + 2.55, chimZ);
+
+    // Door with plank panels, iron hinges and a festive pine wreath.
+    const doorX = hx - 0.62;
+    // Sits proud of the outer log faces (logs reach hz ± 1.84) so neither the
+    // door nor the window is ever buried behind a wall log.
+    const frontZ = hz + 1.9;
+    this.woodBox(1.12, 1.94, 0.16, doorX, floorY + 0.97, frontZ + 0.02, PAINT_WOOD_DARK);
+    this.woodBox(0.86, 1.72, 0.08, doorX, floorY + 0.9, frontZ + 0.11, 0xb1875e);
+    for (const ox of [-0.27, 0, 0.27]) {
+      this.box(0x8e6646, 0.028, 1.64, 0.02, doorX + ox, floorY + 0.9, frontZ + 0.16);
+    }
+    for (const hy0 of [0.42, 1.36]) {
+      this.box(0x4b4642, 0.56, 0.065, 0.035, doorX - 0.15, floorY + hy0, frontZ + 0.17);
+    }
+    this.staticBuilder.add(new THREE.SphereGeometry(0.055, 8, 6), BRASS, doorX + 0.3, floorY + 0.92, frontZ + 0.19);
+    // Green wreath with red ribbon and gold berries.
+    this.woodBuilder.add(new THREE.TorusGeometry(0.25, 0.085, 6, 14), 0x467446, doorX, floorY + 1.36, frontZ + 0.21);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      this.bush(0x5e9257, 0.1, doorX + Math.cos(a) * 0.25, floorY + 1.36 + Math.sin(a) * 0.25, frontZ + 0.24, 1.1, 0.85, 0.6);
+      if (i % 2 === 0) this.sphere(0xffd15c, 0.042, doorX + Math.cos(a + 0.2) * 0.25, floorY + 1.36 + Math.sin(a + 0.2) * 0.25, frontZ + 0.295);
+    }
+    this.box(0xd9534f, 0.2, 0.14, 0.06, doorX, floorY + 1.1, frontZ + 0.24, 0, 0, 0.15);
+    this.stoneBox(1.65, 0.24, 0.68, doorX, floorY - 0.12, frontZ + 0.35, PAINT_STONE_DARK, 0, 0.08, 0);
+
+    // Mullioned window with shutters and a snow-dusted sill.
+    const winX = hx + 0.82;
+    const winY = floorY + 1.52;
+    this.woodBox(1.08, 0.96, 0.12, winX, winY, frontZ + 0.03, PAINT_WOOD_DARK);
+    this.glowBox(0.86, 0.74, 0.06, winX, winY, frontZ + 0.1);
+    this.woodBox(0.055, 0.82, 0.06, winX, winY, frontZ + 0.14, PAINT_WOOD_DARK);
+    this.woodBox(0.92, 0.055, 0.06, winX, winY + 0.04, frontZ + 0.14, PAINT_WOOD_DARK);
+    this.woodBox(1.28, 0.1, 0.26, winX, winY - 0.52, frontZ + 0.16, PAINT_WOOD_DARK);
+    this.sphere(SNOW, 0.36, winX, winY - 0.45, frontZ + 0.19, 1.55, 0.28, 0.7);
+    for (const side of [-1, 1]) {
+      this.box(0x9d4339, 0.27, 0.88, 0.06, winX + side * 0.7, winY, frontZ + 0.08);
+      this.box(0x7d342e, 0.21, 0.045, 0.03, winX + side * 0.7, winY + 0.18, frontZ + 0.12);
+      this.box(0x7d342e, 0.21, 0.045, 0.03, winX + side * 0.7, winY - 0.18, frontZ + 0.12);
+    }
+    // side gable window
+    this.woodBox(0.9, 0.8, 0.1, hx + 2.08, floorY + 1.5, hz, PAINT_WOOD_DARK);
+    this.glowBox(0.06, 0.62, 0.72, hx + 2.15, floorY + 1.5, hz);
+    // Warm porch lantern hanging beside the door.
+    this.woodBuilder.add(new THREE.BoxGeometry(0.3, 0.06, 0.06), PAINT_WOOD_DARK, doorX + 0.8, floorY + 2.1, frontZ + 0.22);
+    this.woodBuilder.add(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 4), PAINT_WOOD_DARK, doorX + 0.92, floorY + 2.0, frontZ + 0.22);
+    this.woodBuilder.add(new THREE.BoxGeometry(0.2, 0.26, 0.2), BRASS, doorX + 0.92, floorY + 1.8, frontZ + 0.22);
+    this.glowBox(0.15, 0.2, 0.15, doorX + 0.92, floorY + 1.8, frontZ + 0.23);
+    // Firewood stack against the west wall and soft snow drifts at the corners.
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3 - Math.floor(row / 2); col++) {
+        this.woodBuilder.add(
+          new THREE.CylinderGeometry(0.11, 0.115, 0.72, 7),
+          row % 2 ? PAINT_WOOD : PAINT_WOOD_DARK,
+          hx - 2.52,
+          floorY + 0.2 + row * 0.21,
+          hz + 0.15 + col * 0.24 + row * 0.06,
+          0,
+          0,
+          Math.PI / 2,
+        );
+      }
+    }
+    for (const [ox, oz, sx, sz] of [
+      [-2.8, 1.9, 1.4, 0.9],
+      [2.75, 1.9, 1.3, 0.8],
+      [-2.7, -1.9, 1.25, 0.9],
+      [2.75, -1.9, 1.3, 0.9],
+    ] as [number, number, number, number][]) {
+      const gy = this.terrain.getHeight(hx + ox, hz + oz);
+      this.sphere(SNOW, 0.6, hx + ox, gy + 0.1, hz + oz, sx, 0.36, sz);
+    }
+    // Icicles hang from the front eave line at the real snow overhang.
+    const frontEaveZ = hz + span / 2 + overhang - 0.05;
+    const frontEaveY = wallTop - (rise / (span / 2)) * overhang - 0.02;
+    for (let i = 0; i < 11; i++) {
+      const ix = hx - 2.45 + i * 0.49;
+      const len = 0.24 + ((i * 7) % 5) * 0.07;
+      this.cone(0xdff3ff, 0.055, len, 5, ix, frontEaveY - len * 0.42, frontEaveZ, Math.PI, 0, 0);
+    }
+    this.physics.addObstacle(hx, hz, 3.05);
 
     // ceiling bell smoke puffs
     const smokeGeo = new THREE.SphereGeometry(0.3, 7, 5);
@@ -979,29 +1527,105 @@ export class SceneDetailsBuilder {
     }
     this.group.add(this.smokeMesh);
 
-    // torii gate at the lookout entrance
+    // Vermilion torii gate at the lookout entrance. Both pillars are sampled
+    // independently and sunk 0.6 m below grade, so neither leg can hover over
+    // the snow slope; stone footings and a curved kasagi cap finish the gate.
     const tx = TORII_POS.x;
     const tz = TORII_POS.z;
-    const ty = this.terrain.getHeight(tx, tz);
+    const tyMax = Math.max(this.terrain.getHeight(tx, tz), this.terrain.getHeight(tx - 2.0, tz), this.terrain.getHeight(tx + 2.0, tz));
+    const ty = tyMax;
     this.toriiPosition.set(tx, ty, tz);
+    const pillarTop = ty + 4.28;
     for (const side of [-1, 1]) {
-      this.cyl(0xc53d32, 0.18, 0.24, 4.2, 8, tx + side * 2.0, ty + 2.1, tz);
-      this.physics.addObstacle(tx + side * 2.0, tz, 0.32);
+      const px = tx + side * 2.0;
+      const gy = this.terrain.getHeight(px, tz);
+      // Deep foundations absorb the terrain mesh's coarse slope interpolation.
+      const bottom = gy - 1.9;
+      this.cyl(0xc23e33, 0.17, 0.235, pillarTop - bottom, 12, px, (pillarTop + bottom) * 0.5, tz);
+      // lacquer foot sleeve and deep stone footing
+      this.cyl(0x4c3b35, 0.235, 0.25, 0.72, 12, px, gy + 0.22, tz);
+      this.cyl(STONE_DARK, 0.44, 0.54, 1.0, 8, px, gy - 0.22, tz, 0, Math.PI / 8, 0);
+      this.cyl(STONE, 0.5, 0.56, 0.16, 8, px, gy + 0.16, tz, 0, Math.PI / 8, 0);
+      // wedge-shaped bearing block where the tie beam crosses the pillar
+      this.box(0x7d2c27, 0.56, 0.2, 0.5, px, pillarTop - 0.92, tz);
+      this.physics.addObstacle(px, tz, 0.38);
     }
-    this.box(0xc53d32, 5.2, 0.32, 0.36, tx, ty + 4.2, tz);
-    this.box(0xb2342b, 4.6, 0.22, 0.3, tx, ty + 3.55, tz);
-    this.box(0x6b2c25, 4.8, 0.12, 0.42, tx, ty + 4.44, tz);
-    this.box(0x8b2e27, 0.4, 0.5, 0.4, tx, ty + 4.55, tz);
-
-    // ema rack with tiny swaying plaques
+    // Nuki tie beam (passes through pillars) and central gakuzuka strut.
+    this.box(0xc23e33, 4.95, 0.25, 0.34, tx, pillarTop - 0.64, tz);
+    this.box(0x9f3029, 5.08, 0.07, 0.38, tx, pillarTop - 0.78, tz);
+    this.box(0x8f2c27, 0.44, 0.58, 0.36, tx, pillarTop - 0.26, tz);
+    // Curved shimaki + dark kasagi lintel: center sections with lifted ends.
+    this.box(0xc23e33, 5.35, 0.25, 0.4, tx, pillarTop + 0.02, tz);
+    for (const side of [-1, 1]) {
+      this.box(0xc23e33, 1.1, 0.25, 0.42, tx + side * 3.12, pillarTop + 0.12, tz, 0, 0, side * 0.2);
+      this.box(0x5c2a26, 1.14, 0.13, 0.44, tx + side * 3.12, pillarTop + 0.29, tz, 0, 0, side * 0.2);
+      this.box(0x5c2a26, 0.32, 0.2, 0.47, tx + side * 3.68, pillarTop + 0.38, tz, 0, 0, side * 0.34);
+    }
+    this.box(0x5c2a26, 5.65, 0.15, 0.48, tx, pillarTop + 0.22, tz);
+    this.box(0x6f2d27, 0.5, 0.4, 0.46, tx, pillarTop + 0.36, tz);
+    // Shimenawa sacred rope + zig-zag paper shide + tiny brass bells.
+    const ropePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      ropePts.push(new THREE.Vector3(tx + (t - 0.5) * 3.7, pillarTop - 0.5 - Math.sin(t * Math.PI) * 0.34, tz + 0.21));
+    }
+    this.staticBuilder.add(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ropePts), 20, 0.062, 6, false),
+      0xdcc494,
+    );
+    for (const [ox, len] of [
+      [-0.95, 0.55],
+      [-0.32, 0.64],
+      [0.36, 0.58],
+      [0.98, 0.52],
+    ] as [number, number][]) {
+      const topY = pillarTop - 0.58 - Math.sin(((ox + 1.85) / 3.7) * Math.PI) * 0.34;
+      for (let k = 0; k < 3; k++) {
+        this.box(0xfbf7ee, 0.13, 0.15, 0.025, tx + ox + (k % 2 ? 0.055 : -0.055), topY - 0.12 - k * len * 0.28, tz + 0.25, 0, 0, k % 2 ? 0.2 : -0.2);
+      }
+      this.staticBuilder.add(new THREE.SphereGeometry(0.065, 7, 5), BRASS, tx + ox + 0.28, topY + 0.01, tz + 0.24);
+    }
+    // Ema rack with pitched snow-capped roof and hanging wish plaques.
     const ex = tx + 4.4;
     const ez = tz + 1.4;
     const ey = this.terrain.getHeight(ex, ez);
-    this.box(WOOD_DARK, 1.8, 0.1, 0.08, ex, ey + 1.8, ez);
-    this.box(WOOD_DARK, 0.08, 1.8, 0.08, ex - 0.85, ey + 0.9, ez);
-    this.box(WOOD_DARK, 0.08, 1.8, 0.08, ex + 0.85, ey + 0.9, ez);
-    for (let i = 0; i < 6; i++) {
-      this.box(0xe8d6b3, 0.18, 0.24, 0.03, ex - 0.65 + i * 0.26, ey + 1.56, ez + 0.02, 0, 0, (i % 2 ? 1 : -1) * 0.06);
+    for (const side of [-1, 1]) {
+      const postGround = this.terrain.getHeight(ex + side * 0.88, ez);
+      this.stoneBox(0.34, 0.72, 0.34, ex + side * 0.88, postGround - 0.1, ez, PAINT_STONE_DARK, 0, 0.3, 0);
+      this.woodCyl(0.075, 0.095, 2.5, 7, ex + side * 0.88, postGround + 1.05, ez, PAINT_WOOD_DARK);
+    }
+    this.woodBox(2.05, 0.1, 0.1, ex, ey + 1.9, ez, PAINT_WOOD_DARK);
+    this.woodBox(1.88, 0.08, 0.08, ex, ey + 1.28, ez, PAINT_WOOD_DARK);
+    // little gable roof on the rack
+    for (const side of [-1, 1] as const) {
+      const p = gableRoofPanel(0.62, 0.26, 0.16, 0.08, side);
+      this.addStaticMatrixGeo(
+        new THREE.BoxGeometry(2.36, 0.08, p.slopeLength),
+        0x6f523c,
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(ex, ey + 2.0 + p.centerY * 0.7, ez + p.centerZ),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(p.angle, 0, 0)),
+          new THREE.Vector3(1, 1, 1),
+        ),
+      );
+      this.addStaticMatrixGeo(
+        new THREE.BoxGeometry(2.42, 0.12, p.slopeLength * 0.96),
+        SNOW,
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(ex, ey + 2.06 + p.centerY * 0.7 + Math.cos(p.angle) * 0.09, ez + p.centerZ + Math.sin(p.angle) * 0.09),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(p.angle, 0, 0)),
+          new THREE.Vector3(1, 1, 1),
+        ),
+      );
+    }
+    const plaqueColors = [0xe9d7b4, 0xf3e4c6, 0xe2cba4, 0xf6ecd6];
+    for (let i = 0; i < 9; i++) {
+      const px = ex - 0.72 + (i % 5) * 0.36;
+      const py = ey + 1.66 - Math.floor(i / 5) * 0.34;
+      this.woodBuilder.add(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 4), 0xcab792, px, py + 0.18, ez + 0.08);
+      this.box(plaqueColors[i % plaqueColors.length], 0.25, 0.2, 0.03, px, py, ez + 0.09, 0, 0, (i % 2 ? 1 : -1) * 0.07);
+      // tiny painted motif on each plaque
+      this.box(i % 3 === 0 ? 0xd9534f : i % 3 === 1 ? 0x5f9a86 : 0xd9a74a, 0.1, 0.065, 0.012, px, py + 0.015, ez + 0.112);
     }
 
     // the interactive brass bell under the pavilion
@@ -1016,15 +1640,32 @@ export class SceneDetailsBuilder {
     // small wooden striker beam beside the bell
     this.box(WOOD_DARK, 0.1, 0.1, 1.2, BELL_POS.x + 0.9, bellY + 0.4, BELL_POS.z + 0.2, 0.4, 0, 0);
 
-    // v0.9 snow-coast buoy: the quiet marker from drift bottle #3.
+    // v0.9 snow-coast buoy: the quiet marker from drift bottle #3, now with a
+    // flared float collar, lattice mast, cross-arm and a proper lantern cage.
     const buoyX = SNOW_BUOY_ZONE.x;
     const buoyZ = SNOW_BUOY_ZONE.z;
     const buoyY = this.water.getSurface(buoyX, buoyZ, 0);
-    this.cyl(0xe05a47, 0.32, 0.38, 0.16, 10, buoyX, buoyY - 0.02, buoyZ);
-    this.cyl(0xf7f0e2, 0.12, 0.16, 0.72, 8, buoyX, buoyY + 0.36, buoyZ);
-    this.box(0xe05a47, 0.58, 0.12, 0.12, buoyX, buoyY + 0.52, buoyZ);
-    this.cone(0xe05a47, 0.2, 0.32, 8, buoyX, buoyY + 0.86, buoyZ);
-    this.glowBox(0.13, 0.13, 0.13, buoyX, buoyY + 1.06, buoyZ);
+    this.cyl(0xf6efe0, 0.28, 0.42, 0.2, 12, buoyX, buoyY - 0.01, buoyZ);
+    this.cyl(0xe05a47, 0.34, 0.4, 0.26, 12, buoyX, buoyY + 0.22, buoyZ);
+    this.staticBuilder.add(new THREE.TorusGeometry(0.41, 0.055, 6, 14), 0xf7f0e2, buoyX, buoyY + 0.1, buoyZ, Math.PI / 2, 0, 0);
+    this.cyl(0xf7f0e2, 0.1, 0.15, 0.85, 8, buoyX, buoyY + 0.76, buoyZ);
+    for (const h of [0.46, 0.74]) {
+      this.staticBuilder.add(new THREE.TorusGeometry(0.15 - h * 0.04, 0.03, 5, 12), 0xe05a47, buoyX, buoyY + h, buoyZ, Math.PI / 2, 0, 0);
+    }
+    // cross-arm, diagonal stays and conical top
+    this.box(0xe05a47, 0.72, 0.095, 0.095, buoyX, buoyY + 0.94, buoyZ);
+    for (const side of [-1, 1]) {
+      this.addBarTo(this.woodBuilder, PAINT_WOOD_DARK, [buoyX + side * 0.34, buoyY + 0.92, buoyZ], [buoyX, buoyY + 0.6, buoyZ], 0.035, 0.035);
+      this.staticBuilder.add(new THREE.SphereGeometry(0.07, 7, 5), 0xe05a47, buoyX + side * 0.36, buoyY + 0.94, buoyZ);
+    }
+    this.cyl(0xe05a47, 0.26, 0.2, 0.2, 10, buoyX, buoyY + 1.26, buoyZ);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      this.cyl(0x4b4540, 0.022, 0.022, 0.3, 5, buoyX + Math.cos(a) * 0.16, buoyY + 1.42, buoyZ + Math.sin(a) * 0.16);
+    }
+    this.glowBox(0.2, 0.24, 0.2, buoyX, buoyY + 1.42, buoyZ);
+    this.cyl(0xe05a47, 0.04, 0.2, 0.18, 8, buoyX, buoyY + 1.66, buoyZ);
+    this.staticBuilder.add(new THREE.SphereGeometry(0.055, 7, 5), BRASS, buoyX, buoyY + 1.77, buoyZ);
   }
 
   private addBellGeometry(parent: THREE.Group): void {
