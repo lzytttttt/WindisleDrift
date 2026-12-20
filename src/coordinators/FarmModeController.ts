@@ -22,6 +22,7 @@ interface FarmModeDeps {
   dailySummary: DailySummaryUI;
   isBlocked: () => boolean;
   onOpenJournal: () => void;
+  onOpenHomestead: () => void;
   onToggleMusic: () => void;
   onToggleMute: () => void;
   onToggleDebug: () => void;
@@ -53,6 +54,25 @@ export class FarmModeController {
       onPlotSelected: (index) => this.applyPlot(index),
       onDecorSlotSelected: (index) => this.applyDecorSlot(index),
     });
+    // v1.4: farm HUD refresh subscriptions live here rather than in UICoordinator.
+    const refreshFarm = (): void => {
+      if (this.openState) this.refresh();
+      else this.refreshStatus();
+    };
+    for (const event of [
+      'farm:plot',
+      'farm:coins',
+      'farm:day',
+      'farm:shop-purchased',
+      'farm:order-accepted',
+      'farm:order-completed',
+      'farm:hearts',
+      'decor:placed',
+      'decor:purchased',
+      'market:dayStarted',
+    ] as const) {
+      deps.ctx.events.on(event, refreshFarm);
+    }
   }
 
   get isOpen(): boolean {
@@ -249,6 +269,10 @@ export class FarmModeController {
       subMode: this.subMode,
       selectedDecor: this.selectedDecor,
       decorItems: gameplay.decorInventoryEntries(),
+      estateLevel: gameplay.homesteadProgress.level,
+      estateTitle: gameplay.homesteadProgress.levelTitle,
+      companionLevel: gameplay.companion.level,
+      companionMoodLabel: gameplay.companion.moodLabel,
     };
     farmHud.setView(view);
     this.refreshPill();
@@ -285,6 +309,10 @@ export class FarmModeController {
     if (!this.openState) return false;
     if (input.consume('Escape')) {
       this.exit();
+      return true;
+    }
+    if (input.consume('KeyJ')) {
+      this.deps.onOpenHomestead();
       return true;
     }
     if (input.consume('KeyG')) {

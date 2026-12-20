@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <title id="lf-title">小穗 · 抽叶阶段立绘</title>
+  <desc id="lf-desc">长高了一些的灵芽小穗，头顶两片舒展的嫩叶，身侧垂着两片风铃形的叶子，轻轻摇晃。</desc>
+  <defs>
+    <radialGradient id="lf-bg" cx="46%" cy="36%" r="72%">
+      <stop offset="0" stop-color="#fffdf5"/>
+      <stop offset=".58" stop-color="#f5f2e2"/>
+      <stop offset="1" stop-color="#e1ebd6"/>
+    </radialGradient>
+    <radialGradient id="lf-body" cx="42%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".5" stop-color="#eef3d4"/>
+      <stop offset=".82" stop-color="#d0e8c0"/>
+      <stop offset="1" stop-color="#a9d4ae"/>
+    </radialGradient>
+    <linearGradient id="lf-leaf" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#6fae82"/>
+      <stop offset=".55" stop-color="#97cf97"/>
+      <stop offset="1" stop-color="#c8e6a9"/>
+    </linearGradient>
+    <linearGradient id="lf-leaf-soft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c9e6ac"/>
+      <stop offset="1" stop-color="#8ac491"/>
+    </linearGradient>
+    <linearGradient id="lf-stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d5d9c1"/>
+      <stop offset="1" stop-color="#aebba2"/>
+    </linearGradient>
+    <radialGradient id="lf-bell" cx="38%" cy="32%" r="72%">
+      <stop offset="0" stop-color="#fff3c9"/>
+      <stop offset=".6" stop-color="#ecc878"/>
+      <stop offset="1" stop-color="#c7984b"/>
+    </radialGradient>
+    <path id="lf-star" d="M0 -7 C1 -2 2 -1 7 0 C2 1 1 2 0 7 C-1 2 -2 1 -7 0 C-2 -1 -1 -2 0 -7 Z"/>
+  </defs>
+
+  <!-- 圆形纸底 -->
+  <circle cx="160" cy="160" r="148" fill="url(#lf-bg)"/>
+  <circle cx="160" cy="160" r="146" fill="none" stroke="#e1d2b5" stroke-width="2" opacity=".78"/>
+  <circle cx="160" cy="160" r="137" fill="none" stroke="#d6c4a2" stroke-width="1.2" stroke-dasharray="1 9" stroke-linecap="round" opacity=".65"/>
+  <ellipse cx="160" cy="176" rx="114" ry="106" fill="#e1eed4" opacity=".52"/>
+  <circle cx="238" cy="86" r="46" fill="#fbecc8" opacity=".5"/>
+  <circle cx="80" cy="226" r="38" fill="#d3e8e4" opacity=".36"/>
+  <!-- 背后一圈淡淡的风 -->
+  <path d="M62 156 C 48 172 49 194 66 206" fill="none" stroke="#d9c59e" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+  <path d="M258 142 C 272 160 271 182 254 196" fill="none" stroke="#d9c59e" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+
+  <!-- 背景闪光 -->
+  <use href="#lf-star" transform="translate(242 112) scale(.85)" fill="#e6bd66" opacity=".85"/>
+  <use href="#lf-star" transform="translate(84 168) scale(.6)" fill="#e6bd66" opacity=".75"/>
+  <use href="#lf-star" transform="translate(244 228) scale(.55)" fill="#8fbfa6" opacity=".8"/>
+  <circle cx="70" cy="116" r="3" fill="#e8c16a" opacity=".55"/>
+  <circle cx="252" cy="178" r="2.6" fill="#9fd0d7" opacity=".7"/>
+  <circle cx="98" cy="82" r="2.2" fill="#fffaf0" opacity=".9"/>
+  <circle cx="60" cy="198" r="2" fill="#fffaf0" opacity=".8"/>
+  <circle cx="226" cy="64" r="2.4" fill="#e8c16a" opacity=".55"/>
+
+  <!-- 苔石花圃 -->
+  <ellipse cx="160" cy="278" rx="80" ry="14" fill="#7f9276" opacity=".16"/>
+  <ellipse cx="160" cy="267" rx="63" ry="17" fill="url(#lf-stone)"/>
+  <ellipse cx="160" cy="260" rx="47" ry="9" fill="#eef0dd" opacity=".6"/>
+  <ellipse cx="122" cy="266" rx="21" ry="8.5" fill="#a6cb8b" opacity=".86"/>
+  <ellipse cx="196" cy="269" rx="16" ry="6.4" fill="#bad8a1" opacity=".86"/>
+  <circle cx="117" cy="262" r="2.8" fill="#fff9ec"/>
+  <circle cx="117" cy="262" r="1.1" fill="#e8c16a"/>
+  <!-- 小蘑菇 -->
+  <path d="M213 252 C 211 258 212 262 214 264 L219 264 C 221 262 222 258 220 252 Z" fill="#fff8ea" stroke="#d7c5a7" stroke-width="1.2"/>
+  <path d="M204 253 C 207 243 224 243 228 253 C 221 257 211 257 204 253 Z" fill="#eba8a0" stroke="#cf8a80" stroke-width="1.4"/>
+  <circle cx="213" cy="249.5" r="1.8" fill="#fff5e6" opacity=".92"/>
+  <circle cx="221" cy="251" r="1.3" fill="#fff5e6" opacity=".92"/>
+  <path d="M98 256 C 96 260 97 263 99 265 L103 265 C 105 263 105 260 103 256 Z" fill="#fff8ea" stroke="#d7c5a7" stroke-width="1"/>
+  <path d="M93 256 C 95 250 104 250 107 256 C 103 258 97 258 93 256 Z" fill="#f2c4a8" stroke="#d6a388" stroke-width="1.2"/>
+
+  <!-- 小穗 · 抽叶 -->
+  <ellipse cx="160" cy="258" rx="40" ry="7" fill="#71896a" opacity=".18"/>
+
+  <!-- 底部叶裙 -->
+  <path d="M157 244 C 140 236 118 238 102 250 C 120 258 146 256 158 246 Z" fill="url(#lf-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M163 244 C 180 236 202 238 218 250 C 200 258 174 256 162 246 Z" fill="url(#lf-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M152 245 C 137 242 122 243 110 249" fill="none" stroke="#4d8465" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+  <path d="M168 245 C 183 242 198 243 210 249" fill="none" stroke="#4d8465" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+
+  <!-- 茎 -->
+  <path d="M160 204 L160 248" stroke="#7cb085" stroke-width="11" stroke-linecap="round"/>
+  <path d="M157 207 L157 245" stroke="#c3e1b0" stroke-width="3.2" stroke-linecap="round" opacity=".65"/>
+
+  <!-- 风铃形侧叶（手臂） -->
+  <path d="M125 168 C 104 160 86 168 73 185 C 69 193 71 201 78 206 C 97 202 115 191 129 181 Z" fill="url(#lf-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M123 177 C 106 172 90 178 79 194" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".52"/>
+  <circle cx="76" cy="205" r="5.4" fill="url(#lf-bell)" stroke="#b8893f" stroke-width="1.4"/>
+  <circle cx="74.6" cy="203.4" r="1.5" fill="#fff8e4" opacity=".9"/>
+  <circle cx="75.5" cy="212.5" r="2.3" fill="#d5a64c" stroke="#b8893f" stroke-width="1"/>
+  <path d="M195 168 C 216 160 234 168 247 185 C 251 193 249 201 242 206 C 223 202 205 191 191 181 Z" fill="url(#lf-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M197 177 C 214 172 230 178 241 194" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".52"/>
+  <circle cx="244" cy="205" r="5.4" fill="url(#lf-bell)" stroke="#b8893f" stroke-width="1.4"/>
+  <circle cx="242.6" cy="203.4" r="1.5" fill="#fff8e4" opacity=".9"/>
+  <circle cx="244.5" cy="212.5" r="2.3" fill="#d5a64c" stroke="#b8893f" stroke-width="1"/>
+
+  <!-- 头与身体 -->
+  <ellipse cx="160" cy="165" rx="46" ry="44" fill="url(#lf-body)" stroke="#7ca884" stroke-width="2.6"/>
+  <ellipse cx="160" cy="177" rx="29" ry="25" fill="#fffdf3" opacity=".5"/>
+
+  <!-- 两片舒展的顶叶 -->
+  <path d="M158 131 C 146 112 129 92 110 79 C 137 73 166 90 173 122 Z" fill="url(#lf-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M162 131 C 174 112 191 92 210 79 C 183 73 154 90 147 122 Z" fill="url(#lf-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M152 121 C 141 105 127 91 116 84" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>
+  <path d="M168 121 C 179 105 193 91 204 84" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>
+  <circle cx="169" cy="119" r="2.6" fill="#dff7fb" stroke="#9bd1dc" stroke-width="1"/>
+  <path d="M118 99 C 113 106 114 113 119 114 C 124 113 125 106 120 99 Z" fill="#c9eff5" stroke="#8ecad8" stroke-width="1.3"/>
+  <ellipse cx="117.6" cy="107" rx="1.4" ry="2" fill="#fff" opacity=".9"/>
+
+  <!-- 脸 -->
+  <ellipse cx="142" cy="165" rx="6" ry="7.6" fill="#46352a"/>
+  <circle cx="144.2" cy="161.8" r="2.3" fill="#fffdf6"/>
+  <circle cx="139.7" cy="168.2" r="1.2" fill="#fffdf6" opacity=".6"/>
+  <ellipse cx="178" cy="165" rx="6" ry="7.6" fill="#46352a"/>
+  <circle cx="180.2" cy="161.8" r="2.3" fill="#fffdf6"/>
+  <circle cx="175.7" cy="168.2" r="1.2" fill="#fffdf6" opacity=".6"/>
+  <ellipse cx="124.5" cy="181" rx="9" ry="5.4" fill="#f2a596" opacity=".58"/>
+  <ellipse cx="195.5" cy="181" rx="9" ry="5.4" fill="#f2a596" opacity=".58"/>
+  <path d="M152.5 181 Q160 190 167.5 181" fill="none" stroke="#7a5a44" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- 前景浮光与风铃音符 -->
+  <use href="#lf-star" transform="translate(104 112) scale(.42)" fill="#fff8e6" opacity=".9"/>
+  <use href="#lf-star" transform="translate(232 154) scale(.48)" fill="#e8c16a" opacity=".8"/>
+  <circle cx="70" cy="244" r="2.4" fill="#e8c16a" opacity=".7"/>
+  <circle cx="245" cy="126" r="2.8" fill="#fffaf0" opacity=".9"/>
+  <circle cx="226" cy="238" r="3" fill="#b7dcc4" opacity=".8"/>
+  <path d="M96 96 q7 5 0 12" fill="none" stroke="#d5b36f" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+  <path d="M90 91 q12 8 0 22" fill="none" stroke="#d5b36f" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+</svg>

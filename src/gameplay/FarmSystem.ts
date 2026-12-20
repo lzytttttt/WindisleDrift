@@ -15,6 +15,17 @@ import {
   type FarmPlotState,
 } from '../config/v07FarmConfig';
 import { FISH_IDS, FISH_SPECIES } from '../config/v08Config';
+import {
+  SOIL_COST,
+  SOIL_RULES,
+  clampVitality,
+  companionXpForQuality,
+  evaluateHarvestQuality,
+  qualityCoinBonus,
+  qualityXpBase,
+  qualityXpMultiplier,
+  type HarvestQuality,
+} from '../config/v14Config';
 import type { EventBus } from '../core/EventBus';
 import type { VehicleState, WeatherType } from '../core/types';
 import { createRng } from '../core/utils';
@@ -28,16 +39,38 @@ export interface FarmActionResult {
   action: 'till' | 'plant' | 'water' | 'harvest' | 'none';
   message: string;
   index?: number;
+  /** v1.4：本次收获的品级与结算明细（仅 harvest 成功时提供）。 */
+  quality?: HarvestQuality;
+  quantity?: number;
+  extraQuantity?: number;
+  bonusCoins?: number;
+  homesteadXp?: number;
+  companionXp?: number;
+  score?: number;
+  rotated?: boolean;
 }
 
 export interface FarmModifiers {
   extraSeedDropChance(): number;
   interactRadiusBonus(): number;
+  /** 收获庄园经验的全局加成：小穗「晨风相伴」+ 庄园 Lv.10 名望。 */
+  harvestXpBonus(): number;
+  /** 庄园 Lv.5 / Lv.8 的休耕恢复加成（每级 +1）。 */
+  restRecoveryBonus(): number;
+  /** v1.4：拾穗者额外作物的概率 / 数量 / 种子返还。 */
+  companionExtraCropChance(): number;
+  companionExtraCropCount(): number;
+  companionSeedRefund(): boolean;
 }
 
 const NO_FARM_MODIFIERS: FarmModifiers = {
   extraSeedDropChance: () => 0,
   interactRadiusBonus: () => 0,
+  harvestXpBonus: () => 0,
+  restRecoveryBonus: () => 0,
+  companionExtraCropChance: () => 0,
+  companionExtraCropCount: () => 0,
+  companionSeedRefund: () => false,
 };
 
 /**
@@ -53,7 +86,7 @@ export class FarmSystem {
   revision = 0;
   /** Seconds of visible sprinkler / soil watering celebration. */
   wateringFlash = 0;
-  lastWateredSource: 'rain' | 'sprinkler' | 'canal' | 'horn' | 'manual' = 'manual';
+  lastWateredSource: 'rain' | 'sprinkler' | 'canal' | 'horn' | 'manual' | 'companion' = 'manual';
   waterFx: { x: number; z: number } | null = null;
   private save: SaveManager;
   private events: EventBus;
@@ -232,24 +265,58 @@ export class FarmSystem {
     if (!plot) return { ok: false, action: 'none', message: '这块田不在地图里' };
     if (!plot.cropId) return { ok: false, action: 'none', message: '这里还没有成熟作物' };
     if (!plot.mature) return { ok: false, action: 'none', message: '再等一等，果实还在晒太阳' };
-    const crop = CROPS[plot.cropId];
-    const quantity = plot.golden ? 2 : 1;
-    this.economy.addItem(plot.cropId, quantity);
+    const cropId = plot.cropId;
+    const crop = CROPS[cropId];
+    const grade = evaluateHarvestQuality(plot, cropId, plot.golden);
+    const quantity = grade.grade === 'gold' ? 2 : 1;
+    this.economy.addItem(cropId, quantity);
     this.harvestCount++;
+    const bonusCoins = qualityCoinBonus(crop.sellPrice, grade.grade);
+    if (bonusCoins > 0) this.economy.earnCoins(bonusCoins);
+
     let bonusSeed = false;
     const seedChance = Math.max(0, this.modifiers.extraSeedDropChance());
     if (seedChance > 0) {
       const rng = createRng(this.farm.day * 7919 + this.harvestCount * 104729 + index * 31);
       if (rng() < seedChance) {
-        this.economy.addSeed(plot.cropId, 1);
+        this.economy.addSeed(cropId, 1);
         bonusSeed = true;
       }
     }
-    if (!this.farm.discoveredCrops.includes(plot.cropId)) {
-      this.farm.discoveredCrops.push(plot.cropId);
+
+    // 拾穗者：概率为 0 时不消耗随机数，旧玩法 / 旧测试完全不受影响。
+    let extraQuantity = 0;
+    let companionSeed = false;
+    const companionChance = Math.min(1, Math.max(0, this.modifiers.companionExtraCropChance()));
+    if (companionChance > 0) {
+      const rng = createRng(this.farm.day * 9439 + index * 131 + this.harvestCount * 17 + 7);
+      if (rng() < companionChance) {
+        const extra = Math.max(0, Math.floor(this.modifiers.companionExtraCropCount()));
+        if (extra > 0) {
+          this.economy.addItem(cropId, extra);
+          extraQuantity = extra;
+        }
+        if (this.modifiers.companionSeedRefund()) {
+          this.economy.addSeed(cropId, 1);
+          companionSeed = true;
+        }
+      }
     }
-    const cropId = plot.cropId;
+
+    const rawXp = Math.round(qualityXpBase(cropId) * qualityXpMultiplier(grade.grade));
+    const xpBonus = Math.max(0, this.modifiers.harvestXpBonus());
+    const homesteadXp = Math.max(1, Math.round(rawXp * (1 + xpBonus)));
+    const companionXp = companionXpForQuality(grade.grade);
+
+    if (!this.farm.discoveredCrops.includes(cropId)) {
+      this.farm.discoveredCrops.push(cropId);
+    }
     const golden = plot.golden;
+    plot.vitality = clampVitality(
+      plot.vitality - SOIL_COST[cropId] + (grade.rotated ? SOIL_RULES.rotationVitalityGain : 0),
+    );
+    plot.lastCropId = cropId;
+    plot.careDays = 0;
     plot.golden = false;
     if (crop.regrowDays) {
       plot.mature = false;
@@ -264,13 +331,51 @@ export class FarmSystem {
     this.touch('harvest', index, cropId);
     const center = plotCenter(index);
     this.events.emit('farm:harvest', { x: center.x, y: 0, z: center.z, cropId });
+    this.events.emit('farm:harvested', {
+      index,
+      cropId,
+      quality: grade.grade,
+      score: grade.score,
+      quantity,
+      extraQuantity,
+      bonusCoins,
+      homesteadXp,
+      companionXp,
+      rotated: grade.rotated,
+      bonusSeed,
+      companionSeed,
+      golden,
+      x: center.x,
+      y: 0,
+      z: center.z,
+    });
+    const gradePrefix =
+      grade.grade === 'gold'
+        ? '🌟 金穗大丰收'
+        : grade.grade === 'silver'
+          ? '✨ 银辉好收成'
+          : '收获';
+    const details: string[] = [];
+    details.push(`评分 ${grade.score}`);
+    if (bonusCoins > 0) details.push(`赏金 +${bonusCoins}`);
+    if (extraQuantity > 0) details.push(`小穗拾穗 +${extraQuantity}`);
+    if (companionSeed) details.push('返还种子 +1');
+    if (bonusSeed) details.push('收获祝福 +1 种子');
+    details.push(`庄园经验 +${homesteadXp}`);
+    const extraCropText = extraQuantity > 0 ? `（含小穗 ${extraQuantity}）` : '';
     return {
       ok: true,
       action: 'harvest',
-      message: golden
-        ? `✨ 金星大丰收 · ${crop.name} × ${quantity}${bonusSeed ? ' · 收获祝福额外+1 颗种子' : ''}`
-        : `收获${crop.name} × ${quantity}${crop.regrowDays ? ' · 植株会继续结果' : ''}${bonusSeed ? ' · 收获祝福额外+1 颗种子' : ''}`,
+      message: `${gradePrefix} · ${crop.name} ×${quantity + extraQuantity}${extraCropText} · ${details.join(' · ')}${crop.regrowDays ? ' · 植株会继续结果' : ''}`,
       index,
+      quality: grade.grade,
+      quantity,
+      extraQuantity,
+      bonusCoins,
+      homesteadXp,
+      companionXp,
+      score: grade.score,
+      rotated: grade.rotated,
     };
   }
 
@@ -457,6 +562,36 @@ export class FarmSystem {
     return targets.length;
   }
 
+  /**
+   * v1.4 晨露使：每天清晨自动浇灌最多 count 块仍然干燥的已种植田。
+   * 使用确定性洗牌，排在雨 / 洒水器 / 竹渠 / 风铃之后调用，只处理剩余干田。
+   */
+  waterFromCompanion(count: number, day: number): number {
+    if (!Number.isFinite(count) || count <= 0) return 0;
+    const rng = createRng(Math.floor(day) * 6101 + 337);
+    const dry = this.farm.plots.filter(
+      (plot) => plot.unlocked && plot.tilled && plot.cropId !== null && !plot.watered,
+    );
+    if (dry.length === 0) return 0;
+    const picked = [...dry];
+    for (let i = picked.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const temp = picked[i];
+      picked[i] = picked[j];
+      picked[j] = temp;
+    }
+    const targets = picked.slice(0, Math.floor(count));
+    if (targets.length === 0) return 0;
+    for (const plot of targets) plot.watered = true;
+    this.lastWateredSource = 'companion';
+    this.wateringFlash = Math.max(this.wateringFlash, 3.6);
+    this.waterFx = null;
+    this.revision++;
+    this.save.touch();
+    this.events.emit('farm:watered', { count: targets.length, source: 'companion' });
+    return targets.length;
+  }
+
   private rollForecast(day: number): WeatherType {
     const rng = createRng(day * 104729 + 271);
     const total = FORECAST_WEIGHTS.reduce((sum, entry) => sum + entry.weight, 0);
@@ -487,6 +622,7 @@ export class FarmSystem {
       if (!plot.watered) continue;
       const crop = CROPS[plot.cropId];
       plot.growthDays += 1 + (plot.cropId === 'frost_mint' ? growthBonus : 0);
+      plot.careDays = Math.min(99, plot.careDays + 1);
       if (plot.growthDays >= crop.matureDays) {
         plot.mature = true;
         plot.golden = this.farm.upgrades.scarecrow && rng() < 0.25;
@@ -522,10 +658,30 @@ export class FarmSystem {
       });
     }
 
+    // 2b) v1.4 风土：空田休耕 / 自然恢复（只影响这一件事，不发额外事件）。
+    const restBonus = Math.max(0, Math.round(this.modifiers.restRecoveryBonus()));
+    let soilRecovered = 0;
+    for (const plot of this.farm.plots) {
+      if (!plot.unlocked || plot.cropId !== null) continue;
+      const before = clampVitality(plot.vitality);
+      const delta = plot.tilled ? SOIL_RULES.restRecovery + restBonus : SOIL_RULES.untilledRecovery;
+      const after = clampVitality(before + delta);
+      if (after > before) soilRecovered += 1;
+      plot.vitality = after;
+    }
+
     // 3) Fresh daily orders, then settle the shipping bin + artisan workshop.
     this.economy.rollDailyOrders(nextDay);
-    const artisanLines = this.economy.settleArtisanQueue();
+    const artisanLines = this.economy.settleArtisanQueue(nextDay);
     const shipping = this.economy.settleShippingBin();
+    const artisanTotal = artisanLines.reduce((sum, line) => sum + line.quantity, 0);
+    if (artisanTotal > 0) {
+      this.events.emit('farm:artisan-settled', {
+        lines: artisanLines,
+        totalQuantity: artisanTotal,
+        bonusQuantity: artisanLines.reduce((sum, line) => sum + (line.bonus ?? 0), 0),
+      });
+    }
 
     this.revision++;
     this.save.touch();
@@ -541,6 +697,7 @@ export class FarmSystem {
       matureCount: this.matureCount,
       coinsAfter: this.farm.coins,
       source,
+      soilRecovered,
     };
   }
 

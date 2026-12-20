@@ -6,6 +6,8 @@ import {
 import { DECOR_ANCHORS } from '../src/config/v08Config';
 import { WEST_DECOR_ANCHOR_IDS } from '../src/config/v09Config';
 import { FARM_BOUNDS } from '../src/config/v07FarmConfig';
+import { SPIRIT_HOME } from '../src/config/v14Config';
+import { HOMESTEAD_PLATEAU } from '../src/config/v10Config';
 
 const half = FARM_LAYOUT.plotSize / 2;
 const farmMinX = Math.min(...FARM_PLOTS.map((plot) => plot.x)) - half;
@@ -65,5 +67,35 @@ describe('v1.0 golden-triangle layout clearance', () => {
         point.z > FARM_BOUNDS.maxZ;
       expect(outside).toBe(true);
     }
+  });
+
+  it('keeps the Windbell Sprout flowerbed clear of beds, fences, decor anchors and inside the plateau', () => {
+    expect(distanceToFarm(SPIRIT_HOME.x, SPIRIT_HOME.z)).toBeGreaterThanOrEqual(2.0);
+    const originX = FARM_LAYOUT.centerX - ((FARM_LAYOUT.cols - 1) * FARM_LAYOUT.pitch) / 2;
+    const originZ = FARM_LAYOUT.centerZ - ((FARM_LAYOUT.rows - 1) * FARM_LAYOUT.pitch) / 2;
+    const fenceMinX = originX - 2.2;
+    const fenceMaxX = originX + (FARM_LAYOUT.cols - 1) * FARM_LAYOUT.pitch + 2.2;
+    const fenceMinZ = originZ - 2.2;
+    const fenceMaxZ = originZ + (FARM_LAYOUT.rows - 1) * FARM_LAYOUT.pitch + 2.2;
+    const outsideFence =
+      SPIRIT_HOME.x < fenceMinX ||
+      SPIRIT_HOME.x > fenceMaxX ||
+      SPIRIT_HOME.z < fenceMinZ ||
+      SPIRIT_HOME.z > fenceMaxZ;
+    expect(outsideFence).toBe(true);
+    const fenceDistance = Math.hypot(
+      Math.max(fenceMinX - SPIRIT_HOME.x, 0, SPIRIT_HOME.x - fenceMaxX),
+      Math.max(fenceMinZ - SPIRIT_HOME.z, 0, SPIRIT_HOME.z - fenceMaxZ),
+    );
+    expect(fenceDistance).toBeGreaterThanOrEqual(1.5);
+    for (const anchor of DECOR_ANCHORS) {
+      expect(
+        Math.hypot(anchor.x - SPIRIT_HOME.x, anchor.z - SPIRIT_HOME.z),
+        anchor.id,
+      ).toBeGreaterThanOrEqual(3.0);
+    }
+    const nx = (SPIRIT_HOME.x - HOMESTEAD_PLATEAU.centerX) / HOMESTEAD_PLATEAU.innerRx;
+    const nz = (SPIRIT_HOME.z - HOMESTEAD_PLATEAU.centerZ) / HOMESTEAD_PLATEAU.innerRz;
+    expect(nx * nx + nz * nz).toBeLessThan(1);
   });
 });

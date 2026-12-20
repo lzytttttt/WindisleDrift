@@ -1,4 +1,4 @@
-﻿import * as THREE from 'three';
+import * as THREE from 'three';
 import type { WeatherType } from './core/types';
 import { Engine } from './core/Engine';
 import { EventBus } from './core/EventBus';
@@ -150,7 +150,7 @@ export class App {
     );
     (window as unknown as { __bootMs: number }).__bootMs = bootMs;
     console.info(
-      `[boot] v1.3.0 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
+      `[boot] v1.4.0 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
     );
   }
 

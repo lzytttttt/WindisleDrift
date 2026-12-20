@@ -46,6 +46,23 @@ import {
   isOnboardingStepId,
   type OnboardingStepId,
 } from '../config/v10Config';
+import {
+  HOMESTEAD_BADGES,
+  HOMESTEAD_CHAPTERS,
+  SAVE_KEY_V11,
+  SAVE_VERSION_V11,
+  SOIL_RULES,
+  clampVitality,
+  companionLevelForXp,
+  defaultCompanionData,
+  defaultHomesteadProgressData,
+  defaultHomesteadStats,
+  homesteadLevelForXp,
+  isCompanionPathId,
+  type CompanionSaveData,
+  type HomesteadProgressSaveData,
+  type HomesteadStats,
+} from '../config/v14Config';
 
 /**
  * v1.0 local persistence. v0.2 ~ v0.9 keys are migrated automatically and kept
@@ -168,10 +185,20 @@ export interface SaveDataV10 extends Omit<SaveDataV09, 'version'> {
   finale: FinaleSaveData;
 }
 
+/**
+ * v1.4「风土灵芽 · 庄园物语」存档：schema 11。
+ * 只新增 companion / homesteadProgress 两块；其余 v10 字段原样保留。
+ */
+export interface SaveDataV11 extends Omit<SaveDataV10, 'version'> {
+  version: 11;
+  companion: CompanionSaveData;
+  homesteadProgress: HomesteadProgressSaveData;
+}
+
 export interface SaveImportResult {
   ok: boolean;
   message: string;
-  data?: SaveDataV10;
+  data?: SaveDataV11;
 }
 
 interface LegacySave {
@@ -206,9 +233,12 @@ interface LegacySave {
   market?: unknown;
   onboarding?: unknown;
   finale?: unknown;
+  companion?: unknown;
+  homesteadProgress?: unknown;
 }
 
-const STORAGE_KEY = 'windisle_drift_save_v10';
+const STORAGE_KEY = SAVE_KEY_V11;
+const LEGACY_V10_KEY = 'windisle_drift_save_v10';
 const LEGACY_V09_KEY = 'windisle_drift_save_v09';
 const LEGACY_V08_KEY = 'windisle_drift_save_v08';
 const LEGACY_V07_KEY = 'windisle_drift_save_v07';
@@ -275,6 +305,9 @@ function defaultPlot(index: number): FarmPlotState {
     growthDays: 0,
     mature: false,
     golden: false,
+    vitality: SOIL_RULES.defaultVitality,
+    lastCropId: null,
+    careDays: 0,
   };
 }
 
@@ -346,9 +379,9 @@ export function defaultFinaleData(): FinaleSaveData {
   return { unlocked: false, watchedCount: 0 };
 }
 
-export function defaultSaveData(): SaveDataV10 {
+export function defaultSaveData(): SaveDataV11 {
   return {
-    version: SAVE_VERSION_V10,
+    version: SAVE_VERSION_V11,
     activatedBeacons: [],
     collectedShards: [],
     completedDeliveries: [],
@@ -379,6 +412,8 @@ export function defaultSaveData(): SaveDataV10 {
     market: defaultMarketData(),
     onboarding: defaultOnboardingData(),
     finale: defaultFinaleData(),
+    companion: defaultCompanionData(1),
+    homesteadProgress: defaultHomesteadProgressData(),
   };
 }
 
@@ -415,6 +450,17 @@ function sanitizeFarm(raw: unknown): FarmSaveData {
       typeof p.growthDays === 'number' && Number.isFinite(p.growthDays)
         ? Math.max(0, Math.floor(p.growthDays))
         : 0;
+    const vitality = clampVitality(
+      typeof p.vitality === 'number' && Number.isFinite(p.vitality)
+        ? p.vitality
+        : SOIL_RULES.defaultVitality,
+    );
+    const lastCropId =
+      typeof p.lastCropId === 'string' && isCropId(p.lastCropId) ? (p.lastCropId as CropId) : null;
+    const careDays =
+      typeof p.careDays === 'number' && Number.isFinite(p.careDays)
+        ? Math.min(99, Math.max(0, Math.floor(p.careDays)))
+        : 0;
     return {
       index,
       unlocked: upgrades.expanded24 || layout.initial || p.unlocked === true,
@@ -424,6 +470,9 @@ function sanitizeFarm(raw: unknown): FarmSaveData {
       growthDays,
       mature: cropId !== null && (p.mature === true || growthDays >= CROPS[cropId].matureDays),
       golden: p.golden === true,
+      vitality,
+      lastCropId,
+      careDays,
     };
   });
   if (upgrades.expanded24) {
@@ -806,6 +855,141 @@ function sanitizeFinale(raw: unknown, stamps: string[]): FinaleSaveData {
   return base;
 }
 
+function finiteInt(value: unknown, fallback: number, min: number, max: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.floor(value)))
+    : fallback;
+}
+
+function computeLegacyHomesteadScore(farm: FarmSaveData, parsed: LegacySave): number {
+  const hearts = Object.values(farm.npcHearts).reduce(
+    (sum, value) => sum + (Number.isFinite(value) ? value : 0),
+    0,
+  );
+  const upgrades =
+    (farm.upgrades.expanded24 ? 1 : 0) +
+    (farm.upgrades.sprinklerCount > 0 ? 1 : 0) +
+    (farm.upgrades.scarecrow ? 1 : 0) +
+    (farm.upgrades.artisanTable ? 1 : 0);
+  const fishingBonus =
+    isRecord(parsed.fishing) &&
+    typeof parsed.fishing.totalCaught === 'number' &&
+    parsed.fishing.totalCaught > 0
+      ? 20
+      : 0;
+  let stampCount = 0;
+  if (isRecord(parsed.bottleQuests) && Array.isArray(parsed.bottleQuests.stamps)) {
+    const valid = new Set(BOTTLE_QUESTS.map((quest) => quest.stampName));
+    const names = parsed.bottleQuests.stamps.filter(
+      (name): name is string => typeof name === 'string' && valid.has(name),
+    );
+    stampCount = unique(names).length;
+  }
+  return Math.max(
+    0,
+    (farm.day - 1) * 6 +
+      farm.discoveredCrops.length * 25 +
+      hearts * 12 +
+      upgrades * 20 +
+      fishingBonus +
+      stampCount * 20,
+  );
+}
+
+function sanitizeHomesteadStats(raw: unknown): HomesteadStats {
+  const stats = defaultHomesteadStats();
+  if (!isRecord(raw)) return stats;
+  for (const key of Object.keys(stats) as (keyof HomesteadStats)[]) {
+    stats[key] = finiteInt(raw[key], stats[key], 0, 999_999);
+  }
+  return stats;
+}
+
+function sanitizeCompanionSave(
+  raw: unknown,
+  farm: FarmSaveData,
+  legacy: boolean,
+  legacyScore: number,
+): CompanionSaveData {
+  const seededXp = legacy ? Math.min(260, Math.max(0, Math.floor(legacyScore * 0.6))) : 0;
+  const fallback = defaultCompanionData(
+    farm.day,
+    seededXp,
+    legacy ? farm.day : 0,
+  );
+  if (!isRecord(raw)) return fallback;
+  const xp = finiteInt(raw.xp, fallback.xp, 0, 780);
+  const level = companionLevelForXp(xp);
+  const dailyRaw = isRecord(raw.daily) ? raw.daily : {};
+  const daily = {
+    day: finiteInt(dailyRaw.day, farm.day, 1, 999_999),
+    pet: dailyRaw.pet === true,
+    play: dailyRaw.play === true,
+    feed: dailyRaw.feed === true,
+  };
+  return {
+    xp,
+    mood: finiteInt(raw.mood, 72, 0, 100),
+    satiety: finiteInt(raw.satiety, 72, 0, 100),
+    path: level >= 3 && isCompanionPathId(raw.path) ? raw.path : null,
+    daily,
+    lastInteractDay: finiteInt(raw.lastInteractDay, fallback.lastInteractDay, 0, 999_999),
+  };
+}
+
+function sanitizeHomesteadProgressSave(
+  raw: unknown,
+  companionXp: number,
+  legacy: boolean,
+  legacyScore: number,
+): HomesteadProgressSaveData {
+  const base = defaultHomesteadProgressData();
+  if (!isRecord(raw)) {
+    base.xp = legacy ? Math.min(560, Math.max(0, Math.floor(legacyScore))) : 0;
+    base.stats.homesteadLevel = homesteadLevelForXp(base.xp);
+    base.stats.companionLevel = companionLevelForXp(companionXp);
+    base.stats.chaptersCompleted = 0;
+    return base;
+  }
+  const xp = finiteInt(raw.xp, base.xp, 0, 999_999);
+  const currentLevel = homesteadLevelForXp(xp);
+  const rawChapterSet = new Set(
+    Array.isArray(raw.chaptersCompleted)
+      ? raw.chaptersCompleted.filter((id): id is string => typeof id === 'string')
+      : [],
+  );
+  const chaptersCompleted: string[] = [];
+  for (const chapter of HOMESTEAD_CHAPTERS) {
+    if (!rawChapterSet.has(chapter.id)) break;
+    chaptersCompleted.push(chapter.id);
+  }
+  const rawBadgeSet = new Set(
+    Array.isArray(raw.badges)
+      ? raw.badges.filter((id): id is string => typeof id === 'string')
+      : [],
+  );
+  const badges = HOMESTEAD_BADGES.filter((badge) => rawBadgeSet.has(badge.id)).map(
+    (badge) => badge.id,
+  );
+  const claimedSet = new Set(
+    Array.isArray(raw.claimedLevels)
+      ? raw.claimedLevels.filter(
+          (level): level is number =>
+            typeof level === 'number' &&
+            Number.isInteger(level) &&
+            level >= 2 &&
+            level <= currentLevel,
+        )
+      : [],
+  );
+  const claimedLevels = [...claimedSet].sort((a, b) => a - b);
+  const stats = sanitizeHomesteadStats(raw.stats);
+  stats.homesteadLevel = currentLevel;
+  stats.companionLevel = companionLevelForXp(companionXp);
+  stats.chaptersCompleted = chaptersCompleted.length;
+  return { xp, chaptersCompleted, badges, claimedLevels, stats };
+}
+
 /**
  * Structural guard for imported JSON. It rejects wrong versions, negative
  * currency and malformed arrays *before* any in-memory data is touched.
@@ -817,7 +1001,7 @@ export function validateImportedSaveShape(parsed: unknown): string | null {
     typeof version !== 'number' ||
     !Number.isInteger(version) ||
     version < 2 ||
-    version > SAVE_VERSION_V10
+    version > SAVE_VERSION_V11
   ) {
     return '无法识别的存档版本';
   }
@@ -870,6 +1054,36 @@ export function validateImportedSaveShape(parsed: unknown): string | null {
   if (parsed.finale !== undefined && !isRecord(parsed.finale)) {
     return '终章巡礼结构损坏';
   }
+  if (parsed.companion !== undefined) {
+    if (!isRecord(parsed.companion)) return '灵芽伙伴存档结构损坏';
+    if (parsed.companion.daily !== undefined && !isRecord(parsed.companion.daily)) {
+      return '灵芽伙伴每日照料结构损坏';
+    }
+    for (const key of ['xp', 'mood', 'satiety', 'lastInteractDay'] as const) {
+      const value = parsed.companion[key];
+      if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+        return '灵芽伙伴数值非法';
+      }
+    }
+  }
+  if (parsed.homesteadProgress !== undefined) {
+    if (!isRecord(parsed.homesteadProgress)) return '庄园成长存档结构损坏';
+    const progress = parsed.homesteadProgress;
+    if (
+      progress.xp !== undefined &&
+      (typeof progress.xp !== 'number' || !Number.isFinite(progress.xp) || progress.xp < 0)
+    ) {
+      return '庄园经验数值非法';
+    }
+    for (const key of ['chaptersCompleted', 'badges', 'claimedLevels'] as const) {
+      if (progress[key] !== undefined && !Array.isArray(progress[key])) {
+        return '庄园成长记录结构损坏';
+      }
+    }
+    if (progress.stats !== undefined && !isRecord(progress.stats)) {
+      return '庄园统计结构损坏';
+    }
+  }
   return null;
 }
 
@@ -879,7 +1093,7 @@ export function validateImportedSaveShape(parsed: unknown): string | null {
  * snapshot. v0.2 ~ v0.9 data is migrated losslessly into v1.0.
  */
 export class SaveManager {
-  readonly data: SaveDataV10;
+  readonly data: SaveDataV11;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
 
@@ -894,7 +1108,7 @@ export class SaveManager {
   }
 
   /** Pure-ish migration used by the JSON importer and unit tests. */
-  static migrateImportedSave(parsed: unknown): SaveDataV10 | null {
+  static migrateImportedSave(parsed: unknown): SaveDataV11 | null {
     if (!isRecord(parsed)) return null;
     const probe = Object.create(SaveManager.prototype) as SaveManager;
     const base = defaultSaveData();
@@ -906,7 +1120,7 @@ export class SaveManager {
     }
   }
 
-  private normalize(parsed: LegacySave, base: SaveDataV10): SaveDataV10 {
+  private normalize(parsed: LegacySave, base: SaveDataV11): SaveDataV11 {
     const fishing = sanitizeFishing(parsed.fishing);
     const farm = sanitizeFarm(parsed.farm);
     const isReturningPlayer =
@@ -914,11 +1128,21 @@ export class SaveManager {
       (fishing.totalCaught ?? 0) > 0 ||
       farm.plots.some((plot) => plot.cropId !== null) ||
       (isRecord(parsed.farm) && Array.isArray(parsed.farm.plots) && parsed.farm.plots.length > 0);
+    // v1.0 的 onboarding 自动完成阈值仍为 schema 10；不要改成 v11。
     const legacy = (parsed.version ?? 0) < SAVE_VERSION_V10;
+    const isLegacyV11 = (parsed.version ?? 0) < SAVE_VERSION_V11;
+    const legacyScore = isLegacyV11 ? computeLegacyHomesteadScore(farm, parsed) : 0;
+    const companion = sanitizeCompanionSave(parsed.companion, farm, isLegacyV11, legacyScore);
+    const homesteadProgress = sanitizeHomesteadProgressSave(
+      parsed.homesteadProgress,
+      companion.xp,
+      isLegacyV11,
+      legacyScore,
+    );
     const bottleQuests = sanitizeBottleQuests(parsed.bottleQuests, fishing);
     return {
       ...base,
-      version: SAVE_VERSION_V10,
+      version: SAVE_VERSION_V11,
       activatedBeacons: unique(
         Array.isArray(parsed.activatedBeacons) ? parsed.activatedBeacons.map(String) : [],
       ),
@@ -977,14 +1201,16 @@ export class SaveManager {
         legacy,
       ),
       finale: sanitizeFinale(parsed.finale, bottleQuests.stamps),
+      companion,
+      homesteadProgress,
     };
   }
 
   private applySettings(
     parsed: LegacySave,
-    target: SaveDataV10,
-    base: SaveDataV10,
-  ): SaveDataV10 {
+    target: SaveDataV11,
+    base: SaveDataV11,
+  ): SaveDataV11 {
     target.quality =
       parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
         ? parsed.quality
@@ -1006,10 +1232,10 @@ export class SaveManager {
     }
   }
 
-  private read(): SaveDataV10 {
+  private read(): SaveDataV11 {
     const base = defaultSaveData();
     const current = this.readJson(STORAGE_KEY);
-    if (isRecord(current) && current.version === SAVE_VERSION_V10) {
+    if (isRecord(current) && current.version === SAVE_VERSION_V11) {
       try {
         const normalized = this.applySettings(
           current as LegacySave,
@@ -1025,6 +1251,7 @@ export class SaveManager {
     }
 
     const legacyKeys: { key: string; version: number; label: string }[] = [
+      { key: LEGACY_V10_KEY, version: 10, label: 'v1.3' },
       { key: LEGACY_V09_KEY, version: 9, label: 'v0.9' },
       { key: LEGACY_V08_KEY, version: 8, label: 'v0.8' },
       { key: LEGACY_V07_KEY, version: 7, label: 'v0.7' },
@@ -1045,7 +1272,7 @@ export class SaveManager {
         );
         this.persist(migrated);
         console.info(
-          `[Windisle Drift] ${entry.label} save migrated to v1.0 (onboarding + finale added)`,
+          `[Windisle Drift] ${entry.label} save migrated to v1.4 (companion + homesteadProgress added)`,
         );
         return migrated;
       } catch (error) {
@@ -1055,7 +1282,7 @@ export class SaveManager {
     return base;
   }
 
-  private persist(data: SaveDataV10): void {
+  private persist(data: SaveDataV11): void {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -1129,7 +1356,11 @@ export class SaveManager {
       Object.keys(this.data.decor.ownedCounts).length > 0 ||
       Object.keys(this.data.cooking.dishes).length > 0 ||
       this.data.bottleQuests.stamps.length > 0 ||
-      this.data.homestead.lastVisitDay > 0
+      this.data.homestead.lastVisitDay > 0 ||
+      this.data.companion.xp > 0 ||
+      this.data.homesteadProgress.xp > 0 ||
+      this.data.homesteadProgress.chaptersCompleted.length > 0 ||
+      this.data.homesteadProgress.badges.length > 0
     );
   }
 
@@ -1352,6 +1583,7 @@ export class SaveManager {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_V10_KEY);
       localStorage.removeItem(LEGACY_V09_KEY);
       localStorage.removeItem(LEGACY_V08_KEY);
       localStorage.removeItem(LEGACY_V07_KEY);

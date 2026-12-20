@@ -34,6 +34,11 @@ export interface DeliveryResult {
   order?: DailyOrder;
 }
 
+export interface ArtisanBonusConfig {
+  chance: number;
+  extra: number;
+}
+
 /**
  * 晴风币、无限堆叠背包、小葵商店、出货箱、手工坊、NPC 每日订单与亲密度。
  * The system deliberately mutates the single SaveManager.farm snapshot and then
@@ -44,6 +49,7 @@ export class EconomySystem {
   private events: EventBus;
   private paint: PaintSystem;
   private forecastProvider: (() => boolean) | null = null;
+  private artisanBonusProvider: (() => ArtisanBonusConfig) | null = null;
 
   constructor(save: SaveManager, events: EventBus, paint: PaintSystem) {
     this.save = save;
@@ -54,6 +60,11 @@ export class EconomySystem {
   /** v0.9: a placed mini wind vane reveals tomorrow's weather. */
   setForecastProvider(provider: (() => boolean) | null): void {
     this.forecastProvider = provider;
+  }
+
+  /** v1.4：小匠星手工坊额外产出（返回 0/0 即关闭）。 */
+  setArtisanBonusProvider(provider: (() => ArtisanBonusConfig) | null): void {
+    this.artisanBonusProvider = provider;
   }
 
   get farm() {
@@ -401,21 +412,45 @@ export class EconomySystem {
     return { ok: true, message: `把${crop.name}放上手工坊，明早就能闻到香气` };
   }
 
-  settleArtisanQueue(): ArtisanSummaryLine[] {
+  settleArtisanQueue(day: number = this.farm.day): ArtisanSummaryLine[] {
     const lines: ArtisanSummaryLine[] = [];
     const byOutput = new Map<ArtisanId, ArtisanSummaryLine>();
-    for (const item of this.farm.artisanQueue) {
+    const safeDay = Number.isFinite(day) ? Math.max(1, Math.floor(day)) : this.farm.day;
+    for (let index = 0; index < this.farm.artisanQueue.length; index++) {
+      const item = this.farm.artisanQueue[index];
       const outputId = item.outputId as ArtisanId;
       if (!(outputId in ARTISAN)) continue;
-      this.farm.artisan[outputId] = (this.farm.artisan[outputId] ?? 0) + 1;
+      let quantity = 1;
+      let bonus = 0;
+      if (this.artisanBonusProvider) {
+        const config = this.artisanBonusProvider();
+        const chance = Number.isFinite(config.chance)
+          ? Math.min(1, Math.max(0, config.chance))
+          : 0;
+        if (chance > 0) {
+          const rng = createRng(safeDay * 8191 + index * 131 + 17);
+          if (rng() < chance) {
+            bonus = Math.max(
+              1,
+              Math.floor(Number.isFinite(config.extra) ? config.extra : 0),
+            );
+            quantity += bonus;
+          }
+        }
+      }
+      this.farm.artisan[outputId] = (this.farm.artisan[outputId] ?? 0) + quantity;
       const existing = byOutput.get(outputId);
-      if (existing) existing.quantity += 1;
+      if (existing) {
+        existing.quantity += quantity;
+        if (bonus > 0) existing.bonus = (existing.bonus ?? 0) + bonus;
+      }
       else {
         const line: ArtisanSummaryLine = {
           inputId: item.inputId as FarmItemId,
           outputId,
-          quantity: 1,
+          quantity,
         };
+        if (bonus > 0) line.bonus = bonus;
         byOutput.set(outputId, line);
         lines.push(line);
       }

@@ -1,0 +1,186 @@
+/* v1.4 · 庄园手札与农庄 / 漫游 HUD 的接线样式（独立于手札面板样式，避免修改旧 styles.css 的 GBK 文件）。 */
+
+.hud-homestead-btn {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  margin-top: 7px;
+  padding: 7px 12px 7px 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 240, 205, 0.34);
+  background: linear-gradient(135deg, rgba(59, 83, 62, 0.52), rgba(46, 62, 48, 0.42));
+  backdrop-filter: blur(10px);
+  color: rgba(255, 252, 242, 0.95);
+  cursor: pointer;
+  font-family: var(--sans, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  text-align: left;
+  box-shadow: 0 7px 22px rgba(20, 36, 27, 0.18);
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.hud-homestead-btn:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, rgba(73, 103, 73, 0.68), rgba(53, 73, 53, 0.55));
+  border-color: rgba(255, 225, 160, 0.62);
+}
+
+.hud-homestead-btn .hh-icon {
+  font-size: 19px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 5px rgba(20, 36, 27, 0.22));
+}
+
+.hud-homestead-btn .hh-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1.28;
+}
+
+.hud-homestead-btn .hh-title {
+  font-family: var(--serif, 'Songti SC', 'SimSun', serif);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #fff4d6;
+  white-space: nowrap;
+}
+
+.hud-homestead-btn .hh-sub {
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  color: rgba(255, 246, 226, 0.76);
+  white-space: nowrap;
+}
+
+.hud-homestead-btn kbd {
+  font-family: var(--sans, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  font-size: 8px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 247, 230, 0.14);
+  border: 1px solid rgba(255, 247, 230, 0.16);
+  color: rgba(255, 245, 222, 0.8);
+}
+
+.hud.title .hud-homestead-btn,
+.hud.farm .hud-homestead-btn,
+.hud.photo .hud-homestead-btn,
+.hud.hidden .hud-homestead-btn {
+  display: none;
+}
+
+/* 农艺 HUD：状态条里的灵芽 / 庄园入口 + 工具栏的「庄园手札」按钮 */
+.farm-status .farm-companion-chip {
+  pointer-events: auto;
+  appearance: none;
+  border: 1px solid rgba(255, 228, 170, 0.36);
+  background: rgba(118, 150, 93, 0.34);
+  color: #fff6db;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: var(--sans, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.farm-status .farm-companion-chip:hover {
+  background: rgba(139, 175, 105, 0.5);
+  border-color: rgba(255, 225, 160, 0.72);
+  transform: translateY(-1px);
+}
+
+.farm-aux.farm-aux-homestead {
+  color: #fff0c8;
+  background: rgba(255, 235, 190, 0.08);
+  border-color: rgba(255, 226, 168, 0.22);
+}
+
+.farm-aux.farm-aux-homestead:hover {
+  background: rgba(255, 235, 190, 0.18);
+}
+
+/* 每日清晨账本：庄园记事 */
+.daily-homestead-notes {
+  margin-top: 14px;
+  padding: 11px 14px 10px;
+  border-radius: 10px;
+  background: rgba(126, 155, 92, 0.12);
+  border: 1px solid rgba(112, 138, 82, 0.25);
+}
+
+.daily-homestead-notes h4 {
+  margin: 0 0 5px;
+  font-family: var(--serif, 'Songti SC', 'SimSun', serif);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #5f7444;
+}
+
+.daily-homestead-notes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.daily-homestead-notes li {
+  position: relative;
+  padding-left: 15px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #66573f;
+}
+
+.daily-homestead-notes li::before {
+  content: '✦';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #92a468;
+  font-size: 9px;
+}
+
+@media (max-width: 900px) {
+  .hud-homestead-btn {
+    padding: 6px 10px 6px 8px;
+  }
+  .farm-status .farm-companion-chip {
+    font-size: 9px;
+    padding: 2px 8px;
+  }
+}
+
+@media (max-width: 680px) {
+  .hud-homestead-btn .hh-sub {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .hud-homestead-btn .hh-title {
+    font-size: 11px;
+  }
+  .farm-status .farm-companion-chip {
+    order: 8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-homestead-btn,
+  .farm-status .farm-companion-chip {
+    transition: none;
+  }
+  .hud-homestead-btn:hover,
+  .farm-status .farm-companion-chip:hover {
+    transform: none;
+  }
+}

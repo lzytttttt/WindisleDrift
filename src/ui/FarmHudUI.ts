@@ -18,6 +18,7 @@ export interface FarmHudActions {
   onSleep: () => void;
   onExit: () => void;
   onOpenJournal: () => void;
+  onOpenHomestead: () => void;
 }
 
 export interface FarmHudViewState {
@@ -41,6 +42,10 @@ export interface FarmHudViewState {
   subMode: 'farm' | 'decor';
   selectedDecor: DecorId | null;
   decorItems: { decorId: DecorId; name: string; count: number; placed: number }[];
+  estateLevel: number;
+  estateTitle: string;
+  companionLevel: number;
+  companionMoodLabel: string;
 }
 
 const TOOL_LABELS: Record<FarmTool, { icon: string; name: string; key: string }> = {
@@ -87,6 +92,7 @@ export class FarmHudUI {
           <button type="button" class="farm-aux" data-action="shipping"><span>📦</span><b>出货 / 加工</b></button>
           <button type="button" class="farm-aux" data-action="sleep"><span>🌙</span><b>睡到清晨</b></button>
           <button type="button" class="farm-aux" data-action="journal"><span>📖</span><b>农庄账本</b></button>
+          <button type="button" class="farm-aux farm-aux-homestead" data-action="homestead"><span>📔</span><b>庄园手札</b><kbd>J</kbd></button>
           <button type="button" class="farm-aux farm-leave" data-action="exit"><span>↩</span><b>离开</b><kbd>Esc</kbd></button>
         </div>
       </div>
@@ -162,6 +168,9 @@ export class FarmHudUI {
       case 'journal':
         this.actions.onOpenJournal();
         break;
+      case 'homestead':
+        this.actions.onOpenHomestead();
+        break;
       case 'exit':
         this.actions.onExit();
         break;
@@ -226,6 +235,7 @@ export class FarmHudUI {
       ${view.marketDay ? '<span class="farm-market-chip">🎪 晴风市集日 · 订单 2× · 85 折</span>' : ''}
       <span class="farm-order-chip">农产订单 <b>${view.orderCount}</b></span>
       <span class="farm-mature-chip ${view.mature > 0 ? 'ready' : ''}">成熟 <b>${view.mature}</b></span>
+      <button type="button" class="farm-companion-chip" data-action="homestead" title="打开庄园手札 · 看看小穗和风土">🌱 小穗 Lv.${view.companionLevel} · ${view.companionMoodLabel} · 庄园 Lv.${view.estateLevel}</button>
       <span class="farm-upgrade-chip">洒水器 ${view.sprinklerCount}/2 · ${view.scarecrow ? '稻草人 ✓' : '稻草人 —'} · ${view.expanded24 ? '24 田' : '16 田'}</span>
     `;
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('button[data-mode]')) {

@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <title id="bd-title">小穗 · 含苞阶段立绘</title>
+  <desc id="bd-desc">头顶抱着一枚半开暖金花苞的灵芽小穗，花苞里藏着一小片会唱歌的风，身后浮着一圈淡金光环。</desc>
+  <defs>
+    <radialGradient id="bd-bg" cx="46%" cy="36%" r="72%">
+      <stop offset="0" stop-color="#fffdf5"/>
+      <stop offset=".58" stop-color="#f5f1e1"/>
+      <stop offset="1" stop-color="#e6e8d3"/>
+    </radialGradient>
+    <radialGradient id="bd-body" cx="42%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".5" stop-color="#f0f2d5"/>
+      <stop offset=".82" stop-color="#d1e7c0"/>
+      <stop offset="1" stop-color="#a8d3ad"/>
+    </radialGradient>
+    <linearGradient id="bd-leaf" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#6fae82"/>
+      <stop offset=".55" stop-color="#97cf97"/>
+      <stop offset="1" stop-color="#c8e6a9"/>
+    </linearGradient>
+    <linearGradient id="bd-stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d5d9c1"/>
+      <stop offset="1" stop-color="#aebba2"/>
+    </linearGradient>
+    <radialGradient id="bd-bell" cx="38%" cy="32%" r="72%">
+      <stop offset="0" stop-color="#fff3c9"/>
+      <stop offset=".6" stop-color="#ecc878"/>
+      <stop offset="1" stop-color="#c7984b"/>
+    </radialGradient>
+    <radialGradient id="bd-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fbe7b0" stop-opacity=".42"/>
+      <stop offset=".72" stop-color="#f4d890" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#f4d890" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bd-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff5c8" stop-opacity=".95"/>
+      <stop offset=".55" stop-color="#f8dc92" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#f8dc92" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bd-bud" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#cfe4ba"/>
+      <stop offset=".45" stop-color="#f9edc6"/>
+      <stop offset="1" stop-color="#f2d48f"/>
+    </linearGradient>
+    <radialGradient id="bd-orb" cx="38%" cy="32%" r="76%">
+      <stop offset="0" stop-color="#fffbe8"/>
+      <stop offset=".5" stop-color="#f9dc88"/>
+      <stop offset="1" stop-color="#e4b356"/>
+    </radialGradient>
+    <path id="bd-star" d="M0 -7 C1 -2 2 -1 7 0 C2 1 1 2 0 7 C-1 2 -2 1 -7 0 C-2 -1 -1 -2 0 -7 Z"/>
+  </defs>
+
+  <!-- 圆形纸底 -->
+  <circle cx="160" cy="160" r="148" fill="url(#bd-bg)"/>
+  <circle cx="160" cy="160" r="146" fill="none" stroke="#e1d2b5" stroke-width="2" opacity=".78"/>
+  <circle cx="160" cy="160" r="137" fill="none" stroke="#d6c4a2" stroke-width="1.2" stroke-dasharray="1 9" stroke-linecap="round" opacity=".65"/>
+  <ellipse cx="160" cy="176" rx="116" ry="108" fill="#e8edd2" opacity=".5"/>
+  <circle cx="240" cy="84" r="46" fill="#fbe7bd" opacity=".55"/>
+  <circle cx="78" cy="224" r="38" fill="#d5e9e3" opacity=".36"/>
+
+  <!-- 背景闪光 -->
+  <use href="#bd-star" transform="translate(244 118) scale(.85)" fill="#e6bd66" opacity=".85"/>
+  <use href="#bd-star" transform="translate(78 170) scale(.62)" fill="#e6bd66" opacity=".8"/>
+  <use href="#bd-star" transform="translate(244 226) scale(.52)" fill="#8fbfa6" opacity=".8"/>
+  <use href="#bd-star" transform="translate(94 100) scale(.5)" fill="#f2d899" opacity=".9"/>
+  <circle cx="68" cy="122" r="3" fill="#e8c16a" opacity=".6"/>
+  <circle cx="254" cy="178" r="2.6" fill="#9fd0d7" opacity=".7"/>
+  <circle cx="64" cy="204" r="2" fill="#fffaf0" opacity=".85"/>
+  <circle cx="224" cy="70" r="2.4" fill="#e8c16a" opacity=".55"/>
+
+  <!-- 淡金光环 -->
+  <circle cx="160" cy="160" r="94" fill="url(#bd-halo)"/>
+  <circle cx="160" cy="160" r="92" fill="none" stroke="#dfb96c" stroke-width="2.4" stroke-dasharray="2 8.5" stroke-linecap="round" opacity=".88"/>
+
+  <!-- 苔石花圃 -->
+  <ellipse cx="160" cy="278" rx="80" ry="14" fill="#7f9276" opacity=".16"/>
+  <ellipse cx="160" cy="267" rx="63" ry="17" fill="url(#bd-stone)"/>
+  <ellipse cx="160" cy="260" rx="47" ry="9" fill="#eef0dd" opacity=".6"/>
+  <ellipse cx="122" cy="266" rx="21" ry="8.5" fill="#a6cb8b" opacity=".86"/>
+  <ellipse cx="196" cy="269" rx="16" ry="6.4" fill="#bad8a1" opacity=".86"/>
+  <circle cx="117" cy="262" r="2.8" fill="#fff9ec"/>
+  <circle cx="117" cy="262" r="1.1" fill="#e8c16a"/>
+  <!-- 小蘑菇 -->
+  <path d="M213 252 C 211 258 212 262 214 264 L219 264 C 221 262 222 258 220 252 Z" fill="#fff8ea" stroke="#d7c5a7" stroke-width="1.2"/>
+  <path d="M204 253 C 207 243 224 243 228 253 C 221 257 211 257 204 253 Z" fill="#eba8a0" stroke="#cf8a80" stroke-width="1.4"/>
+  <circle cx="213" cy="249.5" r="1.8" fill="#fff5e6" opacity=".92"/>
+  <circle cx="221" cy="251" r="1.3" fill="#fff5e6" opacity=".92"/>
+  <path d="M98 256 C 96 260 97 263 99 265 L103 265 C 105 263 105 260 103 256 Z" fill="#fff8ea" stroke="#d7c5a7" stroke-width="1"/>
+  <path d="M93 256 C 95 250 104 250 107 256 C 103 258 97 258 93 256 Z" fill="#f2c4a8" stroke="#d6a388" stroke-width="1.2"/>
+
+  <!-- 小穗 · 含苞 -->
+  <ellipse cx="160" cy="258" rx="40" ry="7" fill="#71896a" opacity=".18"/>
+
+  <!-- 底部叶裙 -->
+  <path d="M157 244 C 140 236 118 238 102 250 C 120 258 146 256 158 246 Z" fill="url(#bd-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M163 244 C 180 236 202 238 218 250 C 200 258 174 256 162 246 Z" fill="url(#bd-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M152 245 C 137 242 122 243 110 249" fill="none" stroke="#4d8465" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+  <path d="M168 245 C 183 242 198 243 210 249" fill="none" stroke="#4d8465" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+
+  <!-- 茎 -->
+  <path d="M160 212 L160 248" stroke="#7cb085" stroke-width="11" stroke-linecap="round"/>
+  <path d="M157 215 L157 245" stroke="#c3e1b0" stroke-width="3.2" stroke-linecap="round" opacity=".65"/>
+
+  <!-- 风铃形侧叶（手臂） -->
+  <path d="M125 186 C 104 178 86 186 73 203 C 69 211 71 219 78 224 C 97 220 115 209 129 199 Z" fill="url(#bd-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M123 195 C 106 190 90 196 79 212" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".52"/>
+  <circle cx="76" cy="223" r="5.4" fill="url(#bd-bell)" stroke="#b8893f" stroke-width="1.4"/>
+  <circle cx="74.6" cy="221.4" r="1.5" fill="#fff8e4" opacity=".9"/>
+  <circle cx="75.5" cy="230.5" r="2.3" fill="#d5a64c" stroke="#b8893f" stroke-width="1"/>
+  <path d="M195 186 C 216 178 234 186 247 203 C 251 211 249 219 242 224 C 223 220 205 209 191 199 Z" fill="url(#bd-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M197 195 C 214 190 230 196 241 212" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".52"/>
+  <circle cx="244" cy="223" r="5.4" fill="url(#bd-bell)" stroke="#b8893f" stroke-width="1.4"/>
+  <circle cx="242.6" cy="221.4" r="1.5" fill="#fff8e4" opacity=".9"/>
+  <circle cx="244.5" cy="230.5" r="2.3" fill="#d5a64c" stroke="#b8893f" stroke-width="1"/>
+
+  <!-- 头与身体 -->
+  <ellipse cx="160" cy="183" rx="45" ry="42" fill="url(#bd-body)" stroke="#7ca884" stroke-width="2.6"/>
+  <ellipse cx="160" cy="194" rx="28" ry="24" fill="#fffdf3" opacity=".5"/>
+
+  <!-- 脸 -->
+  <ellipse cx="142.5" cy="182" rx="5.9" ry="7.5" fill="#46352a"/>
+  <circle cx="144.7" cy="178.8" r="2.3" fill="#fffdf6"/>
+  <circle cx="140.2" cy="185.2" r="1.2" fill="#fffdf6" opacity=".6"/>
+  <ellipse cx="177.5" cy="182" rx="5.9" ry="7.5" fill="#46352a"/>
+  <circle cx="179.7" cy="178.8" r="2.3" fill="#fffdf6"/>
+  <circle cx="175.2" cy="185.2" r="1.2" fill="#fffdf6" opacity=".6"/>
+  <ellipse cx="124.5" cy="198" rx="9" ry="5.3" fill="#f2a596" opacity=".6"/>
+  <ellipse cx="195.5" cy="198" rx="9" ry="5.3" fill="#f2a596" opacity=".6"/>
+  <path d="M153 198.5 Q160 207 167 198.5" fill="none" stroke="#7a5a44" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- 半开花苞 -->
+  <circle cx="160" cy="118" r="46" fill="url(#bd-glow)"/>
+  <path d="M160 138 C 140 136 123 122 119 101 C 140 100 157 110 163 127 Z" fill="url(#bd-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M160 138 C 180 136 197 122 201 101 C 180 100 163 110 157 127 Z" fill="url(#bd-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M160 73 C 185 81 199 105 191 130 C 183 142 172 142 160 134 C 148 142 137 142 129 130 C 121 105 135 81 160 73 Z" fill="url(#bd-bud)" stroke="#c39c5a" stroke-width="2.1" stroke-linejoin="round"/>
+  <path d="M160 128 C 145 124 136 109 140 91 C 152 97 160 111 160 128 Z" fill="#fff7df" stroke="#d9ba78" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M160 128 C 175 124 184 109 180 91 C 168 97 160 111 160 128 Z" fill="#fff7df" stroke="#d9ba78" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="160" cy="112" r="15.5" fill="url(#bd-orb)" stroke="#d2a54f" stroke-width="1.6"/>
+  <ellipse cx="154.4" cy="106.4" rx="5" ry="3.4" fill="#fff" opacity=".72"/>
+  <path d="M160 71 C 154 81 153 91 158 99 C 162 91 164 81 160 71 Z" fill="#f8dc96" stroke="#cfa657" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- 花苞旁的风声 -->
+  <path d="M208 102 q11 9 0 22" fill="none" stroke="#d2ad65" stroke-width="2" stroke-linecap="round" opacity=".75"/>
+  <path d="M215 95 q18 16 0 36" fill="none" stroke="#d2ad65" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+
+  <!-- 前景浮光 -->
+  <use href="#bd-star" transform="translate(103 111) scale(.42)" fill="#fff8e6" opacity=".9"/>
+  <use href="#bd-star" transform="translate(230 154) scale(.48)" fill="#e8c16a" opacity=".8"/>
+  <circle cx="70" cy="244" r="2.4" fill="#e8c16a" opacity=".7"/>
+  <circle cx="245" cy="126" r="2.8" fill="#fffaf0" opacity=".9"/>
+  <circle cx="226" cy="238" r="3" fill="#b7dcc4" opacity=".8"/>
+  <circle cx="120" cy="62" r="2.6" fill="#f2d899" opacity=".85"/>
+</svg>

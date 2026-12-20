@@ -3,9 +3,12 @@ import { EventBus as EventBusClass } from '../src/core/EventBus';
 import { EconomySystem } from '../src/gameplay/EconomySystem';
 import { FarmSystem } from '../src/gameplay/FarmSystem';
 import { DecorSystem } from '../src/gameplay/DecorSystem';
+import { CompanionSystem } from '../src/gameplay/CompanionSystem';
+import { HomesteadProgressSystem } from '../src/gameplay/HomesteadProgressSystem';
 import type { PaintSystem } from '../src/gameplay/PaintSystem';
 import { SaveManager } from '../src/utils/SaveManager';
 
+export const SAVE_V11_KEY = 'windisle_drift_save_v11';
 export const SAVE_V10_KEY = 'windisle_drift_save_v10';
 export const SAVE_V09_KEY = 'windisle_drift_save_v09';
 export const SAVE_V08_KEY = 'windisle_drift_save_v08';
@@ -70,4 +73,31 @@ export function createRig(): TestRig {
   const farm = new FarmSystem(save, events, economy);
   const decor = new DecorSystem(save, events);
   return { save, events, economy, farm, decor };
+}
+
+export interface V14TestRig extends TestRig {
+  companion: CompanionSystem;
+  homesteadProgress: HomesteadProgressSystem;
+}
+
+/**
+ * 与生产 Wiring 一致的最小 v1.4 测试装置：创建小穗与庄园成长系统，
+ * 并把修正回调和手工坊回调接到农场 / 经济上。
+ */
+export function createV14Rig(): V14TestRig {
+  const base = createRig();
+  const companion = new CompanionSystem(base.save, base.events, base.economy);
+  const homesteadProgress = new HomesteadProgressSystem(base.save, base.events, base.economy);
+  base.farm.setModifiers({
+    harvestXpBonus: () => companion.harvestXpBonus() + homesteadProgress.harvestXpBonus,
+    restRecoveryBonus: () => homesteadProgress.restRecoveryBonus,
+    companionExtraCropChance: () => companion.harvestBonusChance(),
+    companionExtraCropCount: () => companion.harvestBonusExtra(),
+    companionSeedRefund: () => companion.harvestBonusRefundsSeed(),
+  });
+  base.economy.setArtisanBonusProvider(() => ({
+    chance: companion.artisanBonusChance(),
+    extra: companion.artisanBonusExtra(),
+  }));
+  return { ...base, companion, homesteadProgress };
 }

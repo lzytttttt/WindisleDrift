@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <title id="bl-title">小穗 · 花冠阶段立绘</title>
+  <desc id="bl-desc">花冠完全绽放的灵芽小穗，头顶八瓣奶油金风铃花，金色花心微微发光，身边飘浮着光点与细碎铃声。</desc>
+  <defs>
+    <radialGradient id="bl-bg" cx="46%" cy="36%" r="72%">
+      <stop offset="0" stop-color="#fffdf5"/>
+      <stop offset=".58" stop-color="#f8f2e0"/>
+      <stop offset="1" stop-color="#eae7d0"/>
+    </radialGradient>
+    <radialGradient id="bl-body" cx="42%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".5" stop-color="#f1f2d6"/>
+      <stop offset=".82" stop-color="#d3e8c1"/>
+      <stop offset="1" stop-color="#abd5ae"/>
+    </radialGradient>
+    <linearGradient id="bl-leaf" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#6fae82"/>
+      <stop offset=".55" stop-color="#97cf97"/>
+      <stop offset="1" stop-color="#c8e6a9"/>
+    </linearGradient>
+    <linearGradient id="bl-stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d5d9c1"/>
+      <stop offset="1" stop-color="#aebba2"/>
+    </linearGradient>
+    <radialGradient id="bl-bell" cx="38%" cy="32%" r="72%">
+      <stop offset="0" stop-color="#fff3c9"/>
+      <stop offset=".6" stop-color="#ecc878"/>
+      <stop offset="1" stop-color="#c7984b"/>
+    </radialGradient>
+    <radialGradient id="bl-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fbe5a8" stop-opacity=".5"/>
+      <stop offset=".72" stop-color="#f4d88f" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#f4d88f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bl-halo-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff1ba" stop-opacity=".9"/>
+      <stop offset=".6" stop-color="#f8dc92" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#f8dc92" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bl-back" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#f7e2ae"/>
+      <stop offset=".55" stop-color="#f1ce85"/>
+      <stop offset="1" stop-color="#e9bd6c"/>
+    </linearGradient>
+    <linearGradient id="bl-front" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#fff3d0"/>
+      <stop offset=".6" stop-color="#fff9e6"/>
+      <stop offset="1" stop-color="#fbe5b0"/>
+    </linearGradient>
+    <radialGradient id="bl-core" cx="38%" cy="32%" r="76%">
+      <stop offset="0" stop-color="#fffbe8"/>
+      <stop offset=".48" stop-color="#fada7e"/>
+      <stop offset="1" stop-color="#e2ac4c"/>
+    </radialGradient>
+    <path id="bl-star" d="M0 -7 C1 -2 2 -1 7 0 C2 1 1 2 0 7 C-1 2 -2 1 -7 0 C-2 -1 -1 -2 0 -7 Z"/>
+    <path id="bl-petal-back" d="M160 106 C 143 91 138 64 160 42 C 182 64 177 91 160 106 Z"/>
+    <path id="bl-petal-front" d="M160 106 C 147 95 144 74 160 56 C 176 74 173 95 160 106 Z"/>
+    <path id="bl-petal-pink" d="M0 -6 C 4 -3 5 2 0 6 C -5 2 -4 -3 0 -6 Z"/>
+  </defs>
+
+  <!-- 圆形纸底 -->
+  <circle cx="160" cy="160" r="148" fill="url(#bl-bg)"/>
+  <circle cx="160" cy="160" r="146" fill="none" stroke="#e1d2b5" stroke-width="2" opacity=".78"/>
+  <circle cx="160" cy="160" r="137" fill="none" stroke="#d6c4a2" stroke-width="1.2" stroke-dasharray="1 9" stroke-linecap="round" opacity=".65"/>
+  <ellipse cx="160" cy="174" rx="118" ry="110" fill="#f4ecd0" opacity=".5"/>
+  <circle cx="238" cy="88" r="48" fill="#fbe7bd" opacity=".58"/>
+  <circle cx="76" cy="222" r="38" fill="#f7d9d2" opacity=".3"/>
+  <circle cx="88" cy="98" r="30" fill="#d9eae5" opacity=".36"/>
+  <path d="M52 150 C 42 170 44 190 58 204" fill="none" stroke="#d9bd85" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+  <path d="M268 142 C 278 162 276 184 262 198" fill="none" stroke="#d9bd85" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+
+  <!-- 背景闪光 -->
+  <use href="#bl-star" transform="translate(246 122) scale(.82)" fill="#e6bd66" opacity=".88"/>
+  <use href="#bl-star" transform="translate(76 168) scale(.6)" fill="#e6bd66" opacity=".8"/>
+  <use href="#bl-star" transform="translate(248 224) scale(.52)" fill="#e6bd66" opacity=".8"/>
+  <use href="#bl-star" transform="translate(100 74) scale(.46)" fill="#fff8e6" opacity=".95"/>
+  <use href="#bl-star" transform="translate(212 58) scale(.5)" fill="#f2d899" opacity=".9"/>
+  <circle cx="64" cy="120" r="3" fill="#e8c16a" opacity=".62"/>
+  <circle cx="258" cy="174" r="2.6" fill="#9fd0d7" opacity=".72"/>
+  <circle cx="62" cy="206" r="2" fill="#fffaf0" opacity=".9"/>
+  <use href="#bl-petal-pink" transform="translate(66 88) rotate(-24) scale(1.1)" fill="#f4b9c0" opacity=".7"/>
+  <use href="#bl-petal-pink" transform="translate(262 196) rotate(32)" fill="#f4b9c0" opacity=".65"/>
+  <use href="#bl-petal-pink" transform="translate(94 242) rotate(64) scale(.9)" fill="#f7c7cb" opacity=".65"/>
+
+  <!-- 淡金光环 -->
+  <circle cx="160" cy="158" r="100" fill="url(#bl-halo)"/>
+  <circle cx="160" cy="158" r="97" fill="none" stroke="#e0b96b" stroke-width="2.6" stroke-dasharray="2 9" stroke-linecap="round" opacity=".9"/>
+  <circle cx="160" cy="158" r="86" fill="none" stroke="#eccb83" stroke-width="1.3" stroke-dasharray="1 12" stroke-linecap="round" opacity=".7"/>
+
+  <!-- 苔石花圃 -->
+  <ellipse cx="160" cy="278" rx="80" ry="14" fill="#7f9276" opacity=".16"/>
+  <ellipse cx="160" cy="267" rx="63" ry="17" fill="url(#bl-stone)"/>
+  <ellipse cx="160" cy="260" rx="47" ry="9" fill="#eef0dd" opacity=".6"/>
+  <ellipse cx="122" cy="266" rx="21" ry="8.5" fill="#a6cb8b" opacity=".86"/>
+  <ellipse cx="196" cy="269" rx="16" ry="6.4" fill="#bad8a1" opacity=".86"/>
+  <circle cx="117" cy="262" r="2.8" fill="#fff9ec"/>
+  <circle cx="117" cy="262" r="1.1" fill="#e8c16a"/>
+  <!-- 小蘑菇 -->
+  <path d="M213 252 C 211 258 212 262 214 264 L219 264 C 221 262 222 258 220 252 Z" fill="#fff8ea" stroke="#d7c5a7" stroke-width="1.2"/>
+  <path d="M204 253 C 207 243 224 243 228 253 C 221 257 211 257 204 253 Z" fill="#eba8a0" stroke="#cf8a80" stroke-width="1.4"/>
+  <circle cx="213" cy="249.5" r="1.8" fill="#fff5e6" opacity=".92"/>
+  <circle cx="221" cy="251" r="1.3" fill="#fff5e6" opacity=".92"/>
+  <path d="M98 256 C 96 260 97 263 99 265 L103 265 C 105 263 105 260 103 256 Z" fill="#fff8ea" stroke="#d7c5a7" stroke-width="1"/>
+  <path d="M93 256 C 95 250 104 250 107 256 C 103 258 97 258 93 256 Z" fill="#f2c4a8" stroke="#d6a388" stroke-width="1.2"/>
+
+  <!-- 小穗 · 花冠 -->
+  <ellipse cx="160" cy="258" rx="40" ry="7" fill="#71896a" opacity=".18"/>
+
+  <!-- 底部叶裙 -->
+  <path d="M157 244 C 140 236 118 238 102 250 C 120 258 146 256 158 246 Z" fill="url(#bl-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M163 244 C 180 236 202 238 218 250 C 200 258 174 256 162 246 Z" fill="url(#bl-leaf)" stroke="#5c9270" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M152 245 C 137 242 122 243 110 249" fill="none" stroke="#4d8465" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+  <path d="M168 245 C 183 242 198 243 210 249" fill="none" stroke="#4d8465" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+
+  <!-- 茎 -->
+  <path d="M160 216 L160 248" stroke="#7cb085" stroke-width="11" stroke-linecap="round"/>
+  <path d="M157 219 L157 245" stroke="#c3e1b0" stroke-width="3.2" stroke-linecap="round" opacity=".65"/>
+
+  <!-- 风铃形侧叶（手臂） -->
+  <path d="M125 192 C 104 184 86 192 73 209 C 69 217 71 225 78 230 C 97 226 115 215 129 205 Z" fill="url(#bl-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M123 201 C 106 196 90 202 79 218" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".52"/>
+  <circle cx="76" cy="229" r="5.4" fill="url(#bl-bell)" stroke="#b8893f" stroke-width="1.4"/>
+  <circle cx="74.6" cy="227.4" r="1.5" fill="#fff8e4" opacity=".9"/>
+  <circle cx="75.5" cy="236.5" r="2.3" fill="#d5a64c" stroke="#b8893f" stroke-width="1"/>
+  <path d="M195 192 C 216 184 234 192 247 209 C 251 217 249 225 242 230 C 223 226 205 215 191 205 Z" fill="url(#bl-leaf)" stroke="#5c9270" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M197 201 C 214 196 230 202 241 218" fill="none" stroke="#4d8465" stroke-width="1.6" stroke-linecap="round" opacity=".52"/>
+  <circle cx="244" cy="229" r="5.4" fill="url(#bl-bell)" stroke="#b8893f" stroke-width="1.4"/>
+  <circle cx="242.6" cy="227.4" r="1.5" fill="#fff8e4" opacity=".9"/>
+  <circle cx="244.5" cy="236.5" r="2.3" fill="#d5a64c" stroke="#b8893f" stroke-width="1"/>
+
+  <!-- 完全绽放的花冠（在头后层叠） -->
+  <circle cx="160" cy="106" r="82" fill="url(#bl-halo-glow)"/>
+  <g fill="url(#bl-back)" stroke="#cfa556" stroke-width="2" stroke-linejoin="round">
+    <use href="#bl-petal-back"/>
+    <use href="#bl-petal-back" transform="rotate(45 160 106)"/>
+    <use href="#bl-petal-back" transform="rotate(90 160 106)"/>
+    <use href="#bl-petal-back" transform="rotate(135 160 106)"/>
+    <use href="#bl-petal-back" transform="rotate(180 160 106)"/>
+    <use href="#bl-petal-back" transform="rotate(225 160 106)"/>
+    <use href="#bl-petal-back" transform="rotate(270 160 106)"/>
+    <use href="#bl-petal-back" transform="rotate(315 160 106)"/>
+  </g>
+  <g fill="url(#bl-front)" stroke="#d6b16b" stroke-width="1.5" stroke-linejoin="round">
+    <use href="#bl-petal-front" transform="rotate(22.5 160 106)"/>
+    <use href="#bl-petal-front" transform="rotate(67.5 160 106)"/>
+    <use href="#bl-petal-front" transform="rotate(112.5 160 106)"/>
+    <use href="#bl-petal-front" transform="rotate(157.5 160 106)"/>
+    <use href="#bl-petal-front" transform="rotate(202.5 160 106)"/>
+    <use href="#bl-petal-front" transform="rotate(247.5 160 106)"/>
+    <use href="#bl-petal-front" transform="rotate(292.5 160 106)"/>
+    <use href="#bl-petal-front" transform="rotate(337.5 160 106)"/>
+  </g>
+  <!-- 花萼 -->
+  <path d="M155 137 C 141 131 128 137 121 148 C 135 152 148 147 157 141 Z" fill="url(#bl-leaf)" stroke="#5c9270" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M165 137 C 179 131 192 137 199 148 C 185 152 172 147 163 141 Z" fill="url(#bl-leaf)" stroke="#5c9270" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- 金色花心 -->
+  <circle cx="160" cy="106" r="21.5" fill="url(#bl-core)" stroke="#d2a34a" stroke-width="2"/>
+  <circle cx="160" cy="106" r="12.5" fill="none" stroke="#e6b258" stroke-width="1.3" stroke-dasharray="1.5 4" stroke-linecap="round" opacity=".85"/>
+  <ellipse cx="153.4" cy="99.2" rx="6" ry="4.4" fill="#fff" opacity=".68"/>
+  <circle cx="160" cy="106" r="3.4" fill="#fff7d6"/>
+  <circle cx="170.5" cy="112" r="2.2" fill="#fff8e4" opacity=".85"/>
+  <circle cx="151" cy="116" r="1.8" fill="#fff8e4" opacity=".75"/>
+
+  <!-- 头与身体 -->
+  <ellipse cx="160" cy="189" rx="44" ry="41" fill="url(#bl-body)" stroke="#7ca884" stroke-width="2.6"/>
+  <ellipse cx="160" cy="199" rx="27" ry="23" fill="#fffdf3" opacity=".5"/>
+
+  <!-- 脸 -->
+  <ellipse cx="142.5" cy="189" rx="5.8" ry="7.4" fill="#46352a"/>
+  <circle cx="144.7" cy="185.8" r="2.4" fill="#fffdf6"/>
+  <circle cx="140" cy="192.3" r="1.3" fill="#fffdf6" opacity=".65"/>
+  <ellipse cx="177.5" cy="189" rx="5.8" ry="7.4" fill="#46352a"/>
+  <circle cx="179.7" cy="185.8" r="2.4" fill="#fffdf6"/>
+  <circle cx="175" cy="192.3" r="1.3" fill="#fffdf6" opacity=".65"/>
+  <ellipse cx="124.5" cy="204.5" rx="9.5" ry="5.5" fill="#f2a596" opacity=".65"/>
+  <ellipse cx="195.5" cy="204.5" rx="9.5" ry="5.5" fill="#f2a596" opacity=".65"/>
+  <path d="M151 203.5 Q160 216 169 203.5 Z" fill="#7d5542" stroke="#7d5542" stroke-width="1.2" stroke-linejoin="round"/>
+  <ellipse cx="160" cy="210" rx="4.4" ry="1.8" fill="#f4b1a4" opacity=".9"/>
+
+  <!-- 前景浮光（7 枚光点） -->
+  <use href="#bl-star" transform="translate(105 114) scale(.4)" fill="#fff8e6" opacity=".95"/>
+  <use href="#bl-star" transform="translate(230 150) scale(.46)" fill="#e8c16a" opacity=".85"/>
+  <circle cx="70" cy="242" r="2.6" fill="#e8c16a" opacity=".75"/>
+  <circle cx="246" cy="126" r="2.8" fill="#fffaf0" opacity=".95"/>
+  <circle cx="226" cy="242" r="3" fill="#b7dcc4" opacity=".82"/>
+  <circle cx="122" cy="58" r="2.8" fill="#f2d899" opacity=".9"/>
+  <circle cx="198" cy="47" r="2.4" fill="#fff5d8" opacity=".9"/>
+  <use href="#bl-petal-pink" transform="translate(86 132) rotate(-40) scale(.8)" fill="#f6bcc3" opacity=".72"/>
+  <circle cx="253" cy="86" r="2" fill="#e8c16a" opacity=".65"/>
+</svg>

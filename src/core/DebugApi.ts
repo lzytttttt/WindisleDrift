@@ -4,7 +4,10 @@ import { SKY_ISLAND } from '../config/v03Config';
 import { WEATHER_DEFS } from '../config/v03Config';
 import { VEHICLE } from '../config/vehicleConfig';
 import { FARM_LAYOUT } from '../config/v07FarmConfig';
+import type { FarmItemId } from '../config/v07FarmConfig';
 import { FISHING_SPOTS, type DecorId, type FishingZone } from '../config/v08Config';
+import type { CompanionPathId } from '../config/v14Config';
+import type { HomesteadTab } from '../ui/HomesteadJournalUI';
 import type { NPCId } from '../npc/NPCTypes';
 import type { TimeOfDay, WeatherType } from '../core/types';
 import type { Engine } from '../core/Engine';
@@ -256,12 +259,8 @@ export class DebugApi {
   };
 
   farmAdvanceDayDebug = (weather: WeatherType = 'CLEAR', days = 1): string => {
-    let last = this.deps.gameplay.farm.day;
-    for (let i = 0; i < Math.max(1, days); i++) {
-      const summary = this.deps.gameplay.farm.processNewDay(weather, 'natural');
-      last = summary.day;
-    }
-    this.deps.gameplay.syncFarmCargo();
+    this.deps.gameplay.advanceDayForDebug(weather, days);
+    const last = this.deps.gameplay.farm.day;
     this.deps.ui.refreshFarmHudDebug();
     return `day:${last}`;
   };
@@ -301,6 +300,80 @@ export class DebugApi {
   get farmMode(): boolean {
     return this.deps.ui.farmHud.isOpen;
   }
+
+  // ---- v1.4 terroir / companion / chronicle acceptance helpers -----------
+  homesteadDebug = (): Record<string, unknown> => {
+    const { gameplay, ui, ctx } = this.deps;
+    const save = ctx.save;
+    const progress = gameplay.homesteadProgress;
+    const companion = gameplay.companion;
+    const plots = gameplay.farm.plots.filter((plot) => plot.unlocked);
+    const average = plots.length > 0
+      ? Math.round(plots.reduce((sum, plot) => sum + plot.vitality, 0) / plots.length)
+      : 0;
+    return {
+      level: progress.level,
+      title: progress.levelTitle,
+      xp: progress.xp,
+      nextLevelXp: progress.nextLevel ? progress.nextLevel.xp : null,
+      companion: {
+        level: companion.level,
+        stage: companion.stage,
+        path: companion.path,
+        mood: companion.mood,
+        moodLabel: companion.moodLabel,
+        satiety: companion.satiety,
+        xp: companion.xp,
+        autoWater: companion.autoWaterCount(),
+      },
+      chapters: [...save.data.homesteadProgress.chaptersCompleted],
+      badges: [...save.data.homesteadProgress.badges],
+      stats: { ...progress.stats },
+      soil: {
+        average,
+        rich: plots.filter((plot) => plot.vitality >= 88).length,
+        tired: plots.filter((plot) => plot.vitality < 60).length,
+      },
+      uiOpen: ui.homesteadActions.isOpen,
+      activeTab: ui.homesteadActions.activeTab,
+    };
+  };
+
+  openHomesteadDebug = (tab: HomesteadTab = 'overview'): string => {
+    this.deps.ui.homesteadActions.open(tab);
+    return this.deps.ui.homesteadActions.isOpen ? `opened:${this.deps.ui.homesteadActions.activeTab}` : 'blocked';
+  };
+
+  closeHomesteadDebug = (): string => {
+    this.deps.ui.homesteadActions.close();
+    return 'closed';
+  };
+
+  companionCareDebug = (action: 'pet' | 'play' | 'feed', itemId?: FarmItemId): string => {
+    const companion = this.deps.gameplay.companion;
+    const result =
+      action === 'pet'
+        ? companion.pet()
+        : action === 'play'
+          ? companion.play()
+          : companion.feed(itemId ?? 'turnip');
+    this.deps.ui.refreshFarmHudDebug();
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  companionPathDebug = (path: CompanionPathId): string => {
+    const result = this.deps.gameplay.companion.choosePath(path);
+    this.deps.ui.refreshFarmHudDebug();
+    return `${result.ok ? 'ok' : 'fail'}: ${result.message}`;
+  };
+
+  homesteadAddXpDebug = (amount: number, companionXp = 0): string => {
+    const { gameplay, ui } = this.deps;
+    gameplay.homesteadProgress.addXp(amount, 'debug');
+    if (companionXp > 0) gameplay.companion.addXp(companionXp, 'debug');
+    ui.refreshFarmHudDebug();
+    return `homestead:${gameplay.homesteadProgress.level} companion:${gameplay.companion.level}`;
+  };
 
   // ---- v0.8 fishing + decor + market acceptance helpers ----------------
   fishingTeleportDebug = (spotId = 'creek_arch'): string => {
@@ -511,5 +584,11 @@ export function installDebugSurface(target: object, api: DebugApi): void {
     decorRemoveDebug: { value: api.decorRemoveDebug, configurable: true },
     marketDayDebug: { value: api.marketDayDebug, configurable: true },
     farmMode: { get: () => api.farmMode, configurable: true },
+    homesteadDebug: { value: api.homesteadDebug, configurable: true },
+    openHomesteadDebug: { value: api.openHomesteadDebug, configurable: true },
+    closeHomesteadDebug: { value: api.closeHomesteadDebug, configurable: true },
+    companionCareDebug: { value: api.companionCareDebug, configurable: true },
+    companionPathDebug: { value: api.companionPathDebug, configurable: true },
+    homesteadAddXpDebug: { value: api.homesteadAddXpDebug, configurable: true },
   });
 }

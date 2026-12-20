@@ -13,6 +13,8 @@ const PURE_SYSTEMS = [
   'MarketSpecialOrderSystem.ts',
   'OnboardingSystem.ts',
   'SavePortability.ts',
+  'CompanionSystem.ts',
+  'HomesteadProgressSystem.ts',
 ];
 
 const DISPOSABLE_BUILDERS = [
@@ -23,6 +25,7 @@ const DISPOSABLE_BUILDERS = [
   'FishingRodRenderer.ts',
   'EdgeClutterBuilder.ts',
   'TownBuilder.ts',
+  'SpiritCompanionRenderer.ts',
 ];
 
 const ALL_BUILDERS_AND_RENDERERS = [
@@ -64,12 +67,15 @@ describe('v1.0 architecture red lines', () => {
     expect(finale).toMatch(/\bdispose\s*\(\s*\)\s*:\s*void/);
   });
 
-  it('keeps SaveManager the single v1.0 storage key authority', () => {
+  it('keeps SaveManager the single storage key authority across v1.4 and every legacy key', () => {
     const save = readFileSync(resolve('src/utils/SaveManager.ts'), 'utf8');
+    expect(save).toContain("SAVE_KEY_V11");
+    const config = readFileSync(resolve('src/config/v14Config.ts'), 'utf8');
+    expect(config).toContain("'windisle_drift_save_v11'");
     expect(save).toContain("'windisle_drift_save_v10'");
     expect(save).toContain("'windisle_drift_save_v09'");
     expect(save).toContain("'windisle_drift_save_v08'");
-    expect(save).toContain('migrated to v1.0');
+    expect(save).toContain('migrated to v1.4');
   });
 });
 
@@ -201,12 +207,94 @@ describe('v1.3 sunny clarity, smooth driving and town red lines', () => {
     }
   });
 
-  it('updates package metadata to v1.3.0', () => {
+  it('updates package metadata to v1.4.0 while keeping v1.3 atlas metadata', () => {
     const pkg = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as {
       version: string;
     };
-    expect(pkg.version).toBe('1.3.0');
+    expect(pkg.version).toBe('1.4.0');
     const title = readFileSync(resolve('src/ui/TitleOverlay.ts'), 'utf8');
-    expect(title).toContain('v1.3');
+    expect(title).toContain('v1.4');
+  });
+});
+
+describe('v1.4 terroir, Windbell Sprout and Homestead Chronicle red lines', () => {
+  it('keeps the v1.4 config pure and the new domain systems free of any', () => {
+    const files = [
+      'src/config/v14Config.ts',
+      'src/gameplay/CompanionSystem.ts',
+      'src/gameplay/HomesteadProgressSystem.ts',
+      'src/coordinators/HomesteadActions.ts',
+      'src/ui/HomesteadJournalUI.ts',
+    ];
+    for (const file of files) {
+      const source = readFileSync(resolve(file), 'utf8');
+      expect(source, file).not.toMatch(/:\s*any\b|\bas\s+any\b|<any>/);
+    }
+    const config = readFileSync(resolve('src/config/v14Config.ts'), 'utf8');
+    expect(config).not.toMatch(/from\s+['"]three['"]/);
+    expect(config).not.toMatch(/\bwindow\./);
+    expect(config).not.toMatch(/\bdocument\./);
+    expect(config).toContain('SAVE_VERSION_V11 = 11');
+    expect(config).toContain('SPIRIT_HOME');
+    expect(config).toContain('HOMESTEAD_CHAPTERS');
+  });
+
+  it('keeps the spirit renderer disposable, light-free and self-contained', () => {
+    const source = readFileSync(resolve('src/world/SpiritCompanionRenderer.ts'), 'utf8');
+    expect(source).toContain('dispose(): void');
+    expect(source).toContain('private disposed = false');
+    expect(source).toContain('SPIRIT_HOME');
+    expect(source).toContain('getVisualState');
+    expect(source).not.toContain('new THREE.PointLight');
+    expect(source).not.toContain('new THREE.SpotLight');
+    expect(source).not.toMatch(/https?:\/\//);
+  });
+
+  it('keeps the new journal independent from three and free of remote assets', () => {
+    const journal = readFileSync(resolve('src/ui/HomesteadJournalUI.ts'), 'utf8');
+    expect(journal).not.toMatch(/from\s+['"]three['"]/);
+    expect(journal).toContain("data-htab");
+    expect(journal).toContain("data-care");
+    expect(journal).toContain("data-feed");
+    expect(journal).toContain("data-path");
+    const actions = readFileSync(resolve('src/coordinators/HomesteadActions.ts'), 'utf8');
+    expect(actions).not.toMatch(/from\s+['"]three['"]/);
+    const css = readFileSync(resolve('src/styles-homestead.css'), 'utf8');
+    expect(css).not.toMatch(/url\(\s*['"]?https?:\/\//);
+    expect(css).toContain('prefers-reduced-motion');
+    for (const asset of ['sprout', 'leaf', 'bud', 'bloom']) {
+      const svg = readFileSync(resolve(`public/assets/spirit/${asset}.svg`), 'utf8');
+      expect(svg, asset).toContain('<svg');
+      expect(svg, asset).not.toMatch(/href\s*=\s*['"]https?:\/\//);
+    }
+  });
+
+  it('wires the soil grade and companion bonuses into the farm without changing the base sell price path', () => {
+    const farm = readFileSync(resolve('src/gameplay/FarmSystem.ts'), 'utf8');
+    expect(farm).toContain('evaluateHarvestQuality');
+    expect(farm).toContain('qualityCoinBonus');
+    expect(farm).toContain("farm:harvested");
+    expect(farm).toContain('waterFromCompanion');
+    expect(farm).toContain('soilRecovered');
+    expect(farm).not.toMatch(/Math\.random\s*\(/);
+    const economy = readFileSync(resolve('src/gameplay/EconomySystem.ts'), 'utf8');
+    expect(economy).toContain('setArtisanBonusProvider');
+    expect(economy).toContain('settleArtisanQueue(day');
+    const gameplay = readFileSync(resolve('src/coordinators/GameplayCoordinator.ts'), 'utf8');
+    expect(gameplay).toContain('new CompanionSystem');
+    expect(gameplay).toContain('new HomesteadProgressSystem');
+    expect(gameplay).toContain('new SpiritCompanionRenderer');
+    expect(gameplay).toContain('waterFromCompanion');
+    expect(gameplay).toContain('handleNewDay(summary.todayWeather, summary)');
+  });
+
+  it('keeps the new save key and reset cleanup in SaveManager', () => {
+    const save = readFileSync(resolve('src/utils/SaveManager.ts'), 'utf8');
+    expect(save).toContain("SAVE_VERSION_V11");
+    expect(save).toContain("localStorage.removeItem(LEGACY_V10_KEY)");
+    expect(save).toContain("localStorage.removeItem(STORAGE_KEY)");
+    expect(save).toContain('computeLegacyHomesteadScore');
+    // v1.0 onboarding threshold remains schema 10, not schema 11.
+    expect(save).toContain('const legacy = (parsed.version ?? 0) < SAVE_VERSION_V10;');
   });
 });

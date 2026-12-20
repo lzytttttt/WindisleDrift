@@ -1,6 +1,11 @@
 import type * as THREE from 'three';
 import type { QualityLevel, RegionId, TimeOfDay, VehicleMode, WeatherType } from './types';
-import type { CropId, FarmItemId } from '../config/v07FarmConfig';
+import type { ArtisanSummaryLine, CropId, FarmItemId } from '../config/v07FarmConfig';
+import type {
+  CompanionPathId,
+  CompanionStageId,
+  HarvestQuality,
+} from '../config/v14Config';
 import type { DecorId, FishId, FishingZone } from '../config/v08Config';
 import type {
   ActiveBuff,
@@ -82,7 +87,10 @@ export interface GameEvents {
   };
   'farm:day': { day: number; source: 'sleep' | 'natural' };
   'farm:coins': { coins: number; delta: number };
-  'farm:watered': { count: number; source: 'rain' | 'sprinkler' | 'canal' | 'horn' | 'manual' };
+  'farm:watered': {
+    count: number;
+    source: 'rain' | 'sprinkler' | 'canal' | 'horn' | 'manual' | 'companion';
+  };
   'farm:shop-open': { open: boolean };
   'farm:shop-purchased': { itemId: string; name: string };
   'farm:order-accepted': { orderId: string; npcId: NPCId };
@@ -102,7 +110,79 @@ export interface GameEvents {
   'farm:harvest': { x: number; y: number; z: number; cropId: CropId };
   'farm:ship': { itemId: FarmItemId; quantity: number };
   'farm:coin': { amount: number };
-  'farm:chime': { kind: 'shop' | 'ship' | 'moon' | 'morning' | 'lotus' };
+  'farm:chime': {
+    kind: 'shop' | 'ship' | 'moon' | 'morning' | 'lotus' | 'spirit' | 'levelup' | 'chapter';
+  };
+
+  // ---- v1.4 terroir + Windbell Sprout + homestead chronicle ------------
+  'farm:harvested': {
+    index: number;
+    cropId: CropId;
+    quality: HarvestQuality;
+    score: number;
+    quantity: number;
+    extraQuantity: number;
+    bonusCoins: number;
+    homesteadXp: number;
+    companionXp: number;
+    rotated: boolean;
+    bonusSeed: boolean;
+    companionSeed: boolean;
+    golden: boolean;
+    x: number;
+    y: number;
+    z: number;
+  };
+  'farm:artisan-settled': {
+    lines: ArtisanSummaryLine[];
+    totalQuantity: number;
+    bonusQuantity: number;
+  };
+  'companion:xp': { xp: number; delta: number; level: number; source: string };
+  'companion:levelup': {
+    level: number;
+    stage: CompanionStageId;
+    title: string;
+    unlockText: string;
+  };
+  'companion:evolved': {
+    from: CompanionStageId;
+    to: CompanionStageId;
+    level: number;
+    title: string;
+  };
+  'companion:care': {
+    action: 'pet' | 'play' | 'feed';
+    message: string;
+    xp: number;
+    mood: number;
+    satiety: number;
+    favorite: boolean;
+    itemId?: FarmItemId;
+    homesteadXp: number;
+  };
+  'companion:path-chosen': {
+    path: CompanionPathId;
+    previous: CompanionPathId | null;
+    firstTime: boolean;
+  };
+  'homestead:xp': { xp: number; delta: number; level: number; source: string };
+  'homestead:levelup': {
+    level: number;
+    title: string;
+    coins: number;
+    seeds: { cropId: CropId; count: number }[];
+    text: string;
+  };
+  'homestead:chapter-completed': {
+    chapterId: string;
+    title: string;
+    coins: number;
+    xp: number;
+    seeds: { cropId: CropId; count: number }[];
+    text: string;
+  };
+  'homestead:badge-earned': { badgeId: string; name: string; description: string };
 
   // ---- v0.8 fishing + homestead decor / market day ---------------------
   'fishing:cast': { x: number; y: number; z: number };

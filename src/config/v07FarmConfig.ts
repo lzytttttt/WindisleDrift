@@ -485,6 +485,12 @@ export interface FarmPlotState {
   growthDays: number;
   mature: boolean;
   golden: boolean;
+  /** v1.4 风土：收获消耗、休耕恢复的 20–100 活力。 */
+  vitality: number;
+  /** 上一季收获的作物，用于判断轮作；休耕不会清空。 */
+  lastCropId: CropId | null;
+  /** 本季「浇水后真正生长过夜」的夜晚数，用于计算细心照料分。 */
+  careDays: number;
 }
 
 export interface DailyOrder {
@@ -532,6 +538,8 @@ export interface ArtisanSummaryLine {
   inputId: FarmItemId;
   outputId: ArtisanId;
   quantity: number;
+  /** v1.4：小匠星额外产出的份数（无额外产出时省略）。 */
+  bonus?: number;
 }
 
 export interface DailySummaryData {
@@ -544,6 +552,10 @@ export interface DailySummaryData {
   matureCount: number;
   coinsAfter: number;
   source: 'sleep' | 'natural';
+  /** v1.4：本日清晨通过休耕 / 自然恢复的田块数。 */
+  soilRecovered?: number;
+  /** v1.4：由 GameplayCoordinator 追加的灵芽 / 风土记事。 */
+  homesteadNotes?: string[];
 }
 
 export const FORECAST_WEIGHTS: { weather: WeatherType; weight: number }[] = [

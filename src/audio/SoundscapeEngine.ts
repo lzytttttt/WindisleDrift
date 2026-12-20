@@ -82,6 +82,9 @@ export class SoundscapeEngine {
       if (kind === 'moon') this.playSleepChime();
       else if (kind === 'morning') this.playMorningBirds();
       else if (kind === 'lotus') this.playLotusChime();
+      else if (kind === 'spirit') this.playSpiritChime();
+      else if (kind === 'levelup') this.playLevelFanfare();
+      else if (kind === 'chapter') this.playChapterChime();
       else this.playShopChime();
     });
     events.on('farm:gift', () => this.playFarmGift());
@@ -757,6 +760,33 @@ export class SoundscapeEngine {
     const ctx = this.ctx;
     const notes = [1046.5, 1318.5, 1567.98, 2093.0];
     notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + i * 0.18, 0.06));
+  }
+
+  // ---- v1.4 homestead chimes (reuse the shared bell voice) ---------------
+
+  /** Soft high windbell when Xiao Sui is cared for or chooses a growth path. */
+  private playSpiritChime(): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime + 0.01;
+    const notes = [1318.51, 1567.98, 1975.53];
+    notes.forEach((freq, i) => this.bell(freq, t + i * 0.09, 0.05 + i * 0.004));
+  }
+
+  /** Rising four-note fanfare with a final airy octave bell for level ups. */
+  private playLevelFanfare(): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime + 0.02;
+    const notes = [783.99, 987.77, 1174.66, 1567.98];
+    notes.forEach((freq, i) => this.bell(freq, t + i * 0.12, 0.066 + i * 0.005));
+    this.bell(notes[notes.length - 1] * 2, t + notes.length * 0.12 + 0.02, 0.06);
+  }
+
+  /** Warm five-note pentatonic phrase for completed homestead chapters. */
+  private playChapterChime(): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime + 0.03;
+    const notes = [587.33, 739.99, 880.0, 987.77, 1174.66];
+    notes.forEach((freq, i) => this.bell(freq, t + i * 0.18, 0.072 - i * 0.003));
   }
 
   // ---- v0.7 farm micro-sounds -------------------------------------------

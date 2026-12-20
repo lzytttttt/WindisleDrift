@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   SAVE_V02_KEY,
+  SAVE_V03_KEY,
+  SAVE_V04_KEY,
+  SAVE_V05_KEY,
+  SAVE_V06_KEY,
   SAVE_V07_KEY,
   SAVE_V08_KEY,
   SAVE_V09_KEY,
   SAVE_V10_KEY,
+  SAVE_V11_KEY,
   installMemoryStorage,
 } from './testUtils';
 import { SaveManager } from '../src/utils/SaveManager';
@@ -16,7 +21,7 @@ describe('SaveManager v1.0', () => {
 
   it('creates a fresh v10 journey with 150 coins, 16 plots and all v0.9/v1.0 blocks', () => {
     const save = new SaveManager();
-    expect(save.data.version).toBe(10);
+    expect(save.data.version).toBe(11);
     expect(save.data.farm.coins).toBe(150);
     expect(save.data.farm.seeds.turnip).toBe(4);
     expect(save.data.farm.plots.filter((plot) => plot.unlocked)).toHaveLength(16);
@@ -61,7 +66,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(10);
+    expect(save.data.version).toBe(11);
     expect(save.data.activatedBeacons).toEqual(['0', '4']);
     expect(save.data.collectedShards).toEqual([1, 2, 7]);
     expect(save.data.completedDeliveries).toEqual(['sea_reply']);
@@ -74,7 +79,7 @@ describe('SaveManager v1.0', () => {
     expect(save.data.farm.plots).toHaveLength(24);
     expect(save.data.fishing.fishInventory).toEqual({});
     expect(save.data.decor.ownedCounts).toEqual({});
-    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
   });
 
   it('migrates a v0.7 farm save and fills fishing/decor/cooking defaults', () => {
@@ -101,7 +106,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(10);
+    expect(save.data.version).toBe(11);
     expect(save.data.farm.day).toBe(7);
     expect(save.data.farm.coins).toBe(640);
     expect(save.data.onboarding.completed).toBe(true);
@@ -114,14 +119,14 @@ describe('SaveManager v1.0', () => {
     expect(save.data.fishing.castCount).toBe(0);
     expect(save.data.decor.placedSlots).toHaveLength(8);
     expect(save.data.cooking.unlockedRecipes).toEqual([]);
-    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
   });
 
   it('survives broken JSON and clamps dirty v0.8 fields instead of throwing', () => {
     const storage = installMemoryStorage();
     storage.setItem(SAVE_V08_KEY, '{ definitely not json');
     const broken = new SaveManager();
-    expect(broken.data.version).toBe(10);
+    expect(broken.data.version).toBe(11);
     expect(broken.data.farm.coins).toBe(150);
 
     storage.setItem(
@@ -202,7 +207,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(10);
+    expect(save.data.version).toBe(11);
     expect(save.data.farm.day).toBe(12);
     expect(save.data.farm.coins).toBe(987);
     expect(save.data.farm.artisan.berry_jam).toBe(2);
@@ -219,7 +224,7 @@ describe('SaveManager v1.0', () => {
     expect(save.data.bottleQuests.status.bottle_02).toBe('unread');
     expect(save.data.quality).toBe('medium');
     expect(save.data.paperGrain).toBe(0.12);
-    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
   });
 
   it('round-trips v0.9 cooking, buff, homestead, bottle and market blocks', () => {
@@ -316,7 +321,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(10);
+    expect(save.data.version).toBe(11);
     expect(save.data.farm.day).toBe(21);
     expect(save.data.farm.coins).toBe(2048);
     expect(save.data.fishing.totalCaught).toBe(33);
@@ -326,7 +331,7 @@ describe('SaveManager v1.0', () => {
     expect(save.data.bottleQuests.stamps).toHaveLength(5);
     expect(save.data.onboarding.completed).toBe(true);
     expect(save.data.finale.unlocked).toBe(true);
-    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
   });
 
   it('keeps fresh v10 onboarding progress across a reload', () => {
@@ -363,5 +368,275 @@ describe('SaveManager v1.0', () => {
     );
     expect(wrongType.ok).toBe(false);
     expect(save.data.farm.coins).toBe(777);
+  });
+
+  it('creates a fresh v11 journey with companion, homesteadProgress and soil defaults', () => {
+    const storage = installMemoryStorage();
+    const save = new SaveManager();
+    expect(save.data.version).toBe(11);
+    expect(save.data.companion).toMatchObject({
+      xp: 0,
+      mood: 72,
+      satiety: 72,
+      path: null,
+      lastInteractDay: 0,
+      daily: { day: 1, pet: false, play: false, feed: false },
+    });
+    expect(save.data.homesteadProgress).toMatchObject({
+      xp: 0,
+      chaptersCompleted: [],
+      badges: [],
+      claimedLevels: [],
+    });
+    expect(save.data.homesteadProgress.stats.homesteadLevel).toBe(1);
+    expect(save.data.homesteadProgress.stats.companionLevel).toBe(1);
+    for (const plot of save.data.farm.plots) {
+      expect(plot.vitality).toBe(78);
+      expect(plot.lastCropId).toBeNull();
+      expect(plot.careDays).toBe(0);
+    }
+    save.touch();
+    save.flush();
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V10_KEY)).toBeNull();
+  });
+
+  it('migrates a full v10 (v1.3) save losslessly and grants the scaled old-friend seed', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V10_KEY,
+      JSON.stringify({
+        version: 10,
+        activatedBeacons: ['0', '2'],
+        collectedShards: [1, 5],
+        metNpcs: ['aoi', 'mugi'],
+        unlockedPaints: ['classic', 'sunset'],
+        currentPaintId: 'sunset',
+        onboarding: { completed: true, skipped: false, stepsDone: [], rewardClaimed: true },
+        farm: {
+          day: 12,
+          coins: 987,
+          tomorrowWeather: 'SUNSHOWER',
+          seeds: { dewberry: 3 },
+          crops: { turnip: 4 },
+          artisan: { berry_jam: 2 },
+          shippingBin: { turnip: 1 },
+          upgrades: { expanded24: true, sprinklerCount: 2, scarecrow: true, artisanTable: true },
+          npcHearts: { aoi: 4, nami: 2, shiro: 3 },
+          discoveredCrops: ['turnip', 'dewberry', 'sky_lotus'],
+          plots: [
+            { index: 0, unlocked: true, tilled: true, watered: true, cropId: 'dewberry', growthDays: 1, mature: false, golden: false },
+          ],
+        },
+        fishing: {
+          caughtSpecies: ['sweetfish', 'moon_jelly'],
+          totalCaught: 17,
+          readBottles: [0, 3],
+          fishInventory: { sweetfish: 5, moon_jelly: 1 },
+        },
+        decor: {
+          ownedCounts: { stone_lantern: 2, drift_windchime: 1 },
+          placedSlots: ['stone_lantern', null, null, 'stone_lantern'],
+        },
+        cooking: { dishes: { smoked_creek_fish: 2 }, unlockedRecipes: ['smoked_creek_fish'] },
+        bottleQuests: {
+          status: {
+            bottle_01: 'completed',
+            bottle_02: 'completed',
+            bottle_03: 'unread',
+            bottle_04: 'unread',
+            bottle_05: 'unread',
+          },
+          stamps: ['橘色站台', '雨夜归灯'],
+          completedDay: { bottle_01: 3, bottle_02: 6 },
+        },
+        quality: 'high',
+        paperGrain: 0.1,
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.version).toBe(11);
+    expect(save.data.farm.day).toBe(12);
+    expect(save.data.farm.coins).toBe(987);
+    expect(save.data.farm.crops).toEqual({ turnip: 4 });
+    expect(save.data.farm.artisan).toEqual({ berry_jam: 2 });
+    expect(save.data.farm.npcHearts.aoi).toBe(4);
+    expect(save.data.farm.npcHearts.mugi).toBe(0);
+    expect(save.data.farm.upgrades.expanded24).toBe(true);
+    expect(save.data.farm.plots[0]).toMatchObject({
+      cropId: 'dewberry',
+      growthDays: 1,
+      mature: false,
+      vitality: 78,
+      lastCropId: null,
+      careDays: 0,
+    });
+    expect(save.data.fishing.fishInventory).toEqual({ sweetfish: 5, moon_jelly: 1 });
+    expect(save.data.decor.ownedCounts.stone_lantern).toBe(2);
+    expect(save.data.bottleQuests.status.bottle_01).toBe('completed');
+    expect(save.data.bottleQuests.stamps).toEqual(['橘色站台', '雨夜归灯']);
+    expect(save.data.onboarding).toEqual({
+      completed: true,
+      skipped: false,
+      stepsDone: [],
+      rewardClaimed: true,
+    });
+    // 旧档分 = 66 + 75 + 108 + 80 + 20 + 40 = 389
+    expect(save.data.homesteadProgress.xp).toBe(389);
+    expect(save.data.homesteadProgress.claimedLevels).toEqual([]);
+    expect(save.data.homesteadProgress.chaptersCompleted).toEqual([]);
+    expect(save.data.homesteadProgress.badges).toEqual([]);
+    expect(save.data.homesteadProgress.stats.homesteadLevel).toBe(3);
+    expect(save.data.homesteadProgress.stats.companionLevel).toBe(5);
+    expect(save.data.homesteadProgress.stats.harvests).toBe(0);
+    expect(save.data.companion).toMatchObject({
+      xp: 233,
+      mood: 72,
+      satiety: 72,
+      path: null,
+      lastInteractDay: 12,
+      daily: { day: 12, pet: false, play: false, feed: false },
+    });
+    expect(save.data.quality).toBe('high');
+    expect(save.data.paperGrain).toBe(0.1);
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    // 旧键保留，允许回退到 v1.3 构建。
+    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
+  });
+
+  it('keeps v10 onboarding progress intact instead of treating v1.0–1.3 saves as pre-tutorial', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V10_KEY,
+      JSON.stringify({
+        version: 10,
+        farm: { day: 5, coins: 320 },
+        onboarding: {
+          completed: false,
+          skipped: false,
+          stepsDone: ['sail_or_glide'],
+          rewardClaimed: false,
+        },
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.version).toBe(11);
+    expect(save.data.onboarding).toEqual({
+      completed: false,
+      skipped: false,
+      stepsDone: ['sail_or_glide'],
+      rewardClaimed: false,
+    });
+    // 没有新字段的 v10 档按旧档分发启程礼：昨日 4 天 × 6 = 24；不会重置 onboarding。
+    expect(save.data.homesteadProgress.xp).toBe(24);
+    expect(save.data.companion.xp).toBe(14);
+  });
+
+  it('sanitises dirty v11 new blocks and drops unknown or non-prefix chapter / badge / level ids', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V11_KEY,
+      JSON.stringify({
+        version: 11,
+        farm: {
+          day: 9,
+          coins: 500,
+          plots: [
+            { index: 0, cropId: 'turnip', growthDays: 1, mature: true, vitality: 999, lastCropId: 'not_a_crop', careDays: -4 },
+            { index: 1, vitality: -99, lastCropId: 'dewberry', careDays: 1.9 },
+          ],
+        },
+        companion: {
+          xp: 9999,
+          mood: 999,
+          satiety: -20,
+          path: 'harvest',
+          daily: { day: 9, pet: true, play: 'yes', feed: 1 },
+          lastInteractDay: -5,
+        },
+        homesteadProgress: {
+          xp: -50,
+          chaptersCompleted: ['chapter_2', 'chapter_3', 'unknown', 'chapter_2'],
+          badges: ['gold_legend', 'unknown', 'gold_legend'],
+          claimedLevels: [2, 3, 99, 1, 2],
+          stats: { harvests: 8.9, fineHarvests: -3, goldHarvests: 'many', artisanCrafted: 150 },
+        },
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.farm.plots[0]).toMatchObject({
+      vitality: 100,
+      lastCropId: null,
+      careDays: 0,
+    });
+    expect(save.data.farm.plots[1]).toMatchObject({
+      vitality: 20,
+      lastCropId: 'dewberry',
+      careDays: 1,
+    });
+    expect(save.data.companion).toEqual({
+      xp: 780,
+      mood: 100,
+      satiety: 0,
+      path: 'harvest',
+      daily: { day: 9, pet: true, play: false, feed: false },
+      lastInteractDay: 0,
+    });
+    expect(save.data.homesteadProgress.xp).toBe(0);
+    expect(save.data.homesteadProgress.claimedLevels).toEqual([]);
+    expect(save.data.homesteadProgress.chaptersCompleted).toEqual([]);
+    expect(save.data.homesteadProgress.badges).toEqual(['gold_legend']);
+    expect(save.data.homesteadProgress.stats).toMatchObject({
+      harvests: 8,
+      fineHarvests: 0,
+      goldHarvests: 0,
+      artisanCrafted: 150,
+      companionLevel: 10,
+      homesteadLevel: 1,
+      chaptersCompleted: 0,
+    });
+  });
+
+  it('drops the path when sanitised companion xp is below level 3 and on missing v11 blocks gives no legacy bonus', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V11_KEY,
+      JSON.stringify({
+        version: 11,
+        farm: { day: 20, coins: 3000, discoveredCrops: ['turnip', 'sky_lotus'] },
+        companion: { xp: 10, mood: 72, satiety: 72, path: 'dew', daily: { day: 20 } },
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.companion.path).toBeNull();
+    expect(save.data.companion.xp).toBe(10);
+    expect(save.data.homesteadProgress.xp).toBe(0);
+    expect(save.data.homesteadProgress.claimedLevels).toEqual([]);
+  });
+
+  it('reset removes the current v11 key and every legacy key so the old journey cannot return', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(SAVE_V02_KEY, JSON.stringify({ version: 2, farm: { day: 3, coins: 200 } }));
+    storage.setItem(SAVE_V10_KEY, JSON.stringify({ version: 10, farm: { day: 9, coins: 900 } }));
+    const save = new SaveManager();
+    save.flush();
+    save.reset();
+    for (const key of [
+      SAVE_V11_KEY,
+      SAVE_V10_KEY,
+      SAVE_V09_KEY,
+      SAVE_V08_KEY,
+      SAVE_V07_KEY,
+      SAVE_V06_KEY,
+      SAVE_V05_KEY,
+      SAVE_V04_KEY,
+      SAVE_V03_KEY,
+      SAVE_V02_KEY,
+    ]) {
+      expect(storage.getItem(key), key).toBeNull();
+    }
+    const reloaded = new SaveManager();
+    expect(reloaded.data.farm.day).toBe(1);
+    expect(reloaded.data.farm.coins).toBe(150);
   });
 });

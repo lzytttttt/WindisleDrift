@@ -21,7 +21,7 @@ import { buildDialogue } from '../src/npc/NPCDialogueData';
 import type { DialogueContext, NPCId } from '../src/npc/NPCTypes';
 import { TOWN_SIGN_CELLS, TOWN_ATLAS_SIZE } from '../src/utils/ProceduralSignTexture';
 import { SaveManager } from '../src/utils/SaveManager';
-import { createRig, installMemoryStorage, SAVE_V10_KEY } from './testUtils';
+import { createRig, installMemoryStorage, SAVE_V10_KEY, SAVE_V11_KEY } from './testUtils';
 import { itemSellPrice } from '../src/config/v07FarmConfig';
 
 const terrain = TerrainSampler.createHeadless();
@@ -340,14 +340,14 @@ describe('v1.3 save compatibility with town residents', () => {
     expect((save.data.farm.npcHearts as Record<string, number>).ghost).toBeUndefined();
   });
 
-  it('keeps the v10 storage key and version while adding v1.3 resident hearts on fresh saves', () => {
+  it('upgrades fresh saves to v11 while keeping all nine town residents and v1.3 drive feel', () => {
     const storage = installMemoryStorage();
     const save = new SaveManager();
-    expect(save.data.version).toBe(10);
+    expect(save.data.version).toBe(11);
     for (const id of TOWN_RESIDENT_IDS) expect(save.data.farm.npcHearts[id]).toBe(0);
     expect(DRIVE_FEEL.shadowTexelSnap).toBeGreaterThan(0);
     save.touch();
     save.flush();
-    expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
   });
 });

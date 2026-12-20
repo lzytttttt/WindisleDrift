@@ -24,6 +24,8 @@ import { RingChallengeSystem } from '../gameplay/RingChallengeSystem';
 import { StarShardSystem } from '../gameplay/StarShardSystem';
 import { PostcardSystem } from '../gameplay/PostcardSystem';
 import { CampfireSystem } from '../gameplay/CampfireSystem';
+import { CompanionSystem } from '../gameplay/CompanionSystem';
+import { HomesteadProgressSystem } from '../gameplay/HomesteadProgressSystem';
 import { EconomySystem } from '../gameplay/EconomySystem';
 import { FarmSystem } from '../gameplay/FarmSystem';
 import { DecorSystem } from '../gameplay/DecorSystem';
@@ -35,6 +37,7 @@ import { MarketSpecialOrderSystem } from '../gameplay/MarketSpecialOrderSystem';
 import { BottleQuestSystem } from '../gameplay/BottleQuestSystem';
 import { recipeById, type ActiveBuff, type NpcVisitPlan } from '../config/v09Config';
 import { FishingRodRenderer } from '../world/FishingRodRenderer';
+import { SpiritCompanionRenderer } from '../world/SpiritCompanionRenderer';
 import { getExplorationSummary, type ExplorationSummary } from '../gameplay/exploration';
 import { CelebrationSystem } from '../world/CelebrationSystem';
 
@@ -69,6 +72,9 @@ export class GameplayCoordinator {
   bottles!: BottleQuestSystem;
   fishing!: FishingSystem;
   fishingRod!: FishingRodRenderer;
+  companion!: CompanionSystem;
+  homesteadProgress!: HomesteadProgressSystem;
+  spiritCompanion!: SpiritCompanionRenderer;
 
   private ctx: AppContext;
   private world: WorldCoordinator;
@@ -108,6 +114,8 @@ export class GameplayCoordinator {
     this.paint = new PaintSystem(this.vehicle, events, save);
     this.economy = new EconomySystem(save, events, this.paint);
     this.farm = new FarmSystem(save, events, this.economy);
+    this.companion = new CompanionSystem(save, events, this.economy);
+    this.homesteadProgress = new HomesteadProgressSystem(save, events, this.economy);
     this.decor = new DecorSystem(save, events);
     this.cooking = new CookingSystem(save, events, this.economy);
     this.buff = new BuffSystem(save, events, this.cooking);
@@ -138,7 +146,16 @@ export class GameplayCoordinator {
     this.farm.setModifiers({
       extraSeedDropChance: () => this.buff.getModifier('extraSeedDropChance'),
       interactRadiusBonus: () => this.buff.getModifier('walkInteractBonus'),
+      harvestXpBonus: () => this.companion.harvestXpBonus() + this.homesteadProgress.harvestXpBonus,
+      restRecoveryBonus: () => this.homesteadProgress.restRecoveryBonus,
+      companionExtraCropChance: () => this.companion.harvestBonusChance(),
+      companionExtraCropCount: () => this.companion.harvestBonusExtra(),
+      companionSeedRefund: () => this.companion.harvestBonusRefundsSeed(),
     });
+    this.economy.setArtisanBonusProvider(() => ({
+      chance: this.companion.artisanBonusChance(),
+      extra: this.companion.artisanBonusExtra(),
+    }));
     // A stale meal buff that outlived its day is cleared before the first frame.
     this.buff.onNewDay(save.data.farm.day);
     this.fishingProbe = {
@@ -148,6 +165,12 @@ export class GameplayCoordinator {
     };
     this.farm.setWeather(this.world.weatherSystem.weather);
     this.world.buildFarm(this.physics, this.farm, this.decor);
+    this.spiritCompanion = new SpiritCompanionRenderer(
+      engine.scene,
+      this.world.terrain,
+      events,
+      { getVisualState: () => this.companion.visualState() },
+    );
     this.fishingRod = new FishingRodRenderer(engine.scene, this.world.water, events);
     this.delivery = new DeliverySystem(this.vehicle, this.vfx, events, save);
     this.shards = new StarShardSystem(engine.scene, this.world.terrain, this.world.water, events, save, this.vfx);
@@ -254,6 +277,15 @@ export class GameplayCoordinator {
     events.on('farm:gift', ({ message }) => {
       this.ui?.hud.showHint(`❤️ 挚友回礼 · ${message}`, 6.5);
     });
+    events.on('farm:harvested', ({ quality, extraQuantity, x, z }) => {
+      const ground = this.world.terrain.getHeight(x, z);
+      if (quality === 'gold' || extraQuantity > 0) {
+        this.vfx.goldenBurst(x, ground + 1.15, z);
+        this.vfx.splashRing(x, ground + 0.12, z, 0xffe6a0, 1.5, 1.15);
+      } else if (quality === 'silver') {
+        this.vfx.splashRing(x, ground + 0.1, z, 0xd7eef2, 1.05, 0.85);
+      }
+    });
     events.on('farm:day', () => {
       this.syncFarmCargo();
     });
@@ -337,6 +369,7 @@ export class GameplayCoordinator {
     this.campfire.update(dt, time);
     this.celebration.update(dt, time);
     this.farm.update(dt);
+    this.spiritCompanion.update(dt, time, this.ctx.save.data.quality === 'low');
     this.decor.update();
     this.fishing.update(dt);
     this.fishingRod.update(dt, time, visual, this.fishing);
@@ -369,7 +402,7 @@ export class GameplayCoordinator {
     const summary = this.farm.processNewDay(this.world.weatherSystem.weather, 'natural');
     this.world.weatherSystem.setWeather(summary.todayWeather, false);
     this.farm.setWeather(summary.todayWeather);
-    this.handleNewDay(summary.todayWeather);
+    this.handleNewDay(summary.todayWeather, summary);
     this.syncFarmCargo();
     this.ui?.hud.showHint('新的一天开始了 · 农庄里的作物又长高了一些', 5.2);
   }
@@ -389,8 +422,11 @@ export class GameplayCoordinator {
     this.delivery?.setFarmCargo(this.economy?.ordersForActiveCargo ?? []);
   }
 
-  /** v0.9 new-day chain: buff expiry, daily specials, visit plan, windchime. */
-  private handleNewDay(weather: WeatherType): void {
+  /**
+   * v0.9 new-day chain: buff expiry, daily specials, visit plan, windchime.
+   * v1.4 adds 小穗晨露 (dew path auto-water) and the morning homestead notes.
+   */
+  private handleNewDay(weather: WeatherType, summary?: DailySummaryData): void {
     const day = this.farm.day;
     this.buff.onNewDay(day);
     this.homestead.setWeather(weather);
@@ -405,6 +441,28 @@ export class GameplayCoordinator {
           `🎐 漂流风铃轻声响过 · 清晨替 ${watered} 块田浇好了水`,
           4.6,
         );
+      }
+    }
+    const dewCount = this.companion.autoWaterCount();
+    const companionWatered = dewCount > 0 ? this.farm.waterFromCompanion(dewCount, day) : 0;
+    if (companionWatered > 0) {
+      this.ui?.hud.showHint(
+        `🌱 灵芽晨露 · 小穗替 ${companionWatered} 块田浇好了水`,
+        4.6,
+      );
+    }
+    if (summary) {
+      summary.homesteadNotes ??= [];
+      if ((summary.soilRecovered ?? 0) > 0) {
+        summary.homesteadNotes.push(
+          `风土记事 · ${summary.soilRecovered} 块休耕的田悄悄恢复了活力`,
+        );
+      }
+      if (companionWatered > 0) {
+        summary.homesteadNotes.push(`灵芽晨露 · 小穗替 ${companionWatered} 块田浇好了水`);
+      }
+      if (this.ctx.save.data.companion.satiety < 30) {
+        summary.homesteadNotes.push('小穗有点饿了 · 去庄园手札喂它一份果实吧');
       }
     }
     if (synergy.canForecastWeather) {
@@ -525,9 +583,36 @@ export class GameplayCoordinator {
     const summary = this.farm.processNewDay(this.world.weatherSystem.weather, 'sleep');
     this.pendingMorningWeather = summary.todayWeather;
     this.farm.setWeather(summary.todayWeather);
-    this.handleNewDay(summary.todayWeather);
+    this.handleNewDay(summary.todayWeather, summary);
     this.syncFarmCargo();
     return summary;
+  }
+
+  /** QA / DebugApi 的完整跨天流程：不清屏、不打开每日摘要，但会执行晨露与庄园清晨逻辑。 */
+  advanceDayForDebug(weather: WeatherType, days = 1): DailySummaryData {
+    let last: DailySummaryData | null = null;
+    const count = Math.max(1, Math.floor(Number.isFinite(days) ? days : 1));
+    for (let i = 0; i < count; i++) {
+      const summary = this.farm.processNewDay(weather, 'natural');
+      this.farm.setWeather(summary.todayWeather);
+      this.handleNewDay(summary.todayWeather, summary);
+      last = summary;
+    }
+    this.syncFarmCargo();
+    if (!last) {
+      return {
+        day: this.farm.day,
+        shippingLines: [],
+        shippingTotal: 0,
+        artisanLines: [],
+        todayWeather: this.world.weatherSystem.weather,
+        tomorrowWeather: this.farm.tomorrowWeather,
+        matureCount: this.farm.matureCount,
+        coinsAfter: this.farm.coins,
+        source: 'natural',
+      };
+    }
+    return last;
   }
 
   confirmMorning(): void {

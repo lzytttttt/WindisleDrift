@@ -111,6 +111,9 @@ export class DailySummaryUI {
         ? `农庄成熟提醒：有 <b>${data.matureCount}</b> 株作物可以收获啦！`
         : '农庄成熟提醒：今天的果实还在安静晒太阳。';
     const marketDay = data.day % 5 === 0;
+    const homesteadNotes = (data.homesteadNotes ?? [])
+      .map((note) => `<li>${note}</li>`)
+      .join('');
     this.body.innerHTML = `
       ${marketDay ? '<div class="daily-market"><b>🎪 晴风市集日</b><span>今日 NPC 订单报酬 2.0× · 小葵种子与庭院摆件 85 折 · 车站草坡挂起节日彩旗</span></div>' : ''}
       <div class="daily-columns">
@@ -132,6 +135,7 @@ export class DailySummaryUI {
         </div>
         <div class="daily-mature">${matureText}</div>
       </div>
+      ${homesteadNotes ? `<div class="daily-homestead-notes"><h4>庄园记事</h4><ul>${homesteadNotes}</ul></div>` : ''}
       <p class="daily-coins-after">小钱包里现在有 <b>🍃 ${data.coinsAfter}</b> 晴风币。</p>
     `;
   }

@@ -28,6 +28,7 @@ import { createJournalSettings } from './JournalSettings';
 import { CaptureActions } from './CaptureActions';
 import { CampfireActions } from './CampfireActions';
 import { ReleaseController } from './ReleaseController';
+import { HomesteadActions } from './HomesteadActions';
 
 interface UICallbacks {
   onStartJourney: () => void;
@@ -53,7 +54,7 @@ export class UICoordinator {
   readonly shop: ShopUI;
   readonly dailySummary: DailySummaryUI;
   readonly fishingUI: FishingUI;
-
+  readonly homesteadActions: HomesteadActions;
   private ctx: AppContext;
   private world: WorldCoordinator;
   private gameplay: GameplayCoordinator;
@@ -117,6 +118,11 @@ export class UICoordinator {
     this.hud.setBeaconProgress(world.beacons.progress, world.beacons.total);
     this.hud.setTitleMode(true);
     this.hud.onMapRequest(() => this.toggleMap());
+    this.homesteadActions = new HomesteadActions({
+      save: ctx.save, events: ctx.events, hud: this.hud,
+      companion: gameplay.companion, homestead: gameplay.homesteadProgress,
+      farm: gameplay.farm, economy: gameplay.economy,
+    });
     this.touch = new TouchControlsUI(ctx.input);
     this.photo = new PhotoModeUI();
     this.photo.onScreenshot(() => this.capture.takeScreenshot());
@@ -179,6 +185,7 @@ export class UICoordinator {
       onOpenJournal: () => {
         this.journal.openTab('farm');
       },
+      onOpenHomestead: () => this.homesteadActions.open('overview'),
     });
     this.shop = new ShopUI(gameplay.economy, {
       onClose: () => {
@@ -230,8 +237,10 @@ export class UICoordinator {
         this.photo.isOpen ||
         this.journal.isOpen ||
         this.worldMap.isOpen ||
+        this.homesteadActions.isOpen ||
         this.dialogue.isOpen,
       onOpenJournal: () => this.journal.openTab('farm'),
+      onOpenHomestead: () => this.homesteadActions.open('overview'),
       onToggleMusic: () => this.toggleMusic(!ctx.music.enabled),
       onToggleMute: () => this.toggleMute(),
       onToggleDebug: () => this.debug.toggle(),
@@ -254,20 +263,6 @@ export class UICoordinator {
       if (!this.title.isOpen) this.hud.showHint(`天气 · ${WEATHER_LABEL[weather]}`, 2.4);
     });
 
-    const refreshFarm = (): void => {
-      if (this.farmController.isOpen) this.farmController.refresh();
-      else this.farmController.refreshStatus();
-    };
-    ctx.events.on('farm:plot', refreshFarm);
-    ctx.events.on('farm:coins', refreshFarm);
-    ctx.events.on('farm:day', refreshFarm);
-    ctx.events.on('farm:shop-purchased', refreshFarm);
-    ctx.events.on('farm:order-accepted', refreshFarm);
-    ctx.events.on('farm:order-completed', refreshFarm);
-    ctx.events.on('farm:hearts', refreshFarm);
-    ctx.events.on('decor:placed', refreshFarm);
-    ctx.events.on('decor:purchased', refreshFarm);
-    ctx.events.on('market:dayStarted', refreshFarm);
     ctx.events.on('farm:shop-open', ({ open }) => {
       if (!open && this.farmController.isOpen) this.farmController.refresh();
     });
@@ -280,7 +275,6 @@ export class UICoordinator {
   async prebuild(): Promise<void> {
     await this.worldMap.prebuild();
   }
-
   get isWorldFrozen(): boolean {
     return (
       this.photo.isOpen ||
@@ -288,7 +282,8 @@ export class UICoordinator {
       this.worldMap.isOpen ||
       this.shop.isOpen ||
       this.dailySummary.isOpen ||
-      this.campfireActions.isOpen
+      this.campfireActions.isOpen ||
+      this.homesteadActions.isOpen
     );
   }
 
@@ -446,6 +441,10 @@ export class UICoordinator {
       if (input.consume('Escape')) this.release.handleEscape();
       return;
     }
+    if (this.homesteadActions.isOpen) {
+      if (input.consume('Escape') || input.consume('KeyJ')) this.homesteadActions.close();
+      return;
+    }
 
     if (this.campfireActions.isOpen) {
       if (input.consume('Escape') || input.consume('KeyE') || input.consume('KeyF')) {
@@ -538,6 +537,7 @@ export class UICoordinator {
       if (input.consume('KeyP')) this.setPhotoMode(true);
       if (input.consume('KeyE')) this.campfireActions.openCampfireMenu();
       if (input.consume('KeyH')) this.hud.toggleHidden();
+      if (input.consume('KeyJ')) { this.homesteadActions.open('overview'); return; }
       if (input.consume('KeyM')) this.toggleMute();
       if (input.consume('Backquote')) this.debug.toggle();
       return;
@@ -553,6 +553,7 @@ export class UICoordinator {
     }
     if (input.consume('KeyF')) this.gameplay.tryInteract();
     if (input.consume('KeyG')) this.journal.toggle();
+    if (input.consume('KeyJ')) this.homesteadActions.open();
     if (input.consume('KeyT')) this.world.sky.nextTime();
     if (input.consume('KeyY')) this.world.weatherSystem.next();
     if (input.consume('KeyN')) this.toggleMusic(!this.ctx.music.enabled);

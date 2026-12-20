@@ -32,17 +32,17 @@ export class TitleOverlay {
       <div class="title-horizon"></div>
       <div class="title-center">
         <span class="title-kicker">WINDISLE DRIFT · GHIBLI ART BOOK</span>
-        <span class="title-version">v1.3 · Township</span>
+        <span class="title-version">v1.4 · Terroir &amp; Windbell Sprout</span>
         <h1>风屿晴航</h1>
-        <p class="title-sub">风把海与山，写成了一封慢慢打开的信</p>
+        <p class="title-sub">风把土地与陪伴，写成了一部慢慢打开的庄园物语</p>
         <button type="button" class="title-start">${hasSave ? '继续航行' : '启航'}</button>
         <button type="button" class="title-import">导入存档</button>
         ${hasSave ? '<button type="button" class="title-restart">重新开始旅程</button>' : ''}
         <p class="title-error" role="status"></p>
       </div>
       <div class="title-foot">
-        <span>海陆空三栖漫游 · 晴风小镇 · 九位居民 · 顺滑驾驶手感</span>
-        <span class="title-keys">WASD 驾驶 / Tab 地图 / B 露营 / U 巡游</span>
+        <span>风土轮作 · 灵芽小穗 · 五章庄园物语 · 旧档无损同行</span>
+        <span class="title-keys">WASD 驾驶 / J 庄园手札 / G 旅行手账 / Tab 地图</span>
       </div>
       <input class="title-file" type="file" accept=".json,application/json" hidden />
     `;

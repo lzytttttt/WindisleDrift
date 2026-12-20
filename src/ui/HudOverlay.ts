@@ -101,6 +101,11 @@ export class HudOverlay {
         </div>
         <div class="beacon-pill"><span class="beacon-star">✦</span><span class="beacon-count">0 / 12</span><span class="beacon-label">风铃</span></div>
         <div class="farm-day-pill" title="晴风历法"><span class="farm-day-label">第 1 天</span><span class="farm-pill-divider"></span><span class="farm-coin-label">🍃 150</span><span class="farm-market-label"></span><span class="farm-forecast-label"></span></div>
+        <button class="hud-homestead-btn" type="button" title="打开庄园手札 · 看看小穗和风土">
+          <span class="hh-icon">🌱</span>
+          <span class="hh-copy"><b class="hh-title">小穗 Lv.1 · 雀跃</b><small class="hh-sub">庄园 Lv.1 · 新芽邻人</small></span>
+          <kbd>J</kbd>
+        </button>
         <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
       </div>
       <div class="hud-right">
@@ -118,8 +123,9 @@ export class HudOverlay {
           <div><kbd>Space</kbd><span>漂移 / 跃浪 / 展翼</span></div>
           <div><kbd>E</kbd><span>汽笛 / 共鸣</span></div>
           <div><kbd>F</kbd><span>交谈 / 敲钟 / 邮筒 / 农庄</span></div>
-          <div><kbd>1 ~ 4</kbd><span>农艺工具（农庄内）</span></div>
+          <div><kbd>0 ~ 4</kbd><span>农艺工具（农庄内）</span></div>
           <div><kbd>G</kbd><span>旅行手账</span></div>
+          <div><kbd>J</kbd><span>庄园手札</span></div>
           <div><kbd>C</kbd><span>切换视角</span></div>
           <div><kbd>R</kbd><span>安全复位</span></div>
           <div><kbd>T</kbd><span>时段流转</span></div>
@@ -195,6 +201,10 @@ export class HudOverlay {
     (this.root.querySelector('.ap-switch') as HTMLButtonElement).addEventListener('click', () =>
       this.autopilotRouteHandler?.(),
     );
+    (this.root.querySelector('.hud-homestead-btn') as HTMLButtonElement | null)?.addEventListener(
+      'click',
+      () => this.homesteadHandler?.(),
+    );
 
     this.bindEvents();
     document.getElementById('ui-root')?.appendChild(this.root);
@@ -207,6 +217,7 @@ export class HudOverlay {
   private titleMode = false;
   private mapHandler: (() => void) | null = null;
   private autopilotRouteHandler: (() => void) | null = null;
+  private homesteadHandler: (() => void) | null = null;
   readonly mapButton: HTMLButtonElement;
 
   onMapRequest(handler: () => void): void {
@@ -215,6 +226,18 @@ export class HudOverlay {
 
   onAutopilotRouteRequest(handler: () => void): void {
     this.autopilotRouteHandler = handler;
+  }
+
+  onHomesteadRequest(handler: () => void): void {
+    this.homesteadHandler = handler;
+  }
+
+  /** v1.4: HUD 上的常驻入口显示庄园等级 / 称号与小穗等级 / 心情。 */
+  setHomesteadStatus(level: number, title: string, companionLevel: number, moodLabel: string): void {
+    const titleEl = this.root.querySelector('.hh-title') as HTMLElement | null;
+    const subEl = this.root.querySelector('.hh-sub') as HTMLElement | null;
+    if (titleEl) titleEl.textContent = `小穗 Lv.${companionLevel} · ${moodLabel}`;
+    if (subEl) subEl.textContent = `庄园 Lv.${level} · ${title}`;
   }
 
   setMapOpen(open: boolean): void {
