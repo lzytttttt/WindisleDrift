@@ -8,6 +8,7 @@ import { HomesteadProgressSystem } from '../src/gameplay/HomesteadProgressSystem
 import type { PaintSystem } from '../src/gameplay/PaintSystem';
 import { SaveManager } from '../src/utils/SaveManager';
 
+export const SAVE_V12_KEY = 'windisle_drift_save_v12';
 export const SAVE_V11_KEY = 'windisle_drift_save_v11';
 export const SAVE_V10_KEY = 'windisle_drift_save_v10';
 export const SAVE_V09_KEY = 'windisle_drift_save_v09';

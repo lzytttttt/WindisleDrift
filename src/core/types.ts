@@ -12,6 +12,7 @@ export type RegionId =
   | 'STARLIGHT_ISLE'
   | 'SKY_ISLAND'
   | 'WINDISLE_TOWN'
+  | 'TIDAL_CLOISTER'
   | 'OPEN_SEA';
 
 export interface BiomeWeights {

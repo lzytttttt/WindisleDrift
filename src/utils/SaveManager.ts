@@ -49,7 +49,6 @@ import {
 import {
   HOMESTEAD_BADGES,
   HOMESTEAD_CHAPTERS,
-  SAVE_KEY_V11,
   SAVE_VERSION_V11,
   SOIL_RULES,
   clampVitality,
@@ -63,10 +62,19 @@ import {
   type HomesteadProgressSaveData,
   type HomesteadStats,
 } from '../config/v14Config';
+import {
+  SAVE_KEY_V12,
+  SAVE_VERSION_V12,
+  defaultDungeonData,
+  hasDungeonProgress,
+  sanitizeDungeonData,
+  type DungeonSaveData,
+} from '../config/v15Config';
 
 /**
- * v1.0 local persistence. v0.2 ~ v0.9 keys are migrated automatically and kept
- * in place so an older build can still be opened without losing the journey.
+ * v1.5 local persistence (schema v12). v0.2 ~ v1.4 keys are migrated
+ * automatically and kept in place so an older build can still be opened
+ * without losing the journey.
  */
 export interface SaveDataV06 {
   version: 6;
@@ -195,10 +203,19 @@ export interface SaveDataV11 extends Omit<SaveDataV10, 'version'> {
   homesteadProgress: HomesteadProgressSaveData;
 }
 
+/**
+ * v1.5「潮汐回声 · 沉眠回廊」存档：schema 12。
+ * 只新增 dungeon 一块；v11 的 companion / homesteadProgress 等字段原样保留。
+ */
+export interface SaveDataV12 extends Omit<SaveDataV11, 'version'> {
+  version: 12;
+  dungeon: DungeonSaveData;
+}
+
 export interface SaveImportResult {
   ok: boolean;
   message: string;
-  data?: SaveDataV11;
+  data?: SaveDataV12;
 }
 
 interface LegacySave {
@@ -235,9 +252,11 @@ interface LegacySave {
   finale?: unknown;
   companion?: unknown;
   homesteadProgress?: unknown;
+  dungeon?: unknown;
 }
 
-const STORAGE_KEY = SAVE_KEY_V11;
+const STORAGE_KEY = SAVE_KEY_V12;
+const LEGACY_V11_KEY = 'windisle_drift_save_v11';
 const LEGACY_V10_KEY = 'windisle_drift_save_v10';
 const LEGACY_V09_KEY = 'windisle_drift_save_v09';
 const LEGACY_V08_KEY = 'windisle_drift_save_v08';
@@ -379,9 +398,9 @@ export function defaultFinaleData(): FinaleSaveData {
   return { unlocked: false, watchedCount: 0 };
 }
 
-export function defaultSaveData(): SaveDataV11 {
+export function defaultSaveData(): SaveDataV12 {
   return {
-    version: SAVE_VERSION_V11,
+    version: SAVE_VERSION_V12,
     activatedBeacons: [],
     collectedShards: [],
     completedDeliveries: [],
@@ -414,6 +433,7 @@ export function defaultSaveData(): SaveDataV11 {
     finale: defaultFinaleData(),
     companion: defaultCompanionData(1),
     homesteadProgress: defaultHomesteadProgressData(),
+    dungeon: defaultDungeonData(),
   };
 }
 
@@ -1001,7 +1021,7 @@ export function validateImportedSaveShape(parsed: unknown): string | null {
     typeof version !== 'number' ||
     !Number.isInteger(version) ||
     version < 2 ||
-    version > SAVE_VERSION_V11
+    version > SAVE_VERSION_V12
   ) {
     return '无法识别的存档版本';
   }
@@ -1084,16 +1104,51 @@ export function validateImportedSaveShape(parsed: unknown): string | null {
       return '庄园统计结构损坏';
     }
   }
+  if (parsed.dungeon !== undefined) {
+    if (!isRecord(parsed.dungeon)) return '沉眠回廊存档结构损坏';
+    const dungeon = parsed.dungeon;
+    if (dungeon.introSeen !== undefined && typeof dungeon.introSeen !== 'boolean') {
+      return '回廊初见记录结构损坏';
+    }
+    for (const key of ['runsStarted', 'sand'] as const) {
+      const value = dungeon[key];
+      if (
+        value !== undefined &&
+        (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+      ) {
+        return '回廊数值非法';
+      }
+    }
+    if (dungeon.relics !== undefined && !Array.isArray(dungeon.relics)) {
+      return '回廊遗珍收藏结构损坏';
+    }
+    if (dungeon.lore !== undefined && !Array.isArray(dungeon.lore)) {
+      return '回廊回声收藏结构损坏';
+    }
+    if (dungeon.upgrades !== undefined && !isRecord(dungeon.upgrades)) {
+      return '回廊星图结构损坏';
+    }
+    if (dungeon.stats !== undefined && !isRecord(dungeon.stats)) {
+      return '回廊统计结构损坏';
+    }
+    if (
+      dungeon.activeRun !== undefined &&
+      dungeon.activeRun !== null &&
+      !isRecord(dungeon.activeRun)
+    ) {
+      return '回廊远征存档结构损坏';
+    }
+  }
   return null;
 }
 
 /**
  * Throttled localStorage writer + in-memory progress contract. Every gameplay
  * system writes through this class so a refresh always restores a consistent
- * snapshot. v0.2 ~ v0.9 data is migrated losslessly into v1.0.
+ * snapshot. v0.2 ~ v1.4 data is migrated losslessly into v1.5 (schema v12).
  */
 export class SaveManager {
-  readonly data: SaveDataV11;
+  readonly data: SaveDataV12;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
 
@@ -1108,7 +1163,7 @@ export class SaveManager {
   }
 
   /** Pure-ish migration used by the JSON importer and unit tests. */
-  static migrateImportedSave(parsed: unknown): SaveDataV11 | null {
+  static migrateImportedSave(parsed: unknown): SaveDataV12 | null {
     if (!isRecord(parsed)) return null;
     const probe = Object.create(SaveManager.prototype) as SaveManager;
     const base = defaultSaveData();
@@ -1120,7 +1175,7 @@ export class SaveManager {
     }
   }
 
-  private normalize(parsed: LegacySave, base: SaveDataV11): SaveDataV11 {
+  private normalize(parsed: LegacySave, base: SaveDataV12): SaveDataV12 {
     const fishing = sanitizeFishing(parsed.fishing);
     const farm = sanitizeFarm(parsed.farm);
     const isReturningPlayer =
@@ -1142,7 +1197,7 @@ export class SaveManager {
     const bottleQuests = sanitizeBottleQuests(parsed.bottleQuests, fishing);
     return {
       ...base,
-      version: SAVE_VERSION_V11,
+      version: SAVE_VERSION_V12,
       activatedBeacons: unique(
         Array.isArray(parsed.activatedBeacons) ? parsed.activatedBeacons.map(String) : [],
       ),
@@ -1203,14 +1258,15 @@ export class SaveManager {
       finale: sanitizeFinale(parsed.finale, bottleQuests.stamps),
       companion,
       homesteadProgress,
+      dungeon: sanitizeDungeonData(parsed.dungeon),
     };
   }
 
   private applySettings(
     parsed: LegacySave,
-    target: SaveDataV11,
-    base: SaveDataV11,
-  ): SaveDataV11 {
+    target: SaveDataV12,
+    base: SaveDataV12,
+  ): SaveDataV12 {
     target.quality =
       parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
         ? parsed.quality
@@ -1232,10 +1288,10 @@ export class SaveManager {
     }
   }
 
-  private read(): SaveDataV11 {
+  private read(): SaveDataV12 {
     const base = defaultSaveData();
     const current = this.readJson(STORAGE_KEY);
-    if (isRecord(current) && current.version === SAVE_VERSION_V11) {
+    if (isRecord(current) && current.version === SAVE_VERSION_V12) {
       try {
         const normalized = this.applySettings(
           current as LegacySave,
@@ -1246,11 +1302,12 @@ export class SaveManager {
         this.persist(normalized);
         return normalized;
       } catch (error) {
-        console.warn('[Windisle Drift] v1.0 save is malformed, checking legacy keys', error);
+        console.warn('[Windisle Drift] v1.5 save is malformed, checking legacy keys', error);
       }
     }
 
     const legacyKeys: { key: string; version: number; label: string }[] = [
+      { key: LEGACY_V11_KEY, version: 11, label: 'v1.4' },
       { key: LEGACY_V10_KEY, version: 10, label: 'v1.3' },
       { key: LEGACY_V09_KEY, version: 9, label: 'v0.9' },
       { key: LEGACY_V08_KEY, version: 8, label: 'v0.8' },
@@ -1272,7 +1329,7 @@ export class SaveManager {
         );
         this.persist(migrated);
         console.info(
-          `[Windisle Drift] ${entry.label} save migrated to v1.4 (companion + homesteadProgress added)`,
+          `[Windisle Drift] ${entry.label} save migrated to v1.5 (dungeon added)`,
         );
         return migrated;
       } catch (error) {
@@ -1282,7 +1339,7 @@ export class SaveManager {
     return base;
   }
 
-  private persist(data: SaveDataV11): void {
+  private persist(data: SaveDataV12): void {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -1360,7 +1417,8 @@ export class SaveManager {
       this.data.companion.xp > 0 ||
       this.data.homesteadProgress.xp > 0 ||
       this.data.homesteadProgress.chaptersCompleted.length > 0 ||
-      this.data.homesteadProgress.badges.length > 0
+      this.data.homesteadProgress.badges.length > 0 ||
+      hasDungeonProgress(this.data.dungeon)
     );
   }
 
@@ -1583,6 +1641,7 @@ export class SaveManager {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_V11_KEY);
       localStorage.removeItem(LEGACY_V10_KEY);
       localStorage.removeItem(LEGACY_V09_KEY);
       localStorage.removeItem(LEGACY_V08_KEY);

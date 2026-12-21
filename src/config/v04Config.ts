@@ -83,6 +83,15 @@ export const FAST_TRAVEL_SPOTS: FastTravelSpot[] = [
     region: 'WINDISLE_TOWN',
     unlockRadius: 34,
   },
+  {
+    id: 'tidal_cloister',
+    name: '沉眠回廊',
+    subtitle: '潮汐台地 · 退潮时显现的古代观潮所',
+    x: -50,
+    z: -2.2,
+    region: 'TIDAL_CLOISTER',
+    unlockRadius: 28,
+  },
 ];
 
 export const DEFAULT_UNLOCKED_LANDMARKS = ['station'];

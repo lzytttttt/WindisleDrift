@@ -1,10 +1,10 @@
 {
   "name": "windisle-drift",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "license": "MIT",
   "type": "module",
-  "description": "Windisle Drift v1.4 Terroir & Windbell Sprout - a hand-painted land/sea/air open-world micro adventure with soil vitality, crop rotation, harvest grades, a growing Windbell Sprout companion, five homestead chapters and a dedicated Homestead Chronicle journal.",
+  "description": "Windisle Drift v1.5 Tidal Echoes & The Slumbering Cloister - a hand-painted land/sea/air open-world micro adventure with a non-combat three-floor echo dungeon, lantern-lit exploration, memory rune trials, relics and a dedicated Cloister journal.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && node scripts/build.mjs",

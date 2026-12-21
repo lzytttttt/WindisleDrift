@@ -1,5 +1,5 @@
 /**
- * v1.4 production build wrapper.
+ * v1.5 production build wrapper.
  *
  * On this Windows host esbuild's post-bundle temp file cleanup can fail with
  * "Access is denied" when the file lives in the shared OS temp directory

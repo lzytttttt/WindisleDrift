@@ -169,6 +169,23 @@ export class Engine {
     this.composer.render();
   }
 
+  /**
+   * v1.5: render a separate scene/camera through the existing composer chain
+   * (HDR + bloom + output + colour grade) without touching the world scene.
+   * Used by the Slumbering Cloister's independent 3D view.
+   */
+  renderExternal(scene: THREE.Scene, camera: THREE.Camera): void {
+    const pass = this.composer.passes[0] as RenderPass;
+    const prevScene = pass.scene;
+    const prevCamera = pass.camera;
+    pass.scene = scene;
+    pass.camera = camera;
+    this.renderer.info.reset();
+    this.composer.render();
+    pass.scene = prevScene;
+    pass.camera = prevCamera;
+  }
+
   get drawCalls(): number {
     return this.renderer.info.render.calls;
   }

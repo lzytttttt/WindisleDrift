@@ -13,6 +13,7 @@ import { SkyIslandBuilder } from '../world/SkyIslandBuilder';
 import { LandmarksBuilder } from '../world/LandmarksBuilder';
 import { SceneDetailsBuilder } from '../world/SceneDetailsBuilder';
 import { TownBuilder } from '../world/TownBuilder';
+import { DungeonEntranceBuilder } from '../world/DungeonEntranceBuilder';
 import { GrassSystem } from '../world/GrassSystem';
 import { FlowerSeaSystem } from '../world/FlowerSeaSystem';
 import { BeaconSystem } from '../world/BeaconSystem';
@@ -54,6 +55,7 @@ export class WorldCoordinator {
   landmarks!: LandmarksBuilder;
   sceneDetails!: SceneDetailsBuilder;
   town!: TownBuilder;
+  dungeonEntrance!: DungeonEntranceBuilder;
   grass!: GrassSystem;
   flowers!: FlowerSeaSystem;
   beacons!: BeaconSystem;
@@ -128,6 +130,7 @@ export class WorldCoordinator {
       this.artTextures,
     );
     this.town = new TownBuilder(engine.scene, this.terrain, physics);
+    this.dungeonEntrance = new DungeonEntranceBuilder(engine.scene, this.terrain, physics);
     this.tram = new SeaTramSystem(engine.scene, events, physics);
     this.godRays = new GodRaySystem(engine.scene, this.terrain);
   }
@@ -228,6 +231,7 @@ export class WorldCoordinator {
     this.godRays.setLowDetail(low);
     this.farmBuilder?.setLowDetail(low);
     this.cropRenderer?.setLowDetail(low);
+    this.dungeonEntrance?.setLowDetail(low);
   }
 
   /** First frame atmosphere upload before the title screen paints. */
@@ -266,6 +270,7 @@ export class WorldCoordinator {
     this.godRays.update(dt, time, atm);
     this.sceneDetails.update(dt, time, atm, state);
     this.town.update(dt, time, atm);
+    this.dungeonEntrance.update(dt, time, atm);
     this.beacons.update(dt, time, state.position.x, state.position.z, atm);
     this.ambient.update(dt, time, atm);
     this.snowTracks.update(dt, state);

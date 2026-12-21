@@ -223,6 +223,11 @@ export class InputManager {
       [4, 'KeyC'],
       [5, 'KeyT'],
       [9, 'KeyG'],
+      // v1.5: standard-gamepad D-pad feeds the dungeon's grid movement (Arrow keys).
+      [12, 'ArrowUp'],
+      [13, 'ArrowDown'],
+      [14, 'ArrowLeft'],
+      [15, 'ArrowRight'],
     ];
     for (const [index, code] of mapping) {
       const down = pad.buttons[index]?.pressed ?? false;

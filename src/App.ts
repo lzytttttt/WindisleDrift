@@ -150,7 +150,7 @@ export class App {
     );
     (window as unknown as { __bootMs: number }).__bootMs = bootMs;
     console.info(
-      `[boot] v1.4.0 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
+      `[boot] v1.5.0 world ready in ${(bootMs / 1000).toFixed(2)}s · quality ${ctx.save.data.quality}`,
     );
   }
 
@@ -210,6 +210,7 @@ export class App {
     this.time += dt;
     this.ctx.input.pollGamepad();
     this.ui.handleActions();
+    const exploringDungeon = this.ui.isDungeonRendered;
     const state = this.gameplay.physics.state;
     // v1.3: all per-frame visuals consume the interpolated fixed-step snapshot.
     const renderState = this.gameplay.physics.getRenderState(alpha);
@@ -225,10 +226,12 @@ export class App {
     }
 
     const envDt = this.ui.isPhotoMode ? dt * 0.32 : dt;
-    this.weatherFrame = this.world.update(envDt, this.elapsed, renderState);
+    const worldDt = exploringDungeon ? 0 : envDt;
+    const gameplayDt = exploringDungeon ? dt : envDt;
+    this.weatherFrame = this.world.update(worldDt, this.elapsed, renderState);
     const atm = this.world.sky.atmosphere;
     this.ctx.audio.setWeatherAmbience(this.weatherFrame.rainIntensity, this.weatherFrame.aurora);
-    this.gameplay.update(envDt, this.elapsed, atm.lampStrength, renderState);
+    this.gameplay.update(gameplayDt, this.elapsed, atm.lampStrength, renderState);
     this.ctx.audio.update(dt, state);
     this.ctx.music.update(dt, {
       region: state.currentRegion,
@@ -238,9 +241,14 @@ export class App {
       dialogueOpen: this.ui.dialogue.isOpen,
       celebration: this.gameplay.isCelebrating,
       marketDay: this.gameplay.decor.isMarketDay,
+      dungeon: exploringDungeon,
     });
     this.ui.update(dt);
-    this.ctx.engine.render();
+    if (this.ui.isDungeonRendered) {
+      this.ctx.engine.renderExternal(this.gameplay.dungeonRenderer.scene, this.gameplay.dungeonRenderer.camera);
+    } else {
+      this.ctx.engine.render();
+    }
     this.ctx.input.endFrame();
   }
 

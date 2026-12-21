@@ -1,14 +1,14 @@
 import {
   SaveManager,
   validateImportedSaveShape,
-  type SaveDataV11,
+  type SaveDataV12,
   type SaveImportResult,
 } from '../utils/SaveManager';
 
 export type { SaveImportResult };
 
 /** Pretty, human-readable backup that round-trips through importSaveJson(). */
-export function exportSaveJson(data: SaveDataV11): string {
+export function exportSaveJson(data: SaveDataV12): string {
   return JSON.stringify(data, null, 2);
 }
 
@@ -16,11 +16,11 @@ export function saveFileName(now = new Date()): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  return `windisle-drift-v1.4-${y}${m}${d}.json`;
+  return `windisle-drift-v1.5-${y}${m}${d}.json`;
 }
 
 /**
- * Strict import pipeline: parse → structural guard → lossless migration to v11.
+ * Strict import pipeline: parse → structural guard → lossless migration to v12.
  * The caller's live SaveManager is never touched; an error result leaves the
  * current memory snapshot exactly as it was.
  */

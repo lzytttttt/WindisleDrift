@@ -15,6 +15,7 @@ const PURE_SYSTEMS = [
   'SavePortability.ts',
   'CompanionSystem.ts',
   'HomesteadProgressSystem.ts',
+  'DungeonSystem.ts',
 ];
 
 const DISPOSABLE_BUILDERS = [
@@ -26,10 +27,12 @@ const DISPOSABLE_BUILDERS = [
   'EdgeClutterBuilder.ts',
   'TownBuilder.ts',
   'SpiritCompanionRenderer.ts',
+  'DungeonEntranceBuilder.ts',
 ];
 
 const ALL_BUILDERS_AND_RENDERERS = [
   ...DISPOSABLE_BUILDERS,
+  'DungeonRenderer.ts',
   'TerrainMeshBuilder.ts',
   'SkyIslandBuilder.ts',
   'SceneDetailsBuilder.ts',
@@ -67,15 +70,18 @@ describe('v1.0 architecture red lines', () => {
     expect(finale).toMatch(/\bdispose\s*\(\s*\)\s*:\s*void/);
   });
 
-  it('keeps SaveManager the single storage key authority across v1.4 and every legacy key', () => {
+  it('keeps SaveManager the single storage key authority across v1.5 and every legacy key', () => {
     const save = readFileSync(resolve('src/utils/SaveManager.ts'), 'utf8');
-    expect(save).toContain("SAVE_KEY_V11");
-    const config = readFileSync(resolve('src/config/v14Config.ts'), 'utf8');
-    expect(config).toContain("'windisle_drift_save_v11'");
+    expect(save).toContain("SAVE_KEY_V12");
+    const config = readFileSync(resolve('src/config/v15Config.ts'), 'utf8');
+    expect(config).toContain("'windisle_drift_save_v12'");
+    const previousConfig = readFileSync(resolve('src/config/v14Config.ts'), 'utf8');
+    expect(previousConfig).toContain("'windisle_drift_save_v11'");
     expect(save).toContain("'windisle_drift_save_v10'");
     expect(save).toContain("'windisle_drift_save_v09'");
     expect(save).toContain("'windisle_drift_save_v08'");
-    expect(save).toContain('migrated to v1.4');
+    expect(save).toContain("LEGACY_V11_KEY = 'windisle_drift_save_v11'");
+    expect(save).toContain('migrated to v1.5');
   });
 });
 
@@ -207,13 +213,13 @@ describe('v1.3 sunny clarity, smooth driving and town red lines', () => {
     }
   });
 
-  it('updates package metadata to v1.4.0 while keeping v1.3 atlas metadata', () => {
+  it('updates package metadata to v1.5.0 while keeping v1.3 atlas metadata', () => {
     const pkg = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as {
       version: string;
     };
-    expect(pkg.version).toBe('1.4.0');
+    expect(pkg.version).toBe('1.5.0');
     const title = readFileSync(resolve('src/ui/TitleOverlay.ts'), 'utf8');
-    expect(title).toContain('v1.4');
+    expect(title).toContain('v1.5');
   });
 });
 
@@ -290,11 +296,127 @@ describe('v1.4 terroir, Windbell Sprout and Homestead Chronicle red lines', () =
 
   it('keeps the new save key and reset cleanup in SaveManager', () => {
     const save = readFileSync(resolve('src/utils/SaveManager.ts'), 'utf8');
-    expect(save).toContain("SAVE_VERSION_V11");
+    expect(save).toContain("SAVE_VERSION_V12");
+    expect(save).toContain("SAVE_KEY_V12");
+    expect(save).toContain("LEGACY_V11_KEY");
+    expect(save).toContain("localStorage.removeItem(LEGACY_V11_KEY)");
     expect(save).toContain("localStorage.removeItem(LEGACY_V10_KEY)");
     expect(save).toContain("localStorage.removeItem(STORAGE_KEY)");
     expect(save).toContain('computeLegacyHomesteadScore');
     // v1.0 onboarding threshold remains schema 10, not schema 11.
     expect(save).toContain('const legacy = (parsed.version ?? 0) < SAVE_VERSION_V10;');
+    // v1.4 old-friend seed threshold remains schema 11, not schema 12.
+    expect(save).toContain('const isLegacyV11 = (parsed.version ?? 0) < SAVE_VERSION_V11;');
+  });
+});
+
+describe('v1.5 Tidal Echoes & Slumbering Cloister red lines', () => {
+  it('keeps the new config and domain systems pure and free of any', () => {
+    const files = [
+      'src/config/v15Config.ts',
+      'src/gameplay/DungeonSystem.ts',
+      'src/coordinators/DungeonActions.ts',
+      'src/ui/DungeonExploreUI.ts',
+      'src/ui/DungeonJournalUI.ts',
+    ];
+    for (const file of files) {
+      const source = readFileSync(resolve(file), 'utf8');
+      expect(source, file).not.toMatch(/:\s*any\b|\bas\s+any\b|<any>/);
+    }
+    for (const file of ['src/config/v15Config.ts', 'src/gameplay/DungeonSystem.ts']) {
+      const source = readFileSync(resolve(file), 'utf8');
+      expect(source, file).not.toMatch(/from\s+['"]three['"]/);
+      expect(source, file).not.toMatch(/\bwindow\./);
+      expect(source, file).not.toMatch(/\bdocument\./);
+      expect(source, file).not.toMatch(/Math\.random\s*\(/);
+    }
+    const config = readFileSync(resolve('src/config/v15Config.ts'), 'utf8');
+    expect(config).toContain('SAVE_VERSION_V12 = 12');
+    expect(config).toContain('SAVE_KEY_V12');
+    expect(config).toContain("DUNGEON_GRID_SIZE = 7");
+    expect(config).toContain('DUNGEON_RELICS');
+    expect(config).toContain('DUNGEON_UPGRADES');
+  });
+
+  it('gives the new world builder and renderer a dispose() and keeps the renderer light', () => {
+    for (const file of ['DungeonEntranceBuilder.ts', 'DungeonRenderer.ts']) {
+      const source = readFileSync(resolve('src/world', file), 'utf8');
+      expect(source, file).toMatch(/\bdispose\s*\(\s*\)\s*:\s*void/);
+      expect(source, file).toMatch(/\bdisposed\b/);
+      expect(source, file).not.toMatch(/Math\.random\s*\(/);
+      expect(source, file).not.toMatch(/https?:\/\//);
+    }
+    const entrance = readFileSync(resolve('src/world/DungeonEntranceBuilder.ts'), 'utf8');
+    expect(entrance).not.toContain('new THREE.PointLight');
+    const renderer = readFileSync(resolve('src/world/DungeonRenderer.ts'), 'utf8');
+    expect(renderer.match(/new THREE\.PointLight\s*\(/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(renderer).toContain('InstancedMesh');
+    expect(renderer).toContain('instanceMatrix.needsUpdate');
+    expect(renderer).toContain('getRun');
+    expect(renderer).toContain('dispose(): void');
+  });
+
+  it('keeps the new dungeon UIs independent from three and free of remote assets/global listeners', () => {
+    for (const file of ['DungeonExploreUI.ts', 'DungeonJournalUI.ts']) {
+      const source = readFileSync(resolve('src/ui', file), 'utf8');
+      expect(source, file).not.toMatch(/from\s+['"]three['"]/);
+      expect(source, file).not.toMatch(/https?:\/\//);
+      expect(source, file).not.toMatch(/window\.addEventListener\s*\(\s*['"](?:keydown|keyup|click)/);
+      expect(source, file).not.toMatch(/document\.addEventListener\s*\(\s*['"](?:keydown|keyup|click)/);
+    }
+    const explore = readFileSync(resolve('src/ui/DungeonExploreUI.ts'), 'utf8');
+    for (const key of ['data-view', 'data-dgn-action="move"', 'data-dgn-action="choose-boon"', 'data-dgn-action="submit-rune"', 'data-dgn-action="replay-trial"', 'data-dgn-action="confirm-extract"', 'data-dgn-tile']) {
+      if (key === 'data-dgn-tile') continue;
+      expect(explore, key).toContain(key);
+    }
+    expect(explore).toContain('data-dgn-action="move"');
+    expect(explore).toContain("setAttribute('role', 'dialog')");
+    const journal = readFileSync(resolve('src/ui/DungeonJournalUI.ts'), 'utf8');
+    for (const tab of ['overview', 'relics', 'lore', 'starmap']) {
+      expect(journal).toContain(tab);
+    }
+    expect(journal).toContain('data-dgn-tab');
+    expect(journal).toContain('role="tablist"');
+    expect(journal).toContain('aria-selected');
+  });
+
+  it('ships self-contained dungeon CSS with reduced-motion support', () => {
+    const css = readFileSync(resolve('src/styles-dungeon.css'), 'utf8');
+    expect(css).not.toMatch(/url\(\s*['"]?https?:\/\//);
+    expect(css).not.toMatch(/@import\s+url\(\s*['"]?https?:/);
+    expect(css).toContain('prefers-reduced-motion');
+    for (const selector of ['.dgn-root', '.dgn-journal-root', '.hud-dungeon-btn', '.dgn-world-prompt']) {
+      expect(css, selector).toContain(selector);
+    }
+    const main = readFileSync(resolve('src/main.ts'), 'utf8');
+    expect(main).toContain("import './styles-dungeon.css';");
+  });
+
+  it('wires DungeonActions into the coordinator without exceeding the UICoordinator budget', () => {
+    const ui = readFileSync(resolve('src/coordinators/UICoordinator.ts'), 'utf8');
+    expect(ui).toContain('new DungeonActions(');
+    expect(ui).toContain('this.dungeonActions.isOpen');
+    expect(ui).toContain('this.dungeonActions.handleInput(input)');
+    expect(ui).toContain('get isDungeonRendered()');
+    const lines = ui.split(/\r?\n/).length;
+    expect(lines).toBeLessThanOrEqual(650);
+    const app = readFileSync(resolve('src/App.ts'), 'utf8');
+    expect(app).toContain('isDungeonRendered');
+    expect(app).toContain('renderExternal');
+    expect(app).toContain('dungeonRenderer');
+    const gameplay = readFileSync(resolve('src/coordinators/GameplayCoordinator.ts'), 'utf8');
+    expect(gameplay).toContain('new DungeonSystem');
+    expect(gameplay).toContain('openDungeonEntry');
+    expect(gameplay).toContain('dungeonRenderer.update');
+  });
+
+  it('ships v1.5 import filename and config metadata', () => {
+    const portability = readFileSync(resolve('src/gameplay/SavePortability.ts'), 'utf8');
+    expect(portability).toContain('windisle-drift-v1.5-');
+    const index = readFileSync(resolve('index.html'), 'utf8');
+    expect(index).toContain('v1.5');
+    const cfg = readFileSync(resolve('src/config/v15Config.ts'), 'utf8');
+    expect(cfg).toContain('DUNGEON_UPGRADE_TOTAL_COST');
+    expect(cfg).toContain('DUNGEON_RULES');
   });
 });

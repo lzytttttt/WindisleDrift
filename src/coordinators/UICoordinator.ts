@@ -29,6 +29,7 @@ import { CaptureActions } from './CaptureActions';
 import { CampfireActions } from './CampfireActions';
 import { ReleaseController } from './ReleaseController';
 import { HomesteadActions } from './HomesteadActions';
+import { DungeonActions } from './DungeonActions';
 
 interface UICallbacks {
   onStartJourney: () => void;
@@ -55,6 +56,7 @@ export class UICoordinator {
   readonly dailySummary: DailySummaryUI;
   readonly fishingUI: FishingUI;
   readonly homesteadActions: HomesteadActions;
+  readonly dungeonActions: DungeonActions;
   private ctx: AppContext;
   private world: WorldCoordinator;
   private gameplay: GameplayCoordinator;
@@ -123,6 +125,7 @@ export class UICoordinator {
       companion: gameplay.companion, homestead: gameplay.homesteadProgress,
       farm: gameplay.farm, economy: gameplay.economy,
     });
+    this.dungeonActions = new DungeonActions({ save: ctx.save, events: ctx.events, hud: this.hud, dungeon: gameplay.dungeon });
     this.touch = new TouchControlsUI(ctx.input);
     this.photo = new PhotoModeUI();
     this.photo.onScreenshot(() => this.capture.takeScreenshot());
@@ -238,6 +241,7 @@ export class UICoordinator {
         this.journal.isOpen ||
         this.worldMap.isOpen ||
         this.homesteadActions.isOpen ||
+        this.dungeonActions.isOpen ||
         this.dialogue.isOpen,
       onOpenJournal: () => this.journal.openTab('farm'),
       onOpenHomestead: () => this.homesteadActions.open('overview'),
@@ -276,27 +280,14 @@ export class UICoordinator {
     await this.worldMap.prebuild();
   }
   get isWorldFrozen(): boolean {
-    return (
-      this.photo.isOpen ||
-      this.journal.isOpen ||
-      this.worldMap.isOpen ||
-      this.shop.isOpen ||
-      this.dailySummary.isOpen ||
-      this.campfireActions.isOpen ||
-      this.homesteadActions.isOpen
-    );
+    return this.photo.isOpen || this.journal.isOpen || this.worldMap.isOpen || this.shop.isOpen ||
+      this.dailySummary.isOpen || this.campfireActions.isOpen || this.homesteadActions.isOpen || this.dungeonActions.isOpen;
   }
 
   /** Menus freeze the world; dialogue / campfire / farm / fishing only lock driving. */
   get isDrivingLocked(): boolean {
-    return (
-      this.isWorldFrozen ||
-      this.dialogue.isOpen ||
-      this.gameplay.isCamping ||
-      this.farmController?.isOpen ||
-      this.gameplay.isFishing ||
-      (this.release?.isFinaleActive ?? false)
-    );
+    return this.isWorldFrozen || this.dialogue.isOpen || this.gameplay.isCamping || this.farmController?.isOpen ||
+      this.gameplay.isFishing || (this.release?.isFinaleActive ?? false);
   }
 
   get isFinaleActive(): boolean {
@@ -310,6 +301,8 @@ export class UICoordinator {
   get isPhotoMode(): boolean {
     return this.photo.isOpen;
   }
+
+  get isDungeonRendered(): boolean { return !this.title.isOpen && this.dungeonActions.isExploring; }
 
   applyQuality(quality: QualityLevel, announce = true): void {
     const preset = QUALITY_PRESETS[quality];
@@ -344,7 +337,7 @@ export class UICoordinator {
 
   setPhotoMode(active: boolean): void {
     if (this.photo.isOpen === active) return;
-    if (active && (this.dialogue.isOpen || this.journal.isOpen || this.worldMap.isOpen)) return;
+    if (active && (this.dialogue.isOpen || this.journal.isOpen || this.worldMap.isOpen || this.dungeonActions.isOpen)) return;
     if (active) {
       if (this.gameplay.isCamping) this.gameplay.closeCampfire('篝火收好 · 先把这一刻拍下来');
       this.gameplay.stopAutopilot(false);
@@ -417,6 +410,8 @@ export class UICoordinator {
     this.campfireActions.openWorkshopMenu();
   }
 
+  openDungeonEntry(): void { this.dungeonActions.openEntry(); }
+
   refreshFarmHudDebug(): void {
     this.farmController.refresh();
   }
@@ -425,10 +420,11 @@ export class UICoordinator {
     this.hud.setTitleMode(false);
     this.onboarding.beginJourney();
     this.release.beginJourney();
+    this.dungeonActions.beginJourney();
   }
 
   private toggleMap(): void {
-    if (this.title.isOpen || this.photo.isOpen || this.journal.isOpen || this.dialogue.isOpen) return;
+    if (this.title.isOpen || this.photo.isOpen || this.journal.isOpen || this.dialogue.isOpen || this.dungeonActions.isOpen) return;
     this.worldMap.toggle();
     this.ctx.events.emit('worldmap:toggle', { open: this.worldMap.isOpen });
     this.hud.setMapOpen(this.worldMap.isOpen);
@@ -441,6 +437,7 @@ export class UICoordinator {
       if (input.consume('Escape')) this.release.handleEscape();
       return;
     }
+    if (this.dungeonActions.isActive) { this.dungeonActions.handleInput(input); return; }
     if (this.homesteadActions.isOpen) {
       if (input.consume('Escape') || input.consume('KeyJ')) this.homesteadActions.close();
       return;
@@ -554,6 +551,7 @@ export class UICoordinator {
     if (input.consume('KeyF')) this.gameplay.tryInteract();
     if (input.consume('KeyG')) this.journal.toggle();
     if (input.consume('KeyJ')) this.homesteadActions.open();
+    if (input.consume('KeyK')) this.dungeonActions.openJournal();
     if (input.consume('KeyT')) this.world.sky.nextTime();
     if (input.consume('KeyY')) this.world.weatherSystem.next();
     if (input.consume('KeyN')) this.toggleMusic(!this.ctx.music.enabled);
@@ -623,6 +621,7 @@ export class UICoordinator {
         : null;
     this.fishingUI.setPrompt(fishingPrompt);
     this.farmController.update();
+    this.dungeonActions.update(dt, this.ctx.input, this.title.isOpen, this.isWorldFrozen, this.world.dungeonEntrance.isNearEntrance(state.position.x, state.position.z, state.position.y, state.speed, state.mode));
     if (this.photo.isOpen) this.photo.setFov(this.cameraRig.currentFov);
     this.debug.update(dt);
     this.beaconTimer -= dt;

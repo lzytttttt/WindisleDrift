@@ -5,9 +5,10 @@ import {
   validateAndMigrateImportedSave,
 } from '../src/gameplay/SavePortability';
 import { SaveManager } from '../src/utils/SaveManager';
-import { installMemoryStorage } from './testUtils';
+import { defaultDungeonData } from '../src/config/v15Config';
+import { SAVE_V12_KEY, installMemoryStorage } from './testUtils';
 
-describe('v1.0 save JSON portability', () => {
+describe('save JSON portability (schema v12)', () => {
   beforeEach(() => {
     installMemoryStorage();
   });
@@ -18,16 +19,16 @@ describe('v1.0 save JSON portability', () => {
     save.data.farm.coins = 1234;
     save.data.fishing.totalCaught = 9;
     const text = exportSaveJson(save.data);
-    expect(text).toContain('\n  "version": 11');
+    expect(text).toContain('\n  "version": 12');
     const result = validateAndMigrateImportedSave(text);
     expect(result.ok).toBe(true);
-    expect(result.data?.version).toBe(11);
+    expect(result.data?.version).toBe(12);
     expect(result.data?.farm.day).toBe(13);
     expect(result.data?.farm.coins).toBe(1234);
     expect(result.data?.fishing.totalCaught).toBe(9);
   });
 
-  it('accepts a v0.8 backup and migrates it to v11 defaults', () => {
+  it('accepts a v0.8 backup and migrates it to v12 defaults', () => {
     const raw = JSON.stringify({
       version: 8,
       farm: { day: 6, coins: 512, tomorrowWeather: 'MISTY' },
@@ -37,13 +38,14 @@ describe('v1.0 save JSON portability', () => {
     });
     const result = validateAndMigrateImportedSave(raw);
     expect(result.ok).toBe(true);
-    expect(result.data?.version).toBe(11);
+    expect(result.data?.version).toBe(12);
     expect(result.data?.farm.day).toBe(6);
     expect(result.data?.farm.coins).toBe(512);
     expect(result.data?.fishing.totalCaught).toBe(2);
     expect(result.data?.bottleQuests.status.bottle_02).toBe('active');
     expect(result.data?.onboarding.completed).toBe(true);
     expect(result.data?.finale.unlocked).toBe(false);
+    expect(result.data?.dungeon).toEqual(defaultDungeonData());
   });
 
   it('migrates a v0.9 backup and unlocks the finale after five stamps', () => {
@@ -100,10 +102,10 @@ describe('v1.0 save JSON portability', () => {
 
   it('generates the documented dated backup filename', () => {
     const name = saveFileName(new Date(2026, 11, 10));
-    expect(name).toBe('windisle-drift-v1.4-20261210.json');
+    expect(name).toBe('windisle-drift-v1.5-20261210.json');
   });
 
-  it('round-trips v11 companion and homesteadProgress blocks through export / import', () => {
+  it('round-trips companion and homesteadProgress blocks through export / import', () => {
     const save = new SaveManager();
     save.data.companion.xp = 200;
     save.data.companion.mood = 88;
@@ -119,7 +121,7 @@ describe('v1.0 save JSON portability', () => {
     const text = exportSaveJson(save.data);
     const result = validateAndMigrateImportedSave(text);
     expect(result.ok).toBe(true);
-    expect(result.data?.version).toBe(11);
+    expect(result.data?.version).toBe(12);
     expect(result.data?.companion).toEqual({
       xp: 200,
       mood: 88,
@@ -133,7 +135,7 @@ describe('v1.0 save JSON portability', () => {
     expect(result.data?.homesteadProgress.stats.harvests).toBe(9);
   });
 
-  it('migrates a v1.0–1.3 backup to v11 without losing onboarding or old blocks, and grants the seed', () => {
+  it('migrates a v1.0–1.3 backup to v12 without losing onboarding or old blocks, and grants the seed', () => {
     const raw = JSON.stringify({
       version: 10,
       activatedBeacons: ['0'],
@@ -149,7 +151,7 @@ describe('v1.0 save JSON portability', () => {
     });
     const result = validateAndMigrateImportedSave(raw);
     expect(result.ok).toBe(true);
-    expect(result.data?.version).toBe(11);
+    expect(result.data?.version).toBe(12);
     expect(result.data?.farm.coins).toBe(777);
     expect(result.data?.farm.plots[0]).toMatchObject({ cropId: 'turnip', mature: true, golden: true, vitality: 78 });
     expect(result.data?.onboarding).toEqual({
@@ -180,5 +182,69 @@ describe('v1.0 save JSON portability', () => {
     );
     expect(badProgress.ok).toBe(false);
     expect(save.data.farm.coins).toBe(444);
+  });
+
+  it('round-trips the v12 dungeon block and migrates a v11 backup without losing data', () => {
+    const save = new SaveManager();
+    save.data.farm.day = 15;
+    save.data.farm.coins = 2222;
+    save.data.dungeon.introSeen = true;
+    save.data.dungeon.runsStarted = 2;
+    save.data.dungeon.sand = 66;
+    save.data.dungeon.relics = ['tide_conch', 'moss_wick'];
+    save.data.dungeon.lore = ['echo_bell'];
+    save.data.dungeon.upgrades = { lantern: 2, satchel: 1, wayfinder: 0, tide_breath: 0, scout: 0 };
+    save.data.dungeon.stats = {
+      ...save.data.dungeon.stats,
+      steps: 42,
+      runsCompleted: 1,
+      bestFloor: 2,
+    };
+    const text = exportSaveJson(save.data);
+    expect(text).toContain('\n  "version": 12');
+    expect(text).toContain('\n  "dungeon": {');
+    const roundtrip = validateAndMigrateImportedSave(text);
+    expect(roundtrip.ok).toBe(true);
+    expect(roundtrip.data?.version).toBe(12);
+    expect(roundtrip.data?.dungeon).toEqual(save.data.dungeon);
+
+    // v1.4 的 v11 备份没有 dungeon 块，仍可无损升级到 v12 并获得默认回廊档。
+    const v11 = JSON.parse(text) as { version: number; dungeon?: unknown };
+    v11.version = 11;
+    delete v11.dungeon;
+    const migrated = validateAndMigrateImportedSave(JSON.stringify(v11));
+    expect(migrated.ok).toBe(true);
+    expect(migrated.data?.version).toBe(12);
+    expect(migrated.data?.dungeon).toEqual(defaultDungeonData());
+    expect(migrated.data?.farm.day).toBe(15);
+    expect(migrated.data?.farm.coins).toBe(2222);
+  });
+
+  it('rejects a malformed dungeon block in a v12 backup before touching a live save', () => {
+    const save = new SaveManager();
+    save.data.farm.coins = 987;
+    save.flush();
+    const before = save.exportSaveJson();
+    const bad = save.importSaveJson(
+      JSON.stringify({ version: 12, dungeon: { activeRun: 'not-an-object' } }),
+    );
+    expect(bad.ok).toBe(false);
+    expect(bad.message).toContain('回廊');
+    expect(save.exportSaveJson()).toBe(before);
+    expect(save.data.farm.coins).toBe(987);
+  });
+
+  it('writes the imported v12 snapshot under the v12 storage key', () => {
+    const storage = installMemoryStorage();
+    const save = new SaveManager();
+    save.data.dungeon.sand = 12;
+    const result = save.importSaveJson(exportSaveJson(save.data));
+    expect(result.ok).toBe(true);
+    const written = JSON.parse(storage.getItem(SAVE_V12_KEY)!) as {
+      version: number;
+      dungeon: { sand: number };
+    };
+    expect(written.version).toBe(12);
+    expect(written.dungeon.sand).toBe(12);
   });
 });

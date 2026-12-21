@@ -106,6 +106,11 @@ export class HudOverlay {
           <span class="hh-copy"><b class="hh-title">小穗 Lv.1 · 雀跃</b><small class="hh-sub">庄园 Lv.1 · 新芽邻人</small></span>
           <kbd>J</kbd>
         </button>
+        <button class="hud-dungeon-btn" type="button" title="打开回廊手记 · 沉眠回廊">
+          <span class="hd-icon">◈</span>
+          <span class="hd-copy"><b class="hd-title">沉眠回廊</b><small class="hd-sub">星潮砂 0 · 遗珍 0/6</small></span>
+          <kbd>K</kbd>
+        </button>
         <div class="boost-ring" title="顺风加速槽"><span>风</span></div>
       </div>
       <div class="hud-right">
@@ -122,10 +127,11 @@ export class HudOverlay {
           <div><kbd>Shift</kbd><span>顺风加速</span></div>
           <div><kbd>Space</kbd><span>漂移 / 跃浪 / 展翼</span></div>
           <div><kbd>E</kbd><span>汽笛 / 共鸣</span></div>
-          <div><kbd>F</kbd><span>交谈 / 敲钟 / 邮筒 / 农庄</span></div>
+          <div><kbd>F</kbd><span>交谈 / 敲钟 / 邮筒 / 农庄 / 回廊</span></div>
           <div><kbd>0 ~ 4</kbd><span>农艺工具（农庄内）</span></div>
           <div><kbd>G</kbd><span>旅行手账</span></div>
           <div><kbd>J</kbd><span>庄园手札</span></div>
+          <div><kbd>K</kbd><span>回廊手记</span></div>
           <div><kbd>C</kbd><span>切换视角</span></div>
           <div><kbd>R</kbd><span>安全复位</span></div>
           <div><kbd>T</kbd><span>时段流转</span></div>
@@ -205,6 +211,10 @@ export class HudOverlay {
       'click',
       () => this.homesteadHandler?.(),
     );
+    (this.root.querySelector('.hud-dungeon-btn') as HTMLButtonElement | null)?.addEventListener(
+      'click',
+      () => this.dungeonHandler?.(),
+    );
 
     this.bindEvents();
     document.getElementById('ui-root')?.appendChild(this.root);
@@ -218,6 +228,7 @@ export class HudOverlay {
   private mapHandler: (() => void) | null = null;
   private autopilotRouteHandler: (() => void) | null = null;
   private homesteadHandler: (() => void) | null = null;
+  private dungeonHandler: (() => void) | null = null;
   readonly mapButton: HTMLButtonElement;
 
   onMapRequest(handler: () => void): void {
@@ -230,6 +241,39 @@ export class HudOverlay {
 
   onHomesteadRequest(handler: () => void): void {
     this.homesteadHandler = handler;
+  }
+
+  onDungeonRequest(handler: () => void): void {
+    this.dungeonHandler = handler;
+  }
+
+  /** v1.5: 回廊全屏层（入场/探索/结算/手记）打开时暂时隐藏世界 HUD。 */
+  setDungeonMode(active: boolean): void {
+    this.root.classList.toggle('dungeon-open', active);
+    this.root.style.display = active ? 'none' : '';
+  }
+
+  /** v1.5: HUD 常驻回廊入口；有活动远征时改为显示所在层与灯焰。 */
+  setDungeonStatus(
+    sand: number,
+    relicCount: number,
+    loreCount: number,
+    active: { floorIndex: number; lantern: number; lanternMax: number } | null,
+  ): void {
+    const button = this.root.querySelector('.hud-dungeon-btn') as HTMLElement | null;
+    const titleEl = this.root.querySelector('.hd-title') as HTMLElement | null;
+    const subEl = this.root.querySelector('.hd-sub') as HTMLElement | null;
+    if (!button) return;
+    button.classList.toggle('active-run', active !== null);
+    if (active) {
+      if (titleEl) titleEl.textContent = `远征中 · 第 ${active.floorIndex} 层`;
+      if (subEl) subEl.textContent = `灯焰 ${active.lantern}/${active.lanternMax} · 点按继续`;
+      button.title = `继续沉眠回廊远征 · 第 ${active.floorIndex} 层`;
+    } else {
+      if (titleEl) titleEl.textContent = '沉眠回廊';
+      if (subEl) subEl.textContent = `星潮砂 ${sand} · 遗珍 ${relicCount}/6 · 回声 ${loreCount}/9`;
+      button.title = '打开回廊手记 · 沉眠回廊';
+    }
   }
 
   /** v1.4: HUD 上的常驻入口显示庄园等级 / 称号与小穗等级 / 心情。 */

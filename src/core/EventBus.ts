@@ -6,6 +6,17 @@ import type {
   CompanionStageId,
   HarvestQuality,
 } from '../config/v14Config';
+import type {
+  DungeonBoonId,
+  DungeonDiscoveryEvent,
+  DungeonLoreId,
+  DungeonRelicId,
+  DungeonRuneId,
+  DungeonRunSummary,
+  DungeonSfxKind,
+  DungeonTileType,
+  DungeonUpgradeId,
+} from '../config/v15Config';
 import type { DecorId, FishId, FishingZone } from '../config/v08Config';
 import type {
   ActiveBuff,
@@ -232,6 +243,71 @@ export interface GameEvents {
   'finale:ended': { completed: boolean };
   // ---- v1.3 Windisle Town --------------------------------------------------
   'town:bell': { x: number; z: number };
+
+  // ---- v1.5 Tidal Echoes / Slumbering Cloister ------------------------------
+  'dungeon:run-started': { day: number; id: number; seed: number; lanternMax: number };
+  'dungeon:step': {
+    floorIndex: number;
+    tileId: number;
+    type: DungeonTileType;
+    fresh: boolean;
+    spent: number;
+    lantern: number;
+    message: string;
+  };
+  'dungeon:discovery': DungeonDiscoveryEvent;
+  'dungeon:altar-opened': { tileId: number; options: DungeonBoonId[] };
+  'dungeon:altar-skipped': { tileId: number };
+  'dungeon:boon-chosen': {
+    boonId: DungeonBoonId;
+    name: string;
+    tileId: number;
+    effectSummary: string;
+  };
+  'dungeon:trial-started': {
+    tileId: number;
+    sequence: DungeonRuneId[];
+    isFinal: boolean;
+    intro: string;
+    title: string;
+  };
+  'dungeon:trial-progress': {
+    tileId: number;
+    rune: DungeonRuneId;
+    correct: boolean;
+    progress: number;
+    length: number;
+    lantern: number;
+    failures: number;
+  };
+  'dungeon:trial-solved': {
+    tileId: number;
+    isFinal: boolean;
+    sequence: DungeonRuneId[];
+    sandGained: number;
+    message: string;
+    title: string;
+  };
+  'dungeon:trial-skipped': { tileId: number };
+  'dungeon:floor-changed': {
+    floorIndex: number;
+    name: string;
+    lantern: number;
+    lanternMax: number;
+    restored: number;
+  };
+  'dungeon:run-ended': DungeonRunSummary;
+  'dungeon:upgrade-bought': {
+    upgradeId: DungeonUpgradeId;
+    level: number;
+    cost: number;
+    sand: number;
+    name: string;
+    effectText: string;
+  };
+  'dungeon:relic-found': { relicId: DungeonRelicId; name: string };
+  'dungeon:lore-found': { loreId: DungeonLoreId; title: string };
+  'dungeon:sfx': { kind: DungeonSfxKind };
 }
 
 type Listener<T> = (payload: T) => void;

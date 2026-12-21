@@ -2,6 +2,7 @@ import './styles.css';
 import './styles-artbook.css';
 import './styles-homestead.css';
 import './styles-homestead-hud.css';
+import './styles-dungeon.css';
 import { App } from './App';
 import { reportBootProgress } from './utils/async';
 import { assetUrl } from './utils/TextureLibrary';

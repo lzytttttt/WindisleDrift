@@ -40,6 +40,8 @@ import { FishingRodRenderer } from '../world/FishingRodRenderer';
 import { SpiritCompanionRenderer } from '../world/SpiritCompanionRenderer';
 import { getExplorationSummary, type ExplorationSummary } from '../gameplay/exploration';
 import { CelebrationSystem } from '../world/CelebrationSystem';
+import { DungeonSystem } from '../gameplay/DungeonSystem';
+import { DungeonRenderer } from '../world/DungeonRenderer';
 
 type CampfireResult = 'opened' | 'closed' | 'blocked';
 
@@ -75,6 +77,8 @@ export class GameplayCoordinator {
   companion!: CompanionSystem;
   homesteadProgress!: HomesteadProgressSystem;
   spiritCompanion!: SpiritCompanionRenderer;
+  dungeon!: DungeonSystem;
+  dungeonRenderer!: DungeonRenderer;
 
   private ctx: AppContext;
   private world: WorldCoordinator;
@@ -113,6 +117,8 @@ export class GameplayCoordinator {
     engine.scene.add(this.vehicle.root);
     this.paint = new PaintSystem(this.vehicle, events, save);
     this.economy = new EconomySystem(save, events, this.paint);
+    this.dungeon = new DungeonSystem({ save, events });
+    this.dungeonRenderer = new DungeonRenderer(() => this.dungeon.activeRun);
     this.farm = new FarmSystem(save, events, this.economy);
     this.companion = new CompanionSystem(save, events, this.economy);
     this.homesteadProgress = new HomesteadProgressSystem(save, events, this.economy);
@@ -373,6 +379,7 @@ export class GameplayCoordinator {
     this.decor.update();
     this.fishing.update(dt);
     this.fishingRod.update(dt, time, visual, this.fishing);
+    this.dungeonRenderer.update(dt, time, this.dungeon.activeRun !== null, this.ctx.save.data.quality === 'low');
     this.updateFarmCalendar();
     this.updateVisitVisuals();
     this.updateLotusChime(dt, s.position.x, s.position.z);
@@ -792,6 +799,12 @@ export class GameplayCoordinator {
         this.ui?.enterFarmMode();
         return;
       }
+    }
+    if (this.world.dungeonEntrance.isNearEntrance(s.position.x, s.position.z, s.position.y, s.speed, s.mode)) {
+      if (this.autopilot.active) this.stopAutopilot(false);
+      if (this.campfire.isActive) this.closeCampfire('营地收起 · 去听一听回廊的潮声');
+      this.ui?.openDungeonEntry();
+      return;
     }
     // v1.3: standing at the clock tower's front step rings the town bell
     // before nearby residents can claim the F prompt.

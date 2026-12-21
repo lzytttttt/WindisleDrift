@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CREEK, MOUNTAIN_ROAD, ROADS, WORLD } from '../config/worldConfig';
 import { HOMESTEAD_PLATEAU } from '../config/v10Config';
 import { TOWN_REGION_RADIUS, TOWN_SQUARE } from '../config/v13Config';
+import { CLOISTER_LAYOUT } from '../config/v15Config';
 import type { BiomeWeights, RegionId } from '../core/types';
 import {
   clamp,
@@ -361,6 +362,12 @@ export class TerrainSampler {
     const islandDist = Math.hypot(x - WORLD.island.centerX, z - WORLD.island.centerZ);
     if (islandDist < 60) return 'STARLIGHT_ISLE';
     if (y < -0.2 && islandDist > 60) return 'OPEN_SEA';
+    if (
+      y > 0 &&
+      Math.hypot(x - CLOISTER_LAYOUT.x, z - CLOISTER_LAYOUT.z) <= CLOISTER_LAYOUT.regionRadius
+    ) {
+      return 'TIDAL_CLOISTER';
+    }
     if (Math.hypot(x - TOWN_SQUARE.centerX, z - TOWN_SQUARE.centerZ) < TOWN_REGION_RADIUS) {
       return 'WINDISLE_TOWN';
     }

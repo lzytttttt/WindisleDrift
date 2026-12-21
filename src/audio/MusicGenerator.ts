@@ -10,6 +10,8 @@ export interface MusicContext {
   dialogueOpen: boolean;
   celebration: boolean;
   marketDay: boolean;
+  /** v1.5: inside the Slumbering Cloister (64 BPM, music box + pad, -5 st). */
+  dungeon?: boolean;
 }
 
 const CHORDS_MIDI: number[][] = [
@@ -53,6 +55,7 @@ export class MusicGenerator {
   private barsInPhrase = 0;
   private musicBoxBlend = 0;
   private padLevel = 0;
+  private dungeonMode = false;
   private time = 0;
   private rngSeed = 9157;
 
@@ -185,13 +188,25 @@ export class MusicGenerator {
       context.region === 'SKY_ISLAND' ||
       context.weather === 'AURORA' ||
       context.timeOfDay === 'NIGHT';
-    this.musicBoxBlend = damp(this.musicBoxBlend, snowy ? 1 : 0, 0.45, dt);
-    this.padLevel = damp(this.padLevel, context.gliding || context.celebration ? 1 : 0, 1.5, dt);
+    this.dungeonMode = context.dungeon === true;
+    this.musicBoxBlend = damp(this.musicBoxBlend, this.dungeonMode || snowy ? 1 : 0, 0.45, dt);
+    this.padLevel = damp(
+      this.padLevel,
+      this.dungeonMode || context.gliding || context.celebration ? 1 : 0,
+      1.5,
+      dt,
+    );
 
     if (!this.userEnabled || this.hidden) return;
     if (this.nextBarTime < now) this.nextBarTime = now + 0.2;
 
-    const bpm = context.marketDay ? 92 : context.weather === 'SUNSHOWER' ? 70 : 76;
+    const bpm = this.dungeonMode
+      ? 64
+      : context.marketDay
+        ? 92
+        : context.weather === 'SUNSHOWER'
+          ? 70
+          : 76;
     const beat = 60 / bpm;
     const barLength = beat * 4;
     let guard = 0;
@@ -214,12 +229,12 @@ export class MusicGenerator {
     const chordRoot = chord[0] - 12;
 
     // Gentle low root.
-    this.playNote(midiToFreq(chordRoot), when, box ? 0.022 : 0.045, box, 0.9);
+    this.playNote(this.noteFrequency(chordRoot), when, box ? 0.022 : 0.045, box, 0.9);
     // Sparse accompaniment, two soft chord tones.
     const accompBeats = this.rng() > 0.5 ? [0, 2] : [1.5, 3];
     for (const beatPos of accompBeats) {
       const note = chord[1 + Math.floor(this.rng() * (chord.length - 1))] + (box ? 12 : 0);
-      this.playNote(midiToFreq(note), when + beatPos * beat, box ? 0.03 : 0.052, box, 0.8);
+      this.playNote(this.noteFrequency(note), when + beatPos * beat, box ? 0.03 : 0.052, box, 0.8);
     }
 
     // 2–5 sparse melody notes, never on every beat.
@@ -238,29 +253,50 @@ export class MusicGenerator {
         midi = MELODY_MIDI[Math.floor(this.rng() * MELODY_MIDI.length)] + (box ? 12 : 0);
       }
       const velocity = (box ? 0.03 : 0.05) * (0.7 + this.rng() * 0.65);
-      this.playNote(midiToFreq(midi), when + (slot * beat) / 2 + (this.rng() - 0.5) * 0.035, velocity, box, 1);
+      this.playNote(
+        this.noteFrequency(midi),
+        when + (slot * beat) / 2 + (this.rng() - 0.5) * 0.035,
+        velocity,
+        box,
+        1,
+      );
     }
 
     if (this.padLevel > 0.08) {
-      this.playPad(chord, when, this.padLevel * (context.dialogueOpen ? 0.04 : 0.075) * (context.celebration ? 1.6 : 1));
+      const celebrationLift = context.celebration && !this.dungeonMode ? 1.6 : 1;
+      this.playPad(
+        chord,
+        when,
+        this.padLevel * (context.dialogueOpen ? 0.04 : 0.075) * celebrationLift,
+      );
     }
-    if (context.celebration) {
-      // Warm finale variation: a music-box sparkle above the chord, once per bar.
-      const sparkle = chord[chord.length - 1] + 24;
-      this.playNote(midiToFreq(sparkle), when + beat * 0.5, 0.035, true, 1.2);
-      this.playNote(midiToFreq(sparkle + 7), when + beat * 2.5, 0.026, true, 1);
-    }
-    if (context.marketDay) {
-      // Sunny market-day accordion/music-box lilt: two bright grace notes.
-      const bright = chord[1] + 24;
-      this.playNote(midiToFreq(bright), when + beat * 0.25, 0.024, true, 1.1);
-      this.playNote(midiToFreq(bright + 4), when + beat * 1.75, 0.022, true, 1.1);
-      this.playNote(midiToFreq(chord[0] + 12), when + beat * 3.1, 0.03, false, 0.8);
+    if (!this.dungeonMode) {
+      if (context.celebration) {
+        // Warm finale variation: a music-box sparkle above the chord, once per bar.
+        const sparkle = chord[chord.length - 1] + 24;
+        this.playNote(this.noteFrequency(sparkle), when + beat * 0.5, 0.035, true, 1.2);
+        this.playNote(this.noteFrequency(sparkle + 7), when + beat * 2.5, 0.026, true, 1);
+      }
+      if (context.marketDay) {
+        // Sunny market-day accordion/music-box lilt: two bright grace notes.
+        const bright = chord[1] + 24;
+        this.playNote(this.noteFrequency(bright), when + beat * 0.25, 0.024, true, 1.1);
+        this.playNote(this.noteFrequency(bright + 4), when + beat * 1.75, 0.022, true, 1.1);
+        this.playNote(this.noteFrequency(chord[0] + 12), when + beat * 3.1, 0.03, false, 0.8);
+      }
     }
 
     this.barsInPhrase++;
     if (this.rng() > 0.62) this.barIndex++;
     return 0;
+  }
+
+  /**
+   * v1.5: the dungeon score is transposed down a fourth (-5 semitones), keeping
+   * the old world's pitch path byte-for-byte identical when dungeonMode is off.
+   */
+  private noteFrequency(midi: number): number {
+    return midiToFreq(this.dungeonMode ? midi - 5 : midi);
   }
 
   private playNote(freq: number, when: number, velocity: number, box: boolean, echo: number): void {
@@ -324,7 +360,7 @@ export class MusicGenerator {
       for (const detune of [-6, 6]) {
         const osc = ctx.createOscillator();
         osc.type = 'sawtooth';
-        osc.frequency.value = midiToFreq(midi);
+        osc.frequency.value = this.noteFrequency(midi);
         osc.detune.value = detune;
         osc.connect(filter);
         osc.start(when);

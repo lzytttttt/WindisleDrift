@@ -10,18 +10,28 @@ import {
   SAVE_V09_KEY,
   SAVE_V10_KEY,
   SAVE_V11_KEY,
+  SAVE_V12_KEY,
   installMemoryStorage,
 } from './testUtils';
-import { SaveManager } from '../src/utils/SaveManager';
+import { SaveManager, type SaveDataV12 } from '../src/utils/SaveManager';
+import { companionLevelForXp, homesteadLevelForXp } from '../src/config/v14Config';
+import {
+  DUNGEON_START_TILE,
+  defaultDungeonData,
+  deriveDungeonRunSeed,
+  generateDungeonRun,
+  sanitizeDungeonData,
+  type DungeonRunState,
+} from '../src/config/v15Config';
 
 describe('SaveManager v1.0', () => {
   beforeEach(() => {
     installMemoryStorage();
   });
 
-  it('creates a fresh v10 journey with 150 coins, 16 plots and all v0.9/v1.0 blocks', () => {
+  it('creates a fresh v12 journey with 150 coins, 16 plots and all legacy blocks', () => {
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.farm.coins).toBe(150);
     expect(save.data.farm.seeds.turnip).toBe(4);
     expect(save.data.farm.plots.filter((plot) => plot.unlocked)).toHaveLength(16);
@@ -66,7 +76,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.activatedBeacons).toEqual(['0', '4']);
     expect(save.data.collectedShards).toEqual([1, 2, 7]);
     expect(save.data.completedDeliveries).toEqual(['sea_reply']);
@@ -79,7 +89,7 @@ describe('SaveManager v1.0', () => {
     expect(save.data.farm.plots).toHaveLength(24);
     expect(save.data.fishing.fishInventory).toEqual({});
     expect(save.data.decor.ownedCounts).toEqual({});
-    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V12_KEY)).toBeTruthy();
   });
 
   it('migrates a v0.7 farm save and fills fishing/decor/cooking defaults', () => {
@@ -106,7 +116,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.farm.day).toBe(7);
     expect(save.data.farm.coins).toBe(640);
     expect(save.data.onboarding.completed).toBe(true);
@@ -119,14 +129,14 @@ describe('SaveManager v1.0', () => {
     expect(save.data.fishing.castCount).toBe(0);
     expect(save.data.decor.placedSlots).toHaveLength(8);
     expect(save.data.cooking.unlockedRecipes).toEqual([]);
-    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V12_KEY)).toBeTruthy();
   });
 
   it('survives broken JSON and clamps dirty v0.8 fields instead of throwing', () => {
     const storage = installMemoryStorage();
     storage.setItem(SAVE_V08_KEY, '{ definitely not json');
     const broken = new SaveManager();
-    expect(broken.data.version).toBe(11);
+    expect(broken.data.version).toBe(12);
     expect(broken.data.farm.coins).toBe(150);
 
     storage.setItem(
@@ -207,7 +217,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.farm.day).toBe(12);
     expect(save.data.farm.coins).toBe(987);
     expect(save.data.farm.artisan.berry_jam).toBe(2);
@@ -224,7 +234,7 @@ describe('SaveManager v1.0', () => {
     expect(save.data.bottleQuests.status.bottle_02).toBe('unread');
     expect(save.data.quality).toBe('medium');
     expect(save.data.paperGrain).toBe(0.12);
-    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V12_KEY)).toBeTruthy();
   });
 
   it('round-trips v0.9 cooking, buff, homestead, bottle and market blocks', () => {
@@ -321,7 +331,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.farm.day).toBe(21);
     expect(save.data.farm.coins).toBe(2048);
     expect(save.data.fishing.totalCaught).toBe(33);
@@ -331,7 +341,7 @@ describe('SaveManager v1.0', () => {
     expect(save.data.bottleQuests.stamps).toHaveLength(5);
     expect(save.data.onboarding.completed).toBe(true);
     expect(save.data.finale.unlocked).toBe(true);
-    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V12_KEY)).toBeTruthy();
   });
 
   it('keeps fresh v10 onboarding progress across a reload', () => {
@@ -370,10 +380,10 @@ describe('SaveManager v1.0', () => {
     expect(save.data.farm.coins).toBe(777);
   });
 
-  it('creates a fresh v11 journey with companion, homesteadProgress and soil defaults', () => {
+  it('creates a fresh v12 journey with companion, homesteadProgress and soil defaults', () => {
     const storage = installMemoryStorage();
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.companion).toMatchObject({
       xp: 0,
       mood: 72,
@@ -397,7 +407,7 @@ describe('SaveManager v1.0', () => {
     }
     save.touch();
     save.flush();
-    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V12_KEY)).toBeTruthy();
     expect(storage.getItem(SAVE_V10_KEY)).toBeNull();
   });
 
@@ -455,7 +465,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.farm.day).toBe(12);
     expect(save.data.farm.coins).toBe(987);
     expect(save.data.farm.crops).toEqual({ turnip: 4 });
@@ -499,7 +509,7 @@ describe('SaveManager v1.0', () => {
     });
     expect(save.data.quality).toBe('high');
     expect(save.data.paperGrain).toBe(0.1);
-    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V12_KEY)).toBeTruthy();
     // 旧键保留，允许回退到 v1.3 构建。
     expect(storage.getItem(SAVE_V10_KEY)).toBeTruthy();
   });
@@ -520,7 +530,7 @@ describe('SaveManager v1.0', () => {
       }),
     );
     const save = new SaveManager();
-    expect(save.data.version).toBe(11);
+    expect(save.data.version).toBe(12);
     expect(save.data.onboarding).toEqual({
       completed: false,
       skipped: false,
@@ -614,29 +624,348 @@ describe('SaveManager v1.0', () => {
     expect(save.data.homesteadProgress.claimedLevels).toEqual([]);
   });
 
-  it('reset removes the current v11 key and every legacy key so the old journey cannot return', () => {
+  it('reset removes the current v12 key and every legacy key so the old journey cannot return', () => {
     const storage = installMemoryStorage();
-    storage.setItem(SAVE_V02_KEY, JSON.stringify({ version: 2, farm: { day: 3, coins: 200 } }));
-    storage.setItem(SAVE_V10_KEY, JSON.stringify({ version: 10, farm: { day: 9, coins: 900 } }));
+    const legacyKeys: { key: string; version: number }[] = [
+      { key: SAVE_V11_KEY, version: 11 },
+      { key: SAVE_V10_KEY, version: 10 },
+      { key: SAVE_V09_KEY, version: 9 },
+      { key: SAVE_V08_KEY, version: 8 },
+      { key: SAVE_V07_KEY, version: 7 },
+      { key: SAVE_V06_KEY, version: 6 },
+      { key: SAVE_V05_KEY, version: 5 },
+      { key: SAVE_V04_KEY, version: 4 },
+      { key: SAVE_V03_KEY, version: 3 },
+      { key: SAVE_V02_KEY, version: 2 },
+    ];
+    for (const { key, version } of legacyKeys) {
+      storage.setItem(key, JSON.stringify({ version, farm: { day: 9, coins: 900 } }));
+    }
+    storage.setItem(SAVE_V12_KEY, JSON.stringify({ version: 12, farm: { day: 9, coins: 900 } }));
     const save = new SaveManager();
     save.flush();
+    const allKeys = [SAVE_V12_KEY, ...legacyKeys.map((entry) => entry.key)];
+    for (const key of allKeys) {
+      expect(storage.getItem(key), key).toBeTruthy();
+    }
     save.reset();
-    for (const key of [
-      SAVE_V11_KEY,
-      SAVE_V10_KEY,
-      SAVE_V09_KEY,
-      SAVE_V08_KEY,
-      SAVE_V07_KEY,
-      SAVE_V06_KEY,
-      SAVE_V05_KEY,
-      SAVE_V04_KEY,
-      SAVE_V03_KEY,
-      SAVE_V02_KEY,
-    ]) {
+    for (const key of allKeys) {
       expect(storage.getItem(key), key).toBeNull();
     }
     const reloaded = new SaveManager();
     expect(reloaded.data.farm.day).toBe(1);
     expect(reloaded.data.farm.coins).toBe(150);
+  });
+});
+
+function makeValidDungeonRun(): DungeonRunState {
+  const day = 7;
+  const id = 1;
+  const seed = deriveDungeonRunSeed(day, id);
+  const raw: DungeonRunState = {
+    id,
+    seed,
+    day,
+    bestFloorAtStart: 0,
+    explorationAtStart: 0,
+    floorIndex: 1,
+    floors: generateDungeonRun(seed, day, id, [], []),
+    playerTile: DUNGEON_START_TILE,
+    lantern: 12,
+    lanternMax: 12,
+    sand: 0,
+    boons: [],
+    strideCounter: 0,
+    mossWickUsed: false,
+    trial: null,
+    pendingAltarTile: null,
+    altarOptions: [],
+    foundRelics: [],
+    foundLore: [],
+    visitedCount: 1,
+  };
+  // 用配置自身的深清洗规范一次，确保夹具与运行时读档后的形状完全一致。
+  const canonical = sanitizeDungeonData({ ...defaultDungeonData(), activeRun: raw }).activeRun;
+  if (!canonical) throw new Error('generated dungeon run fixture is not valid');
+  return canonical;
+}
+
+describe('SaveManager v1.5 dungeon schema v12', () => {
+  beforeEach(() => {
+    installMemoryStorage();
+  });
+
+  it('creates a fresh v12 save with the default dungeon block and writes only on flush', () => {
+    const storage = installMemoryStorage();
+    const save = new SaveManager();
+    expect(save.data.version).toBe(12);
+    expect(save.data.dungeon).toEqual(defaultDungeonData());
+    expect(save.data.dungeon).toMatchObject({
+      introSeen: false,
+      runsStarted: 0,
+      sand: 0,
+      relics: [],
+      lore: [],
+      upgrades: { lantern: 0, satchel: 0, wayfinder: 0, tide_breath: 0, scout: 0 },
+      stats: {
+        steps: 0,
+        runsCompleted: 0,
+        runsCleared: 0,
+        bestFloor: 0,
+        treasures: 0,
+        guardians: 0,
+        altars: 0,
+        moss: 0,
+        sandEarned: 0,
+      },
+      activeRun: null,
+    });
+    // 新档只在首次 touch/flush 后落盘，不会凭空生成旧键。
+    expect(storage.length).toBe(0);
+    save.touch();
+    save.flush();
+    expect(storage.getItem(SAVE_V12_KEY)).toBeTruthy();
+    expect(storage.getItem(SAVE_V11_KEY)).toBeNull();
+    const written = JSON.parse(storage.getItem(SAVE_V12_KEY)!) as { version: number; dungeon: unknown };
+    expect(written.version).toBe(12);
+    expect(written.dungeon).toEqual(defaultDungeonData());
+  });
+
+  it('migrates a full v11 save to v12 losslessly without re-granting the old-friend gift', () => {
+    const storage = installMemoryStorage();
+    const fixture = JSON.parse(new SaveManager().exportSaveJson()) as Partial<SaveDataV12> & {
+      version: number;
+    };
+    fixture.version = 11;
+    delete fixture.dungeon;
+    fixture.farm!.day = 18;
+    fixture.farm!.coins = 2468;
+    fixture.onboarding = {
+      completed: false,
+      skipped: false,
+      stepsDone: ['sail_or_glide'],
+      rewardClaimed: false,
+    };
+    fixture.companion = {
+      xp: 200,
+      mood: 88,
+      satiety: 64,
+      path: 'dew',
+      daily: { day: 3, pet: true, play: false, feed: true },
+      lastInteractDay: 3,
+    };
+    fixture.homesteadProgress = {
+      xp: 560,
+      chaptersCompleted: ['chapter_1'],
+      badges: ['first_sprout'],
+      claimedLevels: [2, 3, 4],
+      stats: {
+        ...fixture.homesteadProgress!.stats,
+        harvests: 9,
+        companionLevel: companionLevelForXp(200),
+        homesteadLevel: homesteadLevelForXp(560),
+        chaptersCompleted: 1,
+      },
+    };
+    storage.setItem(SAVE_V11_KEY, JSON.stringify(fixture));
+
+    const save = new SaveManager();
+    expect(save.data.version).toBe(12);
+    expect(save.data.dungeon).toEqual(defaultDungeonData());
+    // 除 version / dungeon 外，v11 的所有字段原样保留。
+    expect(save.data).toEqual({ ...fixture, version: 12, dungeon: defaultDungeonData() });
+    // v11→v12 不得按旧档再次发放小穗 / 庄园启程礼。
+    expect(save.data.companion.xp).toBe(200);
+    expect(save.data.homesteadProgress.xp).toBe(560);
+    // onboarding 的部分进度保持原样，不被误判为旧档而重置。
+    expect(save.data.onboarding).toEqual({
+      completed: false,
+      skipped: false,
+      stepsDone: ['sail_or_glide'],
+      rewardClaimed: false,
+    });
+    // 迁移结果写入当前 v12 键，同时保留 v11 旧键供回退。
+    expect(JSON.parse(storage.getItem(SAVE_V12_KEY)!)).toEqual(save.data);
+    expect(storage.getItem(SAVE_V11_KEY)).toBeTruthy();
+  });
+
+  it('sanitises a dirty v12 dungeon block on read and writes the repaired snapshot back', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(
+      SAVE_V12_KEY,
+      JSON.stringify({
+        version: 12,
+        farm: { day: 11, coins: 432 },
+        dungeon: {
+          introSeen: 'yes',
+          runsStarted: -5,
+          sand: -100,
+          relics: ['tide_conch', 'not_a_relic', 'tide_conch', 42],
+          lore: ['echo_bell', 'echo_bell', 'not_a_lore'],
+          upgrades: { lantern: 99, satchel: -3, wayfinder: 1.9, tide_breath: 'two', scout: 2, bogus: 5 },
+          stats: { steps: 8.7, runsCompleted: -1, runsCleared: 3, bestFloor: 99, treasures: 'many' },
+          activeRun: { id: 'broken', floors: [] },
+        },
+      }),
+    );
+    const save = new SaveManager();
+    expect(save.data.version).toBe(12);
+    expect(save.data.farm.coins).toBe(432);
+    expect(save.data.dungeon).toEqual({
+      introSeen: false,
+      runsStarted: 0,
+      sand: 0,
+      relics: ['tide_conch'],
+      lore: ['echo_bell'],
+      upgrades: { lantern: 3, satchel: 0, wayfinder: 1, tide_breath: 0, scout: 2 },
+      stats: {
+        steps: 8,
+        runsCompleted: 0,
+        runsCleared: 3,
+        bestFloor: 3,
+        treasures: 0,
+        guardians: 0,
+        altars: 0,
+        moss: 0,
+        sandEarned: 0,
+      },
+      activeRun: null,
+    });
+    // read() 对当前档执行 persist(normalized)，脏数据修复后立刻回写。
+    const written = JSON.parse(storage.getItem(SAVE_V12_KEY)!) as {
+      version: number;
+      dungeon: unknown;
+    };
+    expect(written.version).toBe(12);
+    expect(written.dungeon).toEqual(save.data.dungeon);
+  });
+
+  it('reports hasProgress when only the dungeon block has progress', () => {
+    const fresh = new SaveManager();
+    expect(fresh.hasProgress).toBe(false);
+    fresh.data.dungeon.sand = 5;
+    expect(fresh.hasProgress).toBe(true);
+
+    installMemoryStorage();
+    const intro = new SaveManager();
+    expect(intro.hasProgress).toBe(false);
+    intro.data.dungeon.introSeen = true;
+    expect(intro.hasProgress).toBe(true);
+
+    installMemoryStorage();
+    const active = new SaveManager();
+    expect(active.hasProgress).toBe(false);
+    active.data.dungeon.activeRun = makeValidDungeonRun();
+    expect(active.hasProgress).toBe(true);
+  });
+
+  it('resetJourney clears dungeon progress while preserving settings', () => {
+    const storage = installMemoryStorage();
+    const save = new SaveManager();
+    save.data.quality = 'high';
+    save.data.musicEnabled = false;
+    save.data.musicVolume = 0.3;
+    save.data.sfxVolume = 0.4;
+    save.data.weatherAuto = false;
+    save.data.paperGrain = 0.12;
+    save.data.farm.day = 9;
+    save.data.dungeon = {
+      ...defaultDungeonData(),
+      introSeen: true,
+      runsStarted: 3,
+      sand: 88,
+      relics: ['tide_conch'],
+      lore: ['echo_bell'],
+      upgrades: { lantern: 2, satchel: 1, wayfinder: 0, tide_breath: 0, scout: 0 },
+      stats: { ...defaultDungeonData().stats, steps: 9, bestFloor: 2 },
+      activeRun: makeValidDungeonRun(),
+    };
+    expect(save.hasProgress).toBe(true);
+
+    save.resetJourney();
+    expect(save.data.version).toBe(12);
+    expect(save.data.dungeon).toEqual(defaultDungeonData());
+    expect(save.data.farm.day).toBe(1);
+    expect(save.hasProgress).toBe(false);
+    expect(save.data.quality).toBe('high');
+    expect(save.data.musicEnabled).toBe(false);
+    expect(save.data.musicVolume).toBe(0.3);
+    expect(save.data.sfxVolume).toBe(0.4);
+    expect(save.data.weatherAuto).toBe(false);
+    expect(save.data.paperGrain).toBe(0.12);
+    const written = JSON.parse(storage.getItem(SAVE_V12_KEY)!) as { dungeon: unknown };
+    expect(written.dungeon).toEqual(defaultDungeonData());
+  });
+
+  it('round-trips a valid v12 active dungeon run through export and import', () => {
+    const save = new SaveManager();
+    const run = makeValidDungeonRun();
+    save.data.dungeon = {
+      ...defaultDungeonData(),
+      introSeen: true,
+      runsStarted: 1,
+      sand: 24,
+      relics: ['tide_conch'],
+      lore: ['echo_bell'],
+      upgrades: { lantern: 1, satchel: 0, wayfinder: 0, tide_breath: 0, scout: 0 },
+      stats: {
+        steps: 12,
+        runsCompleted: 0,
+        runsCleared: 0,
+        bestFloor: 1,
+        treasures: 2,
+        guardians: 1,
+        altars: 0,
+        moss: 1,
+        sandEarned: 0,
+      },
+      activeRun: run,
+    };
+    const text = save.exportSaveJson();
+    const parsed = JSON.parse(text) as { version: number; dungeon: unknown };
+    expect(parsed.version).toBe(12);
+    // 生成的 activeRun 必须能通过深清洗（否则会被静默丢弃）。
+    expect(sanitizeDungeonData(parsed.dungeon).activeRun).toEqual(run);
+
+    const target = new SaveManager();
+    const result = target.importSaveJson(text);
+    expect(result.ok).toBe(true);
+    expect(result.data?.version).toBe(12);
+    expect(target.data.version).toBe(12);
+    expect(target.data.dungeon).toEqual(save.data.dungeon);
+    expect(target.data.dungeon.activeRun).toEqual(run);
+  });
+
+  it('rejects structurally invalid dungeon imports and version 13 without touching the live save', () => {
+    const save = new SaveManager();
+    save.data.farm.coins = 555;
+    save.data.dungeon.sand = 7;
+    save.touch();
+    save.flush();
+    const before = save.exportSaveJson();
+
+    const cases: { payload: Record<string, unknown>; message: string }[] = [
+      { payload: { version: 12, dungeon: [] }, message: '回廊' },
+      { payload: { version: 12, dungeon: 'broken' }, message: '回廊' },
+      { payload: { version: 12, dungeon: { introSeen: 'yes' } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { runsStarted: -1 } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { sand: 'lots' } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { relics: {} } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { lore: 'all' } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { upgrades: [] } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { stats: [] } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { activeRun: 'run' } }, message: '回廊' },
+      { payload: { version: 12, dungeon: { activeRun: 7 } }, message: '回廊' },
+      { payload: { version: 13, dungeon: {} }, message: '版本' },
+      { payload: { version: 13 }, message: '版本' },
+    ];
+    for (const { payload, message } of cases) {
+      const result = save.importSaveJson(JSON.stringify(payload));
+      expect(result.ok, JSON.stringify(payload)).toBe(false);
+      expect(result.message, JSON.stringify(payload)).toContain(message);
+      expect(save.exportSaveJson()).toBe(before);
+    }
+    expect(save.data.farm.coins).toBe(555);
+    expect(save.data.dungeon.sand).toBe(7);
   });
 });

@@ -1,12 +1,37 @@
 ﻿import type { EventBus } from '../core/EventBus';
 import type { VehicleState } from '../core/types';
 import { clamp } from '../core/utils';
+import { DUNGEON_RUNES, type DungeonSfxKind } from '../config/v15Config';
 
 interface Layer {
   gain: GainNode;
   filter: BiquadFilterNode;
   base: number;
 }
+
+/** Equal-tempered frequencies used by the v1.5 Slumbering Cloister cues. */
+const DUNGEON_HZ = {
+  A2: 110.0,
+  C3: 130.81,
+  D3: 146.83,
+  E3: 164.81,
+  G3: 196.0,
+  A3: 220.0,
+  C4: 261.63,
+  D4: 293.66,
+  E4: 329.63,
+  G4: 392.0,
+  A4: 440.0,
+  C5: 523.25,
+  D5: 587.33,
+  E5: 659.25,
+  F5: 698.46,
+  G5: 783.99,
+  A5: 880.0,
+  B5: 987.77,
+  C6: 1046.5,
+  E6: 1318.51,
+} as const;
 
 /**
  * 100 % procedural Web Audio soundscape. No audio files, no network.
@@ -44,6 +69,9 @@ export class SoundscapeEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private updateTimer = 0;
   private lastMode: VehicleState['mode'] = 'LAND';
+  // `dungeon:sfx` only carries `kind`, so successful trial hits rotate through
+  // the three DUNGEON_RUNES toneHz pitches (wave -> moon -> star).
+  private dungeonRuneStep = 0;
 
   constructor(events: EventBus) {
     events.on('horn', () => this.playHorn());
@@ -104,6 +132,7 @@ export class SoundscapeEngine {
     events.on('market:special_order_fulfilled', () => this.playFarmCoin(180));
     events.on('homestead:visit_gift', () => this.playDecorChime());
     events.on('town:bell', () => this.playTownBell());
+    events.on('dungeon:sfx', ({ kind }) => this.playDungeonSfx(kind));
   }
 
   get isMuted(): boolean {
@@ -1056,5 +1085,236 @@ export class SoundscapeEngine {
     const ctx = this.ctx;
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1046.5, 1318.5];
     notes.forEach((freq, i) => this.bell(freq, ctx.currentTime + 0.08 + i * 0.15, 0.065));
+  }
+
+  // ---- v1.5 Slumbering Cloister cues --------------------------------------
+
+  /**
+   * Single subscriber for `dungeon:sfx`. Silent until unlock() has built the
+   * graph; the mute gate and master gain still apply to every cue below.
+   */
+  private playDungeonSfx(kind: DungeonSfxKind): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime + 0.02;
+
+    switch (kind) {
+      case 'enter': {
+        // Low tide swell + rising A4-E5 windbells.
+        this.tone(DUNGEON_HZ.A2, t, 0.022, 2.6, { attack: 0.35, hold: 0.7 });
+        this.tone(DUNGEON_HZ.E3, t + 0.05, 0.016, 2.5, { attack: 0.45, hold: 0.6 });
+        this.noisePuff(t, 0.024, 1.4, 'lowpass', 480, 260);
+        this.bell(DUNGEON_HZ.A4, t + 0.16, 0.05);
+        this.bell(DUNGEON_HZ.E5, t + 0.42, 0.055);
+        this.dungeonRuneStep = 0;
+        return;
+      }
+      case 'step': {
+        // Very light stone landing + one short overtone.
+        this.tone(DUNGEON_HZ.E3, t, 0.03, 0.12, { attack: 0.006, glideTo: 98 });
+        this.noisePuff(t, 0.015, 0.075, 'lowpass', 620, 240);
+        this.tone(DUNGEON_HZ.G5, t + 0.035, 0.016, 0.2, { attack: 0.01 });
+        return;
+      }
+      case 'treasure': {
+        // C5-E5-G5-B5 music-box arpeggio + golden-sand shimmer.
+        const notes = [DUNGEON_HZ.C5, DUNGEON_HZ.E5, DUNGEON_HZ.G5, DUNGEON_HZ.B5];
+        notes.forEach((freq, i) => this.bell(freq, t + i * 0.095, 0.04 + i * 0.0015));
+        this.noisePuff(t + 0.27, 0.012, 0.34, 'highpass', 5200, 7000);
+        this.noisePuff(t + 0.41, 0.008, 0.24, 'highpass', 6200, 7600);
+        this.tone(DUNGEON_HZ.C6, t + 0.36, 0.008, 0.3, { attack: 0.01 });
+        return;
+      }
+      case 'moss': {
+        // Soft green F5-A5 with a short leafy breath.
+        this.bell(DUNGEON_HZ.F5, t, 0.048);
+        this.bell(DUNGEON_HZ.A5, t + 0.16, 0.05);
+        this.noisePuff(t + 0.03, 0.015, 0.55, 'bandpass', 1200, 2100);
+        return;
+      }
+      case 'lore': {
+        // One distant D4 bell with a low body and airy tail.
+        this.bell(DUNGEON_HZ.D4, t, 0.06);
+        this.tone(DUNGEON_HZ.D3, t, 0.02, 2.0, { attack: 0.25, hold: 0.35 });
+        this.noisePuff(t + 0.08, 0.02, 1.3, 'bandpass', 900, 1600);
+        return;
+      }
+      case 'relic': {
+        // Five rising windbells over a low A/E pad.
+        const notes = [DUNGEON_HZ.A4, DUNGEON_HZ.C5, DUNGEON_HZ.E5, DUNGEON_HZ.G5, DUNGEON_HZ.A5];
+        notes.forEach((freq, i) => this.bell(freq, t + i * 0.11, 0.033 + i * 0.00125));
+        this.tone(DUNGEON_HZ.A2, t, 0.012, 2.7, { attack: 0.35, hold: 0.7 });
+        this.tone(DUNGEON_HZ.E3, t + 0.05, 0.008, 2.5, { attack: 0.45, hold: 0.6 });
+        return;
+      }
+      case 'altar': {
+        // D5-E5-G5 pentatonic rise with a warm triangle body.
+        [DUNGEON_HZ.D5, DUNGEON_HZ.E5, DUNGEON_HZ.G5].forEach((freq, i) =>
+          this.bell(freq, t + i * 0.12, 0.043 + i * 0.002),
+        );
+        this.tone(DUNGEON_HZ.D4, t, 0.016, 2.2, { type: 'triangle', attack: 0.25, hold: 0.5 });
+        this.tone(DUNGEON_HZ.A4, t + 0.04, 0.009, 2.0, { attack: 0.25, hold: 0.4 });
+        return;
+      }
+      case 'trial_start': {
+        // Three smooth low bells: A3 -> C4 -> E4, over a quiet A2 bed.
+        [DUNGEON_HZ.A3, DUNGEON_HZ.C4, DUNGEON_HZ.E4].forEach((freq, i) =>
+          this.bell(freq, t + i * 0.26, 0.052 + i * 0.002),
+        );
+        this.tone(DUNGEON_HZ.A2, t, 0.02, 2.3, { attack: 0.3, hold: 0.5 });
+        this.dungeonRuneStep = 0;
+        return;
+      }
+      case 'trial_hit': {
+        const rune = DUNGEON_RUNES[this.dungeonRuneStep % DUNGEON_RUNES.length];
+        this.dungeonRuneStep = (this.dungeonRuneStep + 1) % DUNGEON_RUNES.length;
+        this.tone(rune.toneHz, t, 0.055, 0.42, { attack: 0.01 });
+        this.tone(rune.toneHz * 2.01, t, 0.02, 0.3, { attack: 0.01 });
+        this.bell(rune.toneHz, t, 0.022);
+        return;
+      }
+      case 'trial_miss': {
+        // Two soft descending tones; deliberately no noise burst.
+        this.tone(DUNGEON_HZ.E5, t, 0.05, 0.62, { attack: 0.02 });
+        this.tone(DUNGEON_HZ.C5, t + 0.17, 0.046, 0.74, { attack: 0.02 });
+        this.tone(DUNGEON_HZ.A3, t, 0.018, 1.2, { attack: 0.25 });
+        this.dungeonRuneStep = 0;
+        return;
+      }
+      case 'trial_win': {
+        // C5-D5-E5-G5-C6 music-box phrase with a soft C4 cushion.
+        const notes = [DUNGEON_HZ.C5, DUNGEON_HZ.D5, DUNGEON_HZ.E5, DUNGEON_HZ.G5, DUNGEON_HZ.C6];
+        notes.forEach((freq, i) => this.bell(freq, t + i * 0.105, 0.038 + i * 0.0008));
+        this.tone(DUNGEON_HZ.C4, t, 0.01, 2.0, { attack: 0.2, hold: 0.45 });
+        this.dungeonRuneStep = 0;
+        return;
+      }
+      case 'floor': {
+        // Three descending stone landings, then a rising tide glissando.
+        this.tone(DUNGEON_HZ.G3, t, 0.028, 0.12, { attack: 0.006, glideTo: DUNGEON_HZ.D3 });
+        this.noisePuff(t, 0.013, 0.085, 'lowpass', 620, 230);
+        this.tone(DUNGEON_HZ.E3, t + 0.12, 0.026, 0.12, { attack: 0.006, glideTo: 123.47 });
+        this.noisePuff(t + 0.12, 0.013, 0.085, 'lowpass', 550, 230);
+        this.tone(DUNGEON_HZ.C3, t + 0.24, 0.026, 0.13, { attack: 0.006, glideTo: 98 });
+        this.noisePuff(t + 0.24, 0.013, 0.085, 'lowpass', 480, 230);
+        this.tone(DUNGEON_HZ.C4, t + 0.32, 0.038, 0.9, { attack: 0.16, glideTo: DUNGEON_HZ.C5 });
+        this.tone(DUNGEON_HZ.G4, t + 0.4, 0.026, 0.85, { attack: 0.18, glideTo: DUNGEON_HZ.G5 });
+        this.noisePuff(t + 0.32, 0.024, 0.95, 'bandpass', 700, 2200);
+        return;
+      }
+      case 'extract': {
+        // Four descending, fading windbells + a satisfied C/G low tone.
+        const notes = [DUNGEON_HZ.A5, DUNGEON_HZ.G5, DUNGEON_HZ.E5, DUNGEON_HZ.C5];
+        notes.forEach((freq, i) => this.bell(freq, t + i * 0.15, 0.048 - i * 0.0045));
+        this.tone(DUNGEON_HZ.C3, t + 0.2, 0.034, 2.2, { attack: 0.3, hold: 0.65 });
+        this.tone(DUNGEON_HZ.G3, t + 0.24, 0.018, 2.0, { attack: 0.3, hold: 0.55 });
+        return;
+      }
+      case 'clear': {
+        // The fullest cue: seven rising notes, a long low pad and a fading echo.
+        const rise = [
+          DUNGEON_HZ.C5,
+          DUNGEON_HZ.D5,
+          DUNGEON_HZ.E5,
+          DUNGEON_HZ.G5,
+          DUNGEON_HZ.A5,
+          DUNGEON_HZ.C6,
+          DUNGEON_HZ.E6,
+        ];
+        rise.forEach((freq, i) => this.bell(freq, t + i * 0.12, 0.03 + i * 0.0009));
+        this.tone(DUNGEON_HZ.C3, t, 0.012, 4.2, { attack: 0.5, hold: 1.5 });
+        this.tone(DUNGEON_HZ.G3, t + 0.05, 0.008, 4.0, { attack: 0.5, hold: 1.4 });
+        this.tone(DUNGEON_HZ.E4, t + 0.1, 0.005, 3.8, { attack: 0.5, hold: 1.3 });
+        [DUNGEON_HZ.E6, DUNGEON_HZ.C6, DUNGEON_HZ.G5, DUNGEON_HZ.E5].forEach((freq, i) =>
+          this.bell(freq, t + 1.0 + i * 0.23, 0.014 - i * 0.0025),
+        );
+        this.noisePuff(t + 0.15, 0.01, 2.2, 'lowpass', 650, 1500);
+        this.dungeonRuneStep = 0;
+        return;
+      }
+      case 'upgrade': {
+        // E5-A5 "wick lights" + a short, high E6 confirmation.
+        this.bell(DUNGEON_HZ.E5, t, 0.046);
+        this.bell(DUNGEON_HZ.A5, t + 0.1, 0.05);
+        this.tone(DUNGEON_HZ.E6, t + 0.2, 0.03, 0.3, { attack: 0.008 });
+        this.noisePuff(t, 0.012, 0.1, 'highpass', 3200, 5200);
+        return;
+      }
+    }
+  }
+
+  /** Short fire-and-forget oscillator envelope; the node stops by itself. */
+  private tone(
+    freq: number,
+    when: number,
+    volume: number,
+    duration: number,
+    options: { type?: OscillatorType; attack?: number; glideTo?: number; hold?: number } = {},
+  ): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    osc.type = options.type ?? 'sine';
+    osc.frequency.setValueAtTime(freq, when);
+    if (options.glideTo !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, options.glideTo), when + duration);
+    }
+    const gain = ctx.createGain();
+    const level = Math.max(0.0002, volume);
+    const attack = Math.max(0.004, Math.min(options.attack ?? 0.015, duration * 0.45));
+    const peakAt = when + attack;
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.exponentialRampToValueAtTime(level, peakAt);
+    const hold = options.hold ?? 0;
+    if (hold > 0.01) {
+      const holdUntil = Math.min(peakAt + hold, when + duration - 0.04);
+      if (holdUntil > peakAt) gain.gain.setValueAtTime(level, holdUntil);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+    osc.start(when);
+    osc.stop(when + duration + 0.04);
+  }
+
+  /** Short filtered-noise breath using the shared 3 s noise buffer. */
+  private noisePuff(
+    when: number,
+    volume: number,
+    duration: number,
+    filterType: BiquadFilterType,
+    freqFrom: number,
+    freqTo: number = freqFrom,
+  ): void {
+    if (!this.ctx || !this.master || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(freqFrom, when);
+    if (freqTo !== freqFrom) {
+      filter.frequency.exponentialRampToValueAtTime(freqTo, when + duration);
+    }
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.exponentialRampToValueAtTime(
+      Math.max(0.0002, volume),
+      when + Math.min(0.03, duration * 0.3),
+    );
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.onended = () => {
+      src.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+    src.start(when, Math.random() * 1.2, duration + 0.04);
   }
 }

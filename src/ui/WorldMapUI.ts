@@ -334,6 +334,8 @@ export class WorldMapUI {
         return 'SKY_ISLAND';
       case '晴风小镇':
         return 'WINDISLE_TOWN';
+      case '沉眠回廊':
+        return 'TIDAL_CLOISTER';
       case '远海':
         return 'OPEN_SEA';
       default:

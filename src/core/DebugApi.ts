@@ -7,7 +7,28 @@ import { FARM_LAYOUT } from '../config/v07FarmConfig';
 import type { FarmItemId } from '../config/v07FarmConfig';
 import { FISHING_SPOTS, type DecorId, type FishingZone } from '../config/v08Config';
 import type { CompanionPathId } from '../config/v14Config';
+import {
+  CLOISTER_LAYOUT,
+  DUNGEON_TOTAL_PROGRESS,
+  DUNGEON_UPGRADE_IDS,
+  dungeonFloorDef,
+  dungeonUpgradeDef,
+  getDungeonExplorationCount,
+  getDungeonMaxLantern,
+  getDungeonRank,
+  getDungeonSandMultiplier,
+  isDungeonBoonId,
+  isDungeonLoreId,
+  isDungeonRelicId,
+  isDungeonRuneId,
+  isDungeonUpgradeId,
+  type DungeonDirection,
+  type DungeonLoreId,
+  type DungeonRelicId,
+  type DungeonUpgradeId,
+} from '../config/v15Config';
 import type { HomesteadTab } from '../ui/HomesteadJournalUI';
+import type { DungeonJournalTab } from '../ui/DungeonJournalUI';
 import type { NPCId } from '../npc/NPCTypes';
 import type { TimeOfDay, WeatherType } from '../core/types';
 import type { Engine } from '../core/Engine';
@@ -375,6 +396,212 @@ export class DebugApi {
     return `homestead:${gameplay.homesteadProgress.level} companion:${gameplay.companion.level}`;
   };
 
+  // ---- v1.5 Tidal Echoes / Slumbering Cloister acceptance helpers ----------
+  teleportDungeonDebug = (): string => {
+    const x = CLOISTER_LAYOUT.arrivalX;
+    const z = CLOISTER_LAYOUT.arrivalZ;
+    const h = this.deps.terrain.getHeight(x, z);
+    this.deps.gameplay.physics.teleport(x, h + VEHICLE.rideHeight, z, 'LAND');
+    this.deps.cameraRig.snap(this.deps.gameplay.physics.state);
+    return 'dungeon-entrance';
+  };
+
+  openDungeonDebug = (): string => {
+    this.deps.ui.openDungeonEntry();
+    return this.deps.gameplay.dungeon.activeRun ? 'resume' : 'entry';
+  };
+
+  enterDungeonDebug = (seed?: number): string => this.deps.ui.dungeonActions.debugEnter(seed);
+
+  dungeonDebug = (): Record<string, unknown> => {
+    const { gameplay, ui, ctx } = this.deps;
+    const actions = ui.dungeonActions;
+    const dungeon = gameplay.dungeon;
+    const data = dungeon.data;
+    const run = dungeon.activeRun;
+    const floor = dungeon.currentFloor;
+    return {
+      inRun: run !== null,
+      mode: actions.modeName,
+      exploreOpen: actions.explore.isOpen,
+      journalOpen: actions.journal.isOpen,
+      activeTab: actions.journal.activeTab,
+      floorIndex: run?.floorIndex ?? null,
+      floorName: run ? dungeonFloorDef(run.floorIndex).name : null,
+      playerTile: run?.playerTile ?? -1,
+      lantern: run?.lantern ?? 0,
+      lanternMax: run?.lanternMax ?? 0,
+      sand: run?.sand ?? 0,
+      boons: run ? [...run.boons] : [],
+      trial: run?.trial
+        ? {
+            tileId: run.trial.tileId,
+            isFinal: run.trial.isFinal,
+            sequence: [...run.trial.sequence],
+            progress: run.trial.progress,
+            failures: run.trial.failures,
+          }
+        : null,
+      trialPhase: actions.explore.trialPhase,
+      sequence: run?.trial ? [...run.trial.sequence] : [],
+      progress: run?.trial?.progress ?? 0,
+      pendingAltar: run?.pendingAltarTile ?? null,
+      altarOptions: run ? [...run.altarOptions] : [],
+      links: floor ? [...floor.links] : [],
+      tiles: floor
+        ? floor.tiles.map((tile, index) => ({
+            id: index,
+            type: tile.type,
+            visited: tile.visited,
+            discovered: tile.discovered,
+            resolved: tile.resolved,
+            relicId: tile.relicId ?? null,
+            loreId: tile.loreId ?? null,
+          }))
+        : [],
+      pings: floor ? floor.pings.map((ping) => ({ ...ping })) : [],
+      sandWallet: data.sand,
+      relics: [...data.relics],
+      lore: [...data.lore],
+      upgrades: { ...data.upgrades },
+      stats: { ...data.stats },
+      runsStarted: data.runsStarted,
+      explorationCount: getDungeonExplorationCount(data),
+      totalProgress: DUNGEON_TOTAL_PROGRESS,
+      rank: getDungeonRank(data).title,
+      maxLantern: getDungeonMaxLantern(data),
+      sandMultiplier: getDungeonSandMultiplier(data),
+      runId: run?.id ?? null,
+      seed: run?.seed ?? null,
+      summary: actions.currentSummary,
+      eventOpen: actions.explore.isEventOpen,
+      event: actions.explore.getEvent(),
+      confirmOpen: actions.explore.isExtractConfirmOpen,
+      saveVersion: ctx.save.data.version,
+    };
+  };
+
+  dungeonMoveDebug = (dir: DungeonDirection): Record<string, unknown> => {
+    const result = this.deps.ui.dungeonActions.moveDirection(dir);
+    if (!result) return { ok: false, moved: false, message: 'not-exploring' };
+    return {
+      ok: result.ok,
+      moved: result.moved,
+      message: result.message,
+      fresh: result.fresh ?? false,
+      cost: result.cost ?? 0,
+      targetTileId: result.targetTileId ?? null,
+      event: result.event ?? null,
+      reasonCode: result.reasonCode ?? null,
+    };
+  };
+
+  dungeonBoonDebug = (boonId: string): Record<string, unknown> => {
+    if (!isDungeonBoonId(boonId)) return { ok: false, message: 'unknown-boon' };
+    const result = this.deps.ui.dungeonActions.chooseBoon(boonId) as { ok: boolean; message: string } | null;
+    return result ? { ok: result.ok, message: result.message } : { ok: false, message: 'not-exploring' };
+  };
+
+  dungeonRuneDebug = (rune: string): Record<string, unknown> => {
+    if (!isDungeonRuneId(rune)) return { ok: false, message: 'unknown-rune' };
+    const result = this.deps.ui.dungeonActions.submitRune(rune);
+    if (!result) return { ok: false, message: 'not-exploring' };
+    return {
+      ok: result.ok,
+      message: result.message,
+      correct: result.correct ?? false,
+      solved: result.solved ?? false,
+      finished: result.finished ?? false,
+      progress: result.progress ?? 0,
+      length: result.length ?? 0,
+      lantern: result.lantern ?? 0,
+      summary: result.summary ?? null,
+    };
+  };
+
+  dungeonDescendDebug = (): Record<string, unknown> => {
+    const result = this.deps.ui.dungeonActions.descend();
+    return result ? { ok: result.ok, message: result.message } : { ok: false, message: 'not-exploring' };
+  };
+
+  dungeonSkipAltarDebug = (): Record<string, unknown> => {
+    const result = this.deps.ui.dungeonActions.skipAltar();
+    return result ? { ok: result.ok, message: result.message } : { ok: false, message: 'not-exploring' };
+  };
+
+  dungeonSkipTrialDebug = (): Record<string, unknown> => {
+    const result = this.deps.ui.dungeonActions.skipTrial();
+    return result ? { ok: result.ok, message: result.message } : { ok: false, message: 'not-exploring' };
+  };
+
+  dungeonEnterHeartTrialDebug = (): Record<string, unknown> => {
+    const result = this.deps.ui.dungeonActions.enterHeartTrial();
+    return result ? { ok: result.ok, message: result.message } : { ok: false, message: 'not-exploring' };
+  };
+
+  dungeonExtractDebug = (): Record<string, unknown> => {
+    const summary = this.deps.ui.dungeonActions.confirmExtract();
+    return summary ? { ok: true, ...summary } : { ok: false, message: 'no-active-run' };
+  };
+
+  dungeonCloseSummaryDebug = (): string => {
+    this.deps.ui.dungeonActions.closeSummaryToWorld();
+    return this.deps.ui.dungeonActions.modeName;
+  };
+
+  dungeonBuyUpgradeDebug = (id: string): Record<string, unknown> => {
+    if (!isDungeonUpgradeId(id)) return { ok: false, message: 'unknown-upgrade' };
+    const result = this.deps.ui.dungeonActions.buyUpgrade(id);
+    return { ok: result.ok, message: result.message };
+  };
+
+  dungeonJournalDebug = (open: boolean, tab?: DungeonJournalTab): string => {
+    if (open) this.deps.ui.dungeonActions.openJournal(tab);
+    else this.deps.ui.dungeonActions.closeJournal();
+    return this.deps.ui.dungeonActions.journal.isOpen ? 'open' : 'closed';
+  };
+
+  /** QA 展示态布置：仅调整已入账收藏与余额，不触发奖励/事件/进度。 */
+  dungeonGrantDebug = (patch: {
+    sand?: number;
+    relics?: DungeonRelicId[];
+    lore?: DungeonLoreId[];
+    upgrades?: Partial<Record<DungeonUpgradeId, number>>;
+  }): Record<string, unknown> => {
+    const data = this.deps.gameplay.dungeon.data;
+    if (typeof patch.sand === 'number' && Number.isFinite(patch.sand)) {
+      data.sand = Math.max(0, Math.min(99_999_999, Math.floor(patch.sand)));
+    }
+    if (Array.isArray(patch.relics)) {
+      for (const id of patch.relics) {
+        if (isDungeonRelicId(id) && !data.relics.includes(id)) data.relics.push(id);
+      }
+    }
+    if (Array.isArray(patch.lore)) {
+      for (const id of patch.lore) {
+        if (isDungeonLoreId(id) && !data.lore.includes(id)) data.lore.push(id);
+      }
+    }
+    if (patch.upgrades && typeof patch.upgrades === 'object') {
+      for (const id of DUNGEON_UPGRADE_IDS) {
+        const value = patch.upgrades[id];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          data.upgrades[id] = Math.max(0, Math.min(dungeonUpgradeDef(id).maxLevel, Math.floor(value)));
+        }
+      }
+    }
+    this.deps.ctx.save.touch();
+    this.deps.ui.dungeonActions.syncAfterDebug();
+    return {
+      sand: data.sand,
+      relics: [...data.relics],
+      lore: [...data.lore],
+      upgrades: { ...data.upgrades },
+      explorationCount: getDungeonExplorationCount(data),
+      rank: getDungeonRank(data).title,
+    };
+  };
+
   // ---- v0.8 fishing + decor + market acceptance helpers ----------------
   fishingTeleportDebug = (spotId = 'creek_arch'): string => {
     const spot = FISHING_SPOTS.find((entry) => entry.id === spotId) ?? FISHING_SPOTS[0];
@@ -590,5 +817,21 @@ export function installDebugSurface(target: object, api: DebugApi): void {
     companionCareDebug: { value: api.companionCareDebug, configurable: true },
     companionPathDebug: { value: api.companionPathDebug, configurable: true },
     homesteadAddXpDebug: { value: api.homesteadAddXpDebug, configurable: true },
+    teleportDungeonDebug: { value: api.teleportDungeonDebug, configurable: true },
+    openDungeonDebug: { value: api.openDungeonDebug, configurable: true },
+    enterDungeonDebug: { value: api.enterDungeonDebug, configurable: true },
+    dungeonDebug: { value: api.dungeonDebug, configurable: true },
+    dungeonMoveDebug: { value: api.dungeonMoveDebug, configurable: true },
+    dungeonBoonDebug: { value: api.dungeonBoonDebug, configurable: true },
+    dungeonRuneDebug: { value: api.dungeonRuneDebug, configurable: true },
+    dungeonDescendDebug: { value: api.dungeonDescendDebug, configurable: true },
+    dungeonSkipAltarDebug: { value: api.dungeonSkipAltarDebug, configurable: true },
+    dungeonSkipTrialDebug: { value: api.dungeonSkipTrialDebug, configurable: true },
+    dungeonEnterHeartTrialDebug: { value: api.dungeonEnterHeartTrialDebug, configurable: true },
+    dungeonExtractDebug: { value: api.dungeonExtractDebug, configurable: true },
+    dungeonCloseSummaryDebug: { value: api.dungeonCloseSummaryDebug, configurable: true },
+    dungeonBuyUpgradeDebug: { value: api.dungeonBuyUpgradeDebug, configurable: true },
+    dungeonJournalDebug: { value: api.dungeonJournalDebug, configurable: true },
+    dungeonGrantDebug: { value: api.dungeonGrantDebug, configurable: true },
   });
 }
